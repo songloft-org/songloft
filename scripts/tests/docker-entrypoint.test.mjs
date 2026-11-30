@@ -51,6 +51,23 @@ test("entrypoint preserves newer online upgrades in the same channel and build t
   assert.match(output, /RUNNING 2\.13\.4 full/);
 });
 
+test("entrypoint compares stable versions with optional v prefixes", async t => {
+  for (const [name, sourceVersion, targetVersion, replace] of [
+    ["updates an unprefixed data binary from a prefixed image", "v2.13.13", "2.8.2", true],
+    ["compares the major version of two prefixed binaries", "v3.0.0", "v2.13.13", true],
+    ["preserves a newer prefixed online upgrade", "2.13.13", "v2.14.0", false],
+    ["preserves a data binary with the same numeric version", "2.13.13", "v2.13.13", false],
+    ["uses the image for a custom build tag", "fix-v4", "2.13.13", true],
+  ]) {
+    await t.test(name, t => {
+      const source = binary(sourceVersion, "full", "2026-10-19_01:00:00");
+      const target = binary(targetVersion, "full", "2026-10-19_02:00:00");
+      const { root } = runEntrypoint(t, target, source);
+      assert.equal(readFileSync(join(root, "data/songloft"), "utf8"), replace ? source : target);
+    });
+  }
+});
+
 test("entrypoint initializes missing data binary and respects channel and build switches", async t => {
   for (const [name, target] of [["missing", null], ["channel", binary("dev")], ["build type", binary("2.13.4", "lite")]]) {
     await t.test(name, t => {

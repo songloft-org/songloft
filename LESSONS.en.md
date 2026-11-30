@@ -10,6 +10,13 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Check the running executable when diagnosing Docker version mismatches
+
+- Scope: [songloft-org/songloft#603](https://github.com/songloft-org/songloft/issues/603), release image `v2.13.13` (`57a9f6b`), fix worktree based on `1b802a5`.
+- Evidence: Docker runs `/app/data/songloft`. The old entrypoint parsed the major version of `v2.13.13` as 0 and retained the unprefixed `2.8.2`. Linux amd64 Docker reproduced the issue using the release image and an old backend rebuilt with the reported version metadata. The fixed entrypoint made the HTTP version, Git commit and build time match the running executable's CLI output.
+- Rule: Check the image executable, the data-volume executable and the HTTP response during diagnosis. Strip the optional `v` before comparing stable version components. Cover replacing an older binary and retaining equal or newer versions in regression tests.
+- Seen 1× (2026-11-30).
+
 ### Audit every entry point that writes tags to the same file
 
 - Scope: [songloft-org/songloft#596](https://github.com/songloft-org/songloft/issues/596), parent baseline `3b800e4`, tag library baseline `146a98e`.

@@ -10,6 +10,13 @@
 
 ## 条目
 
+### Docker 版本排查要检查实际运行的二进制
+
+- 范围：[songloft-org/songloft#603](https://github.com/songloft-org/songloft/issues/603)，发布镜像 `v2.13.13`（`57a9f6b`），修复工作树基于 `1b802a5`。
+- 证据：Docker 实际执行 `/app/data/songloft`。旧入口脚本把 `v2.13.13` 的主版本解析为 0，保留了无前缀的 `2.8.2`。Linux amd64 Docker 使用发布镜像与按报告版本信息重建的旧后端复现，并确认修复后 HTTP 与实际进程的 CLI 版本、Git 提交和构建时间一致。
+- 规则：排查时分别检查镜像底包、数据卷可执行文件和 HTTP 返回值。正式版逐段排序前统一去掉可选的 `v` 前缀，回归同时覆盖替换旧版本、保留同版本和保留更高版本。
+- Seen 1× (2026-11-30)。
+
 ### 审查同一文件的所有标签写回入口
 
 - 范围：[songloft-org/songloft#596](https://github.com/songloft-org/songloft/issues/596)，主仓库基线 `3b800e4`，标签库基线 `146a98e`。

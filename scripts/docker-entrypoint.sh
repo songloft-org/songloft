@@ -14,8 +14,9 @@ echo "=========================="
 # 版本比较函数
 # 返回 0 如果 version1 > version2，返回 1 如果 version1 <= version2
 compare_versions() {
-    version1="$1"
-    version2="$2"
+    # 正式发布的版本带 v 前缀，本地构建也可能使用纯数字版本。
+    version1="${1#v}"
+    version2="${2#v}"
 
     # 处理 dev/unknown 等特殊版本
     if [ "$version1" = "dev" ] || [ "$version1" = "unknown" ]; then
