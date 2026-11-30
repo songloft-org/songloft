@@ -481,6 +481,20 @@ Both clients pass Chinese/English 390px browser checks for name order in both di
 - Done right: Go source is gofmt-formatted, and the EOF → ready callback → `Shutdown` order can be reviewed in source. Not run: Go tests, build, or a host-crash/startup race process check.
 - Seen 1× (2026-11-18). Status: lesson; cross-platform process verification remains for final acceptance.
 
+### Clear SSE write deadlines after each frame
+
+- Scope: Go SSE responses for songloft-org/songloft#600, main repository baseline `a0849e5`.
+- Evidence: On 2026-11-30, a live HTTP test left a 10-second write deadline active until the 15-second token check. After revocation, HTTP/1.1 could not write its terminal chunk, and the client received `IncompleteRead`.
+- Fix and Done right: Clear the deadline after each write and flush. Rebuild the lite backend, subscribe using a personal access token, then revoke it. The stream reached a clean EOF at the next token check.
+- Seen 1× (2026-11-30). Status: Fixed and retested in the working tree.
+
+### AUTH-002: Use the original request's credentials for cross-server cleanup
+
+- Scope: Lynx media player sessions and shared request authentication, songloft-org/songloft#600.
+- Review finding: a server change updates local credentials before its API URL. An old registration can complete in that interval and use the global cache to send the new server's token to the old server.
+- Fix and verification: suspend session-bound requests before switching. Use the authorization header from the original registration for cleanup. Regression tests switch servers while the registration and refresh responses are pending, then check the cleanup destination and the new server's credentials.
+- Seen 1× (2026-11-30). Status: fixed in the working tree.
+
 ## Entry Format
 
 ```text

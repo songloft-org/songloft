@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"songloft/internal/handlers"
+	"songloft/internal/mediaplayer"
 	app_middleware "songloft/internal/middleware"
 	"songloft/internal/services"
 
@@ -37,6 +38,8 @@ func (a *App) setupRouter() {
 
 func (a *App) setupAPIV1Router() {
 	authHandler := handlers.NewAuthHandler(a.authService)
+	a.mediaPlayers = mediaplayer.New(a.jsPluginManager, a.db.MediaPlayerClientRepository())
+	players := handlers.NewMediaPlayersHandler(a.mediaPlayers, a.authService)
 	hlsHandler := handlers.NewHLSHandler(a.songService, a.configService)
 	videoHLSHandler := handlers.NewVideoHLSHandler(a.songService, a.cacheService)
 	songHandler := handlers.NewSongHandler(
@@ -133,6 +136,19 @@ func (a *App) setupAPIV1Router() {
 		// 需要授权的路由组
 		r.Group(func(r chi.Router) {
 			r.Use(app_middleware.AuthMiddleware(a.authService))
+
+			r.Group(func(r chi.Router) {
+				r.Use(app_middleware.RequireMediaPlayerToken)
+				r.Get("/media-players", players.List)
+				r.Get("/media-players/events", players.Events)
+				r.Get("/media-players/{id}", players.Get)
+				r.Post("/media-players/{id}/actions", players.Control)
+				r.With(app_middleware.RequireLoginSession).Post("/media-player-client/keys", players.ClientKeys)
+				r.With(app_middleware.RequireLoginSession).Put("/media-player-client/registration", players.Register)
+				r.With(app_middleware.RequireLoginSession).Delete("/media-player-client/registration", players.Unregister)
+				r.With(app_middleware.RequireLoginSession).Post("/media-player-client/exchange", players.Exchange)
+				r.With(app_middleware.RequireLoginSession).Post("/media-player-client/command-claim", players.ClaimCommand)
+			})
 
 			// 认证相关
 			r.With(app_middleware.RequireLoginSession).Post("/auth/logout", authHandler.Logout)

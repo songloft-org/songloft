@@ -24,6 +24,7 @@ import (
 	"songloft/internal/httputil"
 	"songloft/internal/jsplugin"
 	"songloft/internal/logging"
+	"songloft/internal/mediaplayer"
 	"songloft/internal/models"
 	"songloft/internal/services"
 	"songloft/internal/services/playactivity"
@@ -48,6 +49,7 @@ type App struct {
 	songTagService      *services.SongTagService
 	themePackService    *services.ThemePackService
 	authService         *services.AuthService
+	mediaPlayers        *mediaplayer.Service
 	upgradeService      *services.UpgradeService
 	cacheService        *services.CacheService
 	hlsTranscodeService *services.HLSTranscodeService
@@ -94,6 +96,9 @@ func NewApp(cfg *config.AppConfig, webDist embed.FS) *App {
 
 // Close 关闭应用程序资源
 func (a *App) Close() error {
+	if a.mediaPlayers != nil {
+		a.mediaPlayers.Close()
+	}
 	if a.playlistService != nil {
 		a.playlistService.CloseFavoriteChanges()
 	}
@@ -129,6 +134,9 @@ func (a *App) Close() error {
 
 // Shutdown 优雅关闭 HTTP 服务器并释放所有资源
 func (a *App) Shutdown(ctx context.Context) error {
+	if a.mediaPlayers != nil {
+		a.mediaPlayers.Close()
+	}
 	if a.playlistService != nil {
 		a.playlistService.CloseFavoriteChanges()
 	}

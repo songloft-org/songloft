@@ -393,6 +393,8 @@ Put your music in Home Assistant's media folder (`/media`) or share folder (`/sh
 
 > 🔐 **Security**: the default `admin/admin` credentials are for local testing only. Set a strong password on the Configuration tab before exposing this instance.
 
+Community developers can use the [media player API](docs/en/media-players.md) to build Home Assistant integrations that discover and control MIoT speakers, playback groups and Lynx players on an existing Songloft instance. The add-on runs a Songloft server on HAOS.
+
 ## 📋 Usage Flow
 
 ### 1️⃣ Start the Service

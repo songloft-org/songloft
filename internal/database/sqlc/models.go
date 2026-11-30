@@ -62,6 +62,14 @@ type JsPlugin struct {
 	RenderEngine   string
 }
 
+type MediaPlayerClient struct {
+	ID       string
+	Name     string
+	Platform string
+	Revision int64
+	Enabled  int64
+}
+
 type PersonalToken struct {
 	ID         string
 	Name       string

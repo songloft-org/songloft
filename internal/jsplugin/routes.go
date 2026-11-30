@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -344,6 +345,14 @@ func (m *Manager) handlePluginStaticSubdirFiles(w http.ResponseWriter, r *http.R
 func (m *Manager) handlePluginAPIRequest(w http.ResponseWriter, r *http.Request) {
 	entryPath := chi.URLParam(r, "entryPath")
 	subPath := chi.URLParam(r, "*")
+	cleaned := path.Clean("/" + subPath)
+	if tail, ok := strings.CutPrefix(cleaned, "/api/"); ok {
+		cleaned = "/" + tail
+	}
+	if cleaned == "/_host" || strings.HasPrefix(cleaned, "/_host/") {
+		http.NotFound(w, r)
+		return
+	}
 
 	// 根路径（带尾部斜杠）：直接返回 static/index.html（不依赖 JS 运行时）
 	if subPath == "" {

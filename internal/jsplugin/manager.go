@@ -83,7 +83,8 @@ type Manager struct {
 	// coverProviders 记录声明了封面提供能力的插件 entryPath 集合。
 	// 语义与 lyricProviders 完全一致：插件被空闲驱逐时不从此集合移除，
 	// 仅在插件 JS 主动 unregisterProvider 或被禁用(DisablePlugin)时才删除。
-	coverProviders sync.Map
+	coverProviders       sync.Map
+	mediaPlayerProviders sync.Map
 }
 
 // NewManager 创建 JS 插件管理器
@@ -359,6 +360,7 @@ func (m *Manager) LoadPlugin(ctx context.Context, plugin *JSPlugin) error {
 	bridgeHandler.onLyricProviderUnregister = m.UnregisterLyricProvider
 	bridgeHandler.onCoverProviderRegister = m.RegisterCoverProvider
 	bridgeHandler.onCoverProviderUnregister = m.UnregisterCoverProvider
+	bridgeHandler.onMediaPlayerProviderRegister = func(entry string) { m.mediaPlayerProviders.Store(entry, true) }
 	service.bridgeHandler = bridgeHandler
 
 	// 2.5 清理同 pluginID 的残留 JS 环境。
@@ -405,6 +407,7 @@ func (m *Manager) LoadPlugin(ctx context.Context, plugin *JSPlugin) error {
 	// 6. 新 VM 必须在 onInit 中恢复成员订阅，重新执行当前权限检查。
 	// 旧身份仅用于触发空闲唤醒，不能让热更新后的插件继承已撤销的权限。
 	m.playlistSongsSubscribers.Delete(plugin.EntryPath)
+	m.mediaPlayerProviders.Delete(plugin.EntryPath)
 	// 调用 service.Init()
 	if err := service.Init(); err != nil {
 		slog.Warn("plugin init failed", "entryPath", plugin.EntryPath, "error", err)
@@ -529,6 +532,7 @@ func (m *Manager) DisablePlugin(ctx context.Context, id int64) error {
 	// 对已被空闲驱逐的插件 UnloadPlugin 提前返回，这里的显式 Delete 是唯一清理机会。
 	m.lyricProviders.Delete(plugin.EntryPath)
 	m.coverProviders.Delete(plugin.EntryPath)
+	m.mediaPlayerProviders.Delete(plugin.EntryPath)
 	m.playEventSubscribers.Delete(plugin.EntryPath)
 	m.playlistSongsSubscribers.Delete(plugin.EntryPath)
 

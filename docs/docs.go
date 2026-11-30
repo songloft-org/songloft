@@ -2330,6 +2330,417 @@ const docTemplate = `{
                 }
             }
         },
+        "/media-player-client/command-claim": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅登录会话可用。客户端执行已下发的动作前验证命令、期限和当前设备租约。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "验证 Lynx 媒体命令",
+                "parameters": [
+                    {
+                        "description": "租约和命令 ID",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.CommandClaim"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "命令剩余有效期（毫秒）",
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.CommandPermit"
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "租约或命令已失效",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/media-player-client/exchange": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅登录会话可用。续租、上报完整状态、确认上一条命令，并等待下一条命令，最多等待 15 秒。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "同步 Lynx 播放状态和远程命令",
+                "parameters": [
+                    {
+                        "description": "状态、租约和可选命令确认",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.Exchange"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "下一条命令或空响应",
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.ExchangeResult"
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "租约失效或请求已过期",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/media-player-client/keys": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅登录会话可用。生成客户端可保存的设备密钥和当前进程的所有者密钥。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "生成 Lynx 设备凭证",
+                "responses": {
+                    "200": {
+                        "description": "客户端凭证",
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.ClientKeys"
+                        }
+                    }
+                }
+            }
+        },
+        "/media-player-client/registration": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅登录会话可用。为已启用远程控制的客户端建立或恢复设备租约。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "注册 Lynx 媒体播放器",
+                "parameters": [
+                    {
+                        "description": "客户端注册",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.Registration"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "设备及其租约",
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.RegistrationResult"
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "设备由另一个客户端会话持有",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅登录会话可用。关闭客户端远程控制时移除设备。传入 lease 时仅释放匹配的租约。移除设备时传入本地开关的递增 revision。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "注销 Lynx 媒体播放器",
+                "parameters": [
+                    {
+                        "description": "客户端注册密钥与租约或版本",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.Unregistration"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "设备已注销"
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/media-players": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "列出已注册的媒体设备、播放状态和支持的控制动作。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "获取媒体设备快照",
+                "responses": {
+                    "200": {
+                        "description": "媒体设备快照",
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.Snapshot"
+                        }
+                    }
+                }
+            }
+        },
+        "/media-players/events": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "SSE 首帧及每次实质变化发送 snapshot 事件，data 为完整设备快照。断线后重连即可恢复。",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "订阅媒体设备状态",
+                "responses": {
+                    "200": {
+                        "description": "SSE 事件流",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/media-players/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "读取按稳定 ID 标识的播放器和最近状态。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "查询单个媒体设备",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "媒体设备 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "媒体设备状态",
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.Device"
+                        }
+                    },
+                    "404": {
+                        "description": "设备不存在",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/media-players/{id}/actions": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "设备受理后返回 204。play 恢复现有播放，set_volume 使用 0 至 1 的值。通过设备状态确认实际结果。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "控制媒体设备",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "媒体设备 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "播放动作",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.Action"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "设备已受理"
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "设备不存在",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "动作与设备能力或状态冲突",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "设备暂时不可用",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/play-history": {
             "get": {
                 "security": [
@@ -12720,6 +13131,308 @@ const docTemplate = `{
                 },
                 "url": {
                     "type": "string"
+                }
+            }
+        },
+        "mediaplayer.Action": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "play",
+                        "pause",
+                        "stop",
+                        "next",
+                        "previous",
+                        "set_volume"
+                    ]
+                },
+                "volume": {
+                    "type": "number"
+                }
+            }
+        },
+        "mediaplayer.ClientKeys": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "owner": {
+                    "type": "string"
+                }
+            }
+        },
+        "mediaplayer.Command": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "play",
+                        "pause",
+                        "stop",
+                        "next",
+                        "previous",
+                        "set_volume"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "volume": {
+                    "type": "number"
+                }
+            }
+        },
+        "mediaplayer.CommandClaim": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "lease": {
+                    "type": "string"
+                }
+            }
+        },
+        "mediaplayer.CommandPermit": {
+            "type": "object",
+            "properties": {
+                "remaining_ms": {
+                    "type": "integer"
+                }
+            }
+        },
+        "mediaplayer.CommandResult": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "result": {
+                    "type": "string",
+                    "enum": [
+                        "accepted",
+                        "conflict",
+                        "interaction_required",
+                        "unavailable"
+                    ]
+                }
+            }
+        },
+        "mediaplayer.Device": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "boolean"
+                },
+                "capabilities": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "duration": {
+                    "type": "number"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "media": {
+                    "$ref": "#/definitions/mediaplayer.Media"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "playback_rate": {
+                    "type": "number"
+                },
+                "playback_state": {
+                    "type": "string",
+                    "enum": [
+                        "idle",
+                        "playing",
+                        "paused",
+                        "buffering"
+                    ]
+                },
+                "position": {
+                    "type": "number"
+                },
+                "position_updated_at": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "speaker",
+                        "group",
+                        "client"
+                    ]
+                },
+                "volume": {
+                    "type": "number"
+                }
+            }
+        },
+        "mediaplayer.Exchange": {
+            "type": "object",
+            "properties": {
+                "ack": {
+                    "$ref": "#/definitions/mediaplayer.CommandResult"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "lease": {
+                    "type": "string"
+                },
+                "sequence": {
+                    "type": "integer"
+                },
+                "state": {
+                    "$ref": "#/definitions/mediaplayer.State"
+                }
+            }
+        },
+        "mediaplayer.ExchangeResult": {
+            "type": "object",
+            "properties": {
+                "command": {
+                    "$ref": "#/definitions/mediaplayer.Command"
+                }
+            }
+        },
+        "mediaplayer.Media": {
+            "type": "object",
+            "properties": {
+                "album": {
+                    "type": "string"
+                },
+                "artist": {
+                    "type": "string"
+                },
+                "cover_url": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "mediaplayer.Registration": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "owner": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string",
+                    "enum": [
+                        "web",
+                        "android",
+                        "ios",
+                        "harmony",
+                        "windows",
+                        "macos"
+                    ]
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "takeover": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "mediaplayer.RegistrationResult": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "lease": {
+                    "type": "string"
+                }
+            }
+        },
+        "mediaplayer.Snapshot": {
+            "type": "object",
+            "properties": {
+                "devices": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/mediaplayer.Device"
+                    }
+                }
+            }
+        },
+        "mediaplayer.State": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "boolean"
+                },
+                "capabilities": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "duration": {
+                    "type": "number"
+                },
+                "media": {
+                    "$ref": "#/definitions/mediaplayer.Media"
+                },
+                "playback_rate": {
+                    "type": "number"
+                },
+                "playback_state": {
+                    "type": "string",
+                    "enum": [
+                        "idle",
+                        "playing",
+                        "paused",
+                        "buffering"
+                    ]
+                },
+                "position": {
+                    "type": "number"
+                },
+                "position_updated_at": {
+                    "type": "string"
+                },
+                "volume": {
+                    "type": "number"
+                }
+            }
+        },
+        "mediaplayer.Unregistration": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "lease": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
                 }
             }
         },

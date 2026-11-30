@@ -27,6 +27,25 @@ func RequireLoginSession(next http.Handler) http.Handler {
 	})
 }
 
+// RequireMediaPlayerToken restricts the device API to Bearer credentials
+// and excludes refresh and plugin runtime tokens.
+func RequireMediaPlayerToken(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || token == "" {
+			respondAuthError(w, http.StatusUnauthorized, "需要 Bearer Token", nil)
+			return
+		}
+		kind := r.Context().Value(credentialTypeKey)
+		if kind != "access" && kind != "personal" {
+			respondAuthError(w, http.StatusForbidden, "需要登录访问 Token 或永久访问 Token", nil)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // ClientIDFromContext 从请求上下文中提取 clientID。
 func ClientIDFromContext(ctx context.Context) string {
 	if v, ok := ctx.Value(contextkeys.ClientIDKey).(string); ok {

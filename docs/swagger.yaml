@@ -632,6 +632,211 @@ definitions:
       url:
         type: string
     type: object
+  mediaplayer.Action:
+    properties:
+      action:
+        enum:
+        - play
+        - pause
+        - stop
+        - next
+        - previous
+        - set_volume
+        type: string
+      volume:
+        type: number
+    type: object
+  mediaplayer.ClientKeys:
+    properties:
+      key:
+        type: string
+      owner:
+        type: string
+    type: object
+  mediaplayer.Command:
+    properties:
+      action:
+        enum:
+        - play
+        - pause
+        - stop
+        - next
+        - previous
+        - set_volume
+        type: string
+      id:
+        type: string
+      volume:
+        type: number
+    type: object
+  mediaplayer.CommandClaim:
+    properties:
+      id:
+        type: string
+      key:
+        type: string
+      lease:
+        type: string
+    type: object
+  mediaplayer.CommandPermit:
+    properties:
+      remaining_ms:
+        type: integer
+    type: object
+  mediaplayer.CommandResult:
+    properties:
+      id:
+        type: string
+      result:
+        enum:
+        - accepted
+        - conflict
+        - interaction_required
+        - unavailable
+        type: string
+    type: object
+  mediaplayer.Device:
+    properties:
+      available:
+        type: boolean
+      capabilities:
+        items:
+          type: string
+        type: array
+      duration:
+        type: number
+      id:
+        type: string
+      media:
+        $ref: '#/definitions/mediaplayer.Media'
+      name:
+        type: string
+      platform:
+        type: string
+      playback_rate:
+        type: number
+      playback_state:
+        enum:
+        - idle
+        - playing
+        - paused
+        - buffering
+        type: string
+      position:
+        type: number
+      position_updated_at:
+        type: string
+      type:
+        enum:
+        - speaker
+        - group
+        - client
+        type: string
+      volume:
+        type: number
+    type: object
+  mediaplayer.Exchange:
+    properties:
+      ack:
+        $ref: '#/definitions/mediaplayer.CommandResult'
+      key:
+        type: string
+      lease:
+        type: string
+      sequence:
+        type: integer
+      state:
+        $ref: '#/definitions/mediaplayer.State'
+    type: object
+  mediaplayer.ExchangeResult:
+    properties:
+      command:
+        $ref: '#/definitions/mediaplayer.Command'
+    type: object
+  mediaplayer.Media:
+    properties:
+      album:
+        type: string
+      artist:
+        type: string
+      cover_url:
+        type: string
+      title:
+        type: string
+    type: object
+  mediaplayer.Registration:
+    properties:
+      key:
+        type: string
+      name:
+        type: string
+      owner:
+        type: string
+      platform:
+        enum:
+        - web
+        - android
+        - ios
+        - harmony
+        - windows
+        - macos
+        type: string
+      revision:
+        type: integer
+      takeover:
+        type: boolean
+    type: object
+  mediaplayer.RegistrationResult:
+    properties:
+      id:
+        type: string
+      lease:
+        type: string
+    type: object
+  mediaplayer.Snapshot:
+    properties:
+      devices:
+        items:
+          $ref: '#/definitions/mediaplayer.Device'
+        type: array
+    type: object
+  mediaplayer.State:
+    properties:
+      available:
+        type: boolean
+      capabilities:
+        items:
+          type: string
+        type: array
+      duration:
+        type: number
+      media:
+        $ref: '#/definitions/mediaplayer.Media'
+      playback_rate:
+        type: number
+      playback_state:
+        enum:
+        - idle
+        - playing
+        - paused
+        - buffering
+        type: string
+      position:
+        type: number
+      position_updated_at:
+        type: string
+      volume:
+        type: number
+    type: object
+  mediaplayer.Unregistration:
+    properties:
+      key:
+        type: string
+      lease:
+        type: string
+      revision:
+        type: integer
+    type: object
   models.Artist:
     properties:
       created_at:
@@ -3304,6 +3509,264 @@ paths:
       summary: 导出后端日志
       tags:
       - 设置
+  /media-player-client/command-claim:
+    post:
+      consumes:
+      - application/json
+      description: 仅登录会话可用。客户端执行已下发的动作前验证命令、期限和当前设备租约。
+      parameters:
+      - description: 租约和命令 ID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/mediaplayer.CommandClaim'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 命令剩余有效期（毫秒）
+          schema:
+            $ref: '#/definitions/mediaplayer.CommandPermit'
+        "400":
+          description: 参数无效
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: 租约或命令已失效
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 验证 Lynx 媒体命令
+      tags:
+      - 系统管理
+  /media-player-client/exchange:
+    post:
+      consumes:
+      - application/json
+      description: 仅登录会话可用。续租、上报完整状态、确认上一条命令，并等待下一条命令，最多等待 15 秒。
+      parameters:
+      - description: 状态、租约和可选命令确认
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/mediaplayer.Exchange'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 下一条命令或空响应
+          schema:
+            $ref: '#/definitions/mediaplayer.ExchangeResult'
+        "400":
+          description: 参数无效
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: 租约失效或请求已过期
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 同步 Lynx 播放状态和远程命令
+      tags:
+      - 系统管理
+  /media-player-client/keys:
+    post:
+      description: 仅登录会话可用。生成客户端可保存的设备密钥和当前进程的所有者密钥。
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 客户端凭证
+          schema:
+            $ref: '#/definitions/mediaplayer.ClientKeys'
+      security:
+      - BearerAuth: []
+      summary: 生成 Lynx 设备凭证
+      tags:
+      - 系统管理
+  /media-player-client/registration:
+    delete:
+      consumes:
+      - application/json
+      description: 仅登录会话可用。关闭客户端远程控制时移除设备。传入 lease 时仅释放匹配的租约。移除设备时传入本地开关的递增 revision。
+      parameters:
+      - description: 客户端注册密钥与租约或版本
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/mediaplayer.Unregistration'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: 设备已注销
+        "400":
+          description: 参数无效
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 注销 Lynx 媒体播放器
+      tags:
+      - 系统管理
+    put:
+      consumes:
+      - application/json
+      description: 仅登录会话可用。为已启用远程控制的客户端建立或恢复设备租约。
+      parameters:
+      - description: 客户端注册
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/mediaplayer.Registration'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 设备及其租约
+          schema:
+            $ref: '#/definitions/mediaplayer.RegistrationResult'
+        "400":
+          description: 参数无效
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: 设备由另一个客户端会话持有
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 注册 Lynx 媒体播放器
+      tags:
+      - 系统管理
+  /media-players:
+    get:
+      description: 列出已注册的媒体设备、播放状态和支持的控制动作。
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 媒体设备快照
+          schema:
+            $ref: '#/definitions/mediaplayer.Snapshot'
+      security:
+      - BearerAuth: []
+      summary: 获取媒体设备快照
+      tags:
+      - 系统管理
+  /media-players/{id}:
+    get:
+      description: 读取按稳定 ID 标识的播放器和最近状态。
+      parameters:
+      - description: 媒体设备 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 媒体设备状态
+          schema:
+            $ref: '#/definitions/mediaplayer.Device'
+        "404":
+          description: 设备不存在
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 查询单个媒体设备
+      tags:
+      - 系统管理
+  /media-players/{id}/actions:
+    post:
+      consumes:
+      - application/json
+      description: 设备受理后返回 204。play 恢复现有播放，set_volume 使用 0 至 1 的值。通过设备状态确认实际结果。
+      parameters:
+      - description: 媒体设备 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 播放动作
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/mediaplayer.Action'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: 设备已受理
+        "400":
+          description: 参数无效
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: 设备不存在
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: 动作与设备能力或状态冲突
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: 设备暂时不可用
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 控制媒体设备
+      tags:
+      - 系统管理
+  /media-players/events:
+    get:
+      description: SSE 首帧及每次实质变化发送 snapshot 事件，data 为完整设备快照。断线后重连即可恢复。
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: SSE 事件流
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: 订阅媒体设备状态
+      tags:
+      - 系统管理
   /play-history:
     delete:
       description: 删除指定播放上下文内的全部播放记录，返回实际删除条数。上下文不存在或本就没有记录时返回 deleted=0，不视为错误。

@@ -8,7 +8,7 @@ Open token management in client settings (Flutter: Settings → Account → Perm
 
 - Permanent tokens have no expiry and need no refresh. They survive server restarts, Docker updates and client logout. Recreate them if the database is lost or restored to a backup from before their creation.
 - The initial version grants administrator access to business APIs, including plugin controls and resources. Token management requires a regular signed-in Access Token; permanent tokens, Refresh Tokens and plugin system tokens receive `403` there.
-- Use a separate token per device. Revocation immediately makes subsequent authentication return `401`; requests already in progress are not interrupted. Other tokens remain valid.
+- Use a separate token per device. Revocation makes subsequent authentication return `401` immediately. Other tokens stay valid. Ordinary requests can finish. [Media player SSE](media-players.md#connect-from-home-assistant) revalidates credentials every 15 seconds and closes the open stream at its next check.
 - The database stores only a SHA-256 credential hash. Lists expose neither the complete credential nor its hash. Last-use time is updated at most once per minute and is `null` until first use.
 
 | Endpoint | Request / response |

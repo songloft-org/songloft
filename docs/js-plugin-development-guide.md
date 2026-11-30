@@ -43,6 +43,8 @@ Manager（管理器）
 
 ---
 
+插件可以把可控设备提供给 Songloft 的统一媒体设备 API。注册和控制约定见[媒体设备 API](media-players.md#插件提供者协议)。
+
 ## 2. 快速开始
 
 推荐使用官方工具链 [songloft-plugin-toolchain](https://github.com/songloft-org/plugin-toolchain)，5 分钟创建、构建并上传你的第一个 JS 插件。

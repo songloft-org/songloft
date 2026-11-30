@@ -43,6 +43,8 @@ Manager
 
 ---
 
+Plugins can expose controllable devices through the common Songloft API. See the [media player provider protocol](media-players.md#plugin-provider-protocol) for registration and control.
+
 ## 2. Quick Start
 
 We recommend using the official toolchain [songloft-plugin-toolchain](https://github.com/songloft-org/plugin-toolchain) to create, build, and upload your first JS plugin in 5 minutes.

@@ -393,6 +393,8 @@ docker-compose down
 
 > 🔐 **安全提示**：默认账号 `admin/admin` 仅适用于本地测试，任何对外访问的部署请先在配置页设置强密码再启动。
 
+已有 Songloft 实例可通过[媒体设备 API](docs/media-players.md)公开 MIoT 音箱、投放分组及 Lynx 播放器的发现和控制能力，供社区开发 Home Assistant 集成。加载项用于在 HAOS 中运行 Songloft 服务。
+
 ## 📋 使用流程
 
 ### 1️⃣ 启动服务

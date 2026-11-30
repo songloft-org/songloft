@@ -550,6 +550,12 @@ songloft.covers = {
     }
 };
 
+songloft.mediaPlayers = {
+    registerProvider: function() {
+        return __callBridge('plugin.registerMediaPlayerProvider', '');
+    }
+};
+
 // === songloft.net — 网络 socket（UDP / TCP）===
 songloft.net = {
     // Pull-based HTTP. The handle is available before headers, so cancellation
@@ -758,6 +764,7 @@ type BridgeHandler struct {
 	onLyricProviderRegister         func(entryPath string) // 歌词提供者注册回调
 	onLyricProviderUnregister       func(entryPath string) // 歌词提供者取消注册回调
 	onCoverProviderRegister         func(entryPath string) // 封面提供者注册回调
+	onMediaPlayerProviderRegister   func(entryPath string)
 	onCoverProviderUnregister       func(entryPath string) // 封面提供者取消注册回调
 }
 
@@ -1950,6 +1957,12 @@ func (h *BridgeHandler) handlePlugin(action, data string) (string, error) {
 	case "plugin.unregisterLyricProvider":
 		if h.onLyricProviderUnregister != nil {
 			h.onLyricProviderUnregister(h.service.plugin.EntryPath)
+		}
+		return "", nil
+
+	case "plugin.registerMediaPlayerProvider":
+		if h.onMediaPlayerProviderRegister != nil {
+			h.onMediaPlayerProviderRegister(h.service.plugin.EntryPath)
 		}
 		return "", nil
 

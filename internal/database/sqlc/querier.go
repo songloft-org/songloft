@@ -53,6 +53,7 @@ type Querier interface {
 	DeleteSongArtistsBySong(ctx context.Context, songID int64) error
 	DeleteSongTag(ctx context.Context, id int64) error
 	DeleteThemePack(ctx context.Context, themeID string) (int64, error)
+	DisableMediaPlayerClient(ctx context.Context, arg DisableMediaPlayerClientParams) (int64, error)
 	FindPlaylistByName(ctx context.Context, name string) (int64, error)
 	FindPlaylistByNameExcludeID(ctx context.Context, arg FindPlaylistByNameExcludeIDParams) (int64, error)
 	FindSongByDedupKey(ctx context.Context, arg FindSongByDedupKeyParams) (int64, error)
@@ -96,6 +97,7 @@ type Querier interface {
 	ListLocalSongPaths(ctx context.Context) ([]ListLocalSongPathsRow, error)
 	ListLocalSongsWithRelativePaths(ctx context.Context) ([]ListLocalSongsWithRelativePathsRow, error)
 	ListLocalWithoutFingerprint(ctx context.Context) ([]ListLocalWithoutFingerprintRow, error)
+	ListMediaPlayerClients(ctx context.Context) ([]ListMediaPlayerClientsRow, error)
 	ListPersonalTokens(ctx context.Context, arg ListPersonalTokensParams) ([]ListPersonalTokensRow, error)
 	ListPlayHistory(ctx context.Context, arg ListPlayHistoryParams) ([]ListPlayHistoryRow, error)
 	ListPlaylistsContainingSong(ctx context.Context, songID int64) ([]int64, error)
@@ -150,6 +152,7 @@ type Querier interface {
 	UpdateSongTagFields(ctx context.Context, arg UpdateSongTagFieldsParams) error
 	UpdateThemePack(ctx context.Context, arg UpdateThemePackParams) error
 	UpsertArtist(ctx context.Context, arg UpsertArtistParams) error
+	UpsertMediaPlayerClient(ctx context.Context, arg UpsertMediaPlayerClientParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)
