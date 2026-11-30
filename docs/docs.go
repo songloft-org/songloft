@@ -7234,7 +7234,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "获取用户自定义的底部导航栏 Tab 配置。设置固定显示，首页（show_home）和曲库可关闭。首页默认显示，隐藏时客户端进入第一个可见标签。可选项（曲库 + 已启用插件 Tab）总数不超过 10 个。未配置时返回默认值（首页、曲库、设置）。移动端超过 5 个时自动折叠到「更多」菜单，桌面端侧边栏可全部展示。show_playlists 字段仅为兼容旧配置保留（歌单已并入曲库），不参与任何展示与计数。",
+                "description": "获取用户自定义的导航配置。navigation_order 依次列出 home、library 或 plugin:\u003centry_path\u003e，也保留隐藏的内置项与停用插件的位置。启动进入第一个可见且可用的标签，设置固定在末尾。可选项（曲库 + 已启用插件 Tab）总数不超过 10 个。缺少排序时沿用首页、曲库、现有插件顺序。移动端超过 5 个时折叠进「更多」。show_playlists 仅为旧版兼容保留。",
                 "produces": [
                     "application/json"
                 ],
@@ -7257,7 +7257,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "保存用户自定义的底部导航栏 Tab 配置。设置固定显示，首页可通过 show_home 关闭，缺省时保留当前首页设置。可选项为曲库和已启用（active）插件 Tab，总数不超过 10 个。插件已不存在的孤儿条目会在保存时被静默清理（保存即自愈）；禁用插件的条目保留但不占名额，重新启用后自动恢复。每个插件 Tab 的 entry_path 和 name 不能为空，且不能重复。show_playlists 字段仅为兼容旧配置保留（歌单已并入曲库），不参与任何展示与计数。移动端超过 5 个时自动折叠到「更多」菜单。",
+                "description": "保存用户自定义的导航配置。navigation_order 支持 home、library、plugin:\u003centry_path\u003e，自动去重、清理未知项并补齐缺失项。旧客户端省略排序时保留内置项的相对位置，并采用提交的插件顺序。show_home 缺省时保留当前值。可选项（曲库 + 已启用插件 Tab）总数不超过 10 个。已卸载插件条目自动清理，停用插件保留且不占名额。每个插件 Tab 的 entry_path 和 name 不能为空，entry_path 不能重复。show_playlists 仅为旧版兼容保留。",
                 "consumes": [
                     "application/json"
                 ],
@@ -12952,6 +12952,12 @@ const docTemplate = `{
         "handlers.tabConfigSetting": {
             "type": "object",
             "properties": {
+                "navigation_order": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "plugin_tabs": {
                     "type": "array",
                     "items": {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,6 +96,43 @@ func TestTabConfigSetting_ShowHomeLegacyCompatibility(t *testing.T) {
 	check(false, `{"show_home":false,"show_library":false,"plugin_tabs":[]}`)
 	check(false, legacy)
 	check(true, `{"show_home":true,"show_library":false,"plugin_tabs":[]}`)
+}
+
+func TestTabConfigSetting_CombinedNavigationOrder(t *testing.T) {
+	mdb := testutil.OpenMemoryDB(t)
+	seedTestPlugin(t, mdb, "search", models.JSPluginStatusActive)
+	seedTestPlugin(t, mdb, "radio", models.JSPluginStatusInactive)
+	h := NewConfigHandler(services.NewConfigService(mdb.ConfigRepository()), mdb.JSPluginRepository())
+	const path = "/api/v1/settings/tab-config"
+	const legacy = `{"show_home":false,"show_library":true,"plugin_tabs":[{"entry_path":"radio","name":"Radio"},{"entry_path":"search","name":"Search"}]}`
+	if err := h.configService.SetJSON(tabConfigKey, json.RawMessage(legacy)); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.readTabConfig().NavigationOrder; !slices.Equal(got, []string{"home", "library", "plugin:radio", "plugin:search"}) {
+		t.Fatalf("legacy order: %v", got)
+	}
+
+	put := func(body string) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.UpdateTabConfigSetting(rr, httptest.NewRequest("PUT", path, strings.NewReader(body)))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("PUT: %d %s", rr.Code, rr.Body)
+		}
+	}
+	put(strings.TrimSuffix(legacy, "}") + `,"navigation_order":["plugin:search","home","plugin:ghost","plugin:search","plugin:radio"]}`)
+	got := h.readTabConfig()
+	if want := []string{"plugin:search", "home", "plugin:radio", "library"}; !slices.Equal(got.NavigationOrder, want) {
+		t.Fatalf("persisted order: %v, want %v", got.NavigationOrder, want)
+	}
+	if got.ShowHome || !got.ShowLibrary || got.PluginTabs[0].EntryPath != "search" {
+		t.Fatalf("legacy projection: %+v", got)
+	}
+
+	put(legacy)
+	if want := []string{"plugin:radio", "home", "plugin:search", "library"}; !slices.Equal(h.readTabConfig().NavigationOrder, want) {
+		t.Fatalf("legacy write: got %v, want %v", h.readTabConfig().NavigationOrder, want)
+	}
 }
 
 func TestTabConfigSetting_UpdateThenRead(t *testing.T) {
