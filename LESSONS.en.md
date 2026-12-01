@@ -17,6 +17,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 - Rule: Check the image executable, the data-volume executable and the HTTP response during diagnosis. Strip the optional `v` before comparing stable version components. Cover replacing an older binary and retaining equal or newer versions in regression tests.
 - Seen 1× (2026-11-30).
 
+### Document the path base for organization requests and preview responses
+
+- Scope: The file organization API and its plugin callers. After restoring `v2.13.13`, the reporter confirmed that preview and execution succeeded with a relative path and reported converting preview paths before execution in the plugin. [songloft-org/songloft#602](https://github.com/songloft-org/songloft/issues/602#issuecomment-7300540337)
+- Rule: The preview response's `new_path` already includes the library root. For execution, reuse the `target_path` from the preview request, such as `Artist/Album/Track.flac`. [Songs API](docs/en/repowiki/API%20接口参考/歌曲%20API.md#5-file-organization)
+- Seen 1× (2026-12-01).
+
 ### Audit every entry point that writes tags to the same file
 
 - Scope: [songloft-org/songloft#596](https://github.com/songloft-org/songloft/issues/596), parent baseline `3b800e4`, tag library baseline `146a98e`.

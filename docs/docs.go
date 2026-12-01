@@ -8953,7 +8953,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "批量移动/重命名本地歌曲文件到指定目录结构。target_path 为相对于 music_path 的路径（含目录和文件名），扩展名必须与原文件一致。CUE 拆分歌曲会被跳过（status=skip）；目标文件已存在时拒绝覆盖（status=error）。music_path 由服务端自取。",
+                "description": "批量移动或重命名本地歌曲文件。target_path 必须相对于服务端配置的 music_path，包含目录和文件名，且扩展名须与原文件一致。预览确认后沿用预览请求中的 target_path。若 music_path 为 /app/music，提交 Artist/Album/Track.flac，预览返回的 new_path 为 /app/music/Artist/Album/Track.flac。CUE 拆分歌曲会被跳过（status=skip），目标文件已存在时拒绝覆盖（status=error）。",
                 "consumes": [
                     "application/json"
                 ],
@@ -9007,7 +9007,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "dry-run 预览目录整理变更，返回每项 old_path→new_path 与状态（ok/conflict/skip/error），不移动任何文件、不改数据库。target_path 为相对 music_path 的路径。CUE 歌曲 skip；目标已存在或批内撞名 conflict。music_path 由服务端自取。",
+                "description": "预览目录整理变更，返回每项 old_path、new_path 和状态（ok/conflict/skip/error），不移动文件或修改数据库。target_path 必须相对于服务端配置的 music_path。返回的 new_path 已包含 music_path，确认后执行时沿用原请求中的 target_path。CUE 歌曲返回 skip，目标已存在或批内撞名返回 conflict。",
                 "consumes": [
                     "application/json"
                 ],
@@ -14656,12 +14656,18 @@ const docTemplate = `{
         },
         "services.OrganizeItem": {
             "type": "object",
+            "required": [
+                "id",
+                "target_path"
+            ],
             "properties": {
                 "id": {
                     "type": "integer"
                 },
                 "target_path": {
-                    "type": "string"
+                    "description": "相对于服务端 music_path 的目标路径，含目录和文件名。",
+                    "type": "string",
+                    "example": "Artist/Album/Track.flac"
                 }
             }
         },
@@ -14675,6 +14681,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "new_path": {
+                    "description": "已包含服务端 music_path 的目标路径。执行时沿用预览请求中的 target_path。",
                     "type": "string"
                 },
                 "old_path": {

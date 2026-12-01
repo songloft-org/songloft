@@ -17,6 +17,12 @@
 - 规则：排查时分别检查镜像底包、数据卷可执行文件和 HTTP 返回值。正式版逐段排序前统一去掉可选的 `v` 前缀，回归同时覆盖替换旧版本、保留同版本和保留更高版本。
 - Seen 1× (2026-11-30)。
 
+### 目录整理要区分请求与预览响应的路径基准
+
+- 范围：目录整理 API 和插件调用方。报告者在 `v2.13.13` 恢复运行后确认相对路径的预览与执行均成功，并报告插件执行前需转换预览路径。[songloft-org/songloft#602](https://github.com/songloft-org/songloft/issues/602#issuecomment-7300540337)
+- 规则：预览响应的 `new_path` 已包含曲库根目录。执行时沿用预览请求中的 `target_path`，如 `Artist/Album/Track.flac`。[歌曲 API](docs/repowiki/API%20接口参考/歌曲%20API.md#5-文件整理)
+- Seen 1× (2026-12-01)。
+
 ### 审查同一文件的所有标签写回入口
 
 - 范围：[songloft-org/songloft#596](https://github.com/songloft-org/songloft/issues/596)，主仓库基线 `3b800e4`，标签库基线 `146a98e`。

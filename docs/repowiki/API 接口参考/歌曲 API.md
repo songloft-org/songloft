@@ -557,7 +557,7 @@
 
 **路径:** `/api/v1/songs/organize` | **认证:** BearerAuth
 
-批量移动/重命名本地歌曲文件。`target_path` 为相对于 `music_path` 的路径（含目录和文件名），扩展名必须与原文件一致。
+批量移动或重命名本地歌曲文件。`target_path` 必须相对于服务端配置的 `music_path`，包含目录和文件名，且扩展名须与原文件一致。预览确认后，沿用对应预览请求中的 `id` 和 `target_path`。
 
 **请求体** (数组):
 
@@ -575,7 +575,7 @@
 ]
 ```
 
-**错误:** `400` 请求无效 / 列表为空 / `music_path` 未设置 | `500` 未配置
+请求体无效或列表为空时返回 HTTP `400`。`music_path` 未设置时，HTTP `200` 响应中的各项返回 `status: "error"`。
 
 ---
 
@@ -587,7 +587,9 @@ dry-run 预览目录整理变更，**不移动任何文件、不改数据库**�
 
 **请求体** (数组): 同 `/songs/organize`（`id` + `target_path`）。
 
-**成功响应 (200):** `OrganizePreviewResult` 数组，每项含 `status`（`ok` / `conflict` / `skip` / `error`）、`old_path`、`new_path`。
+HTTP `200` 返回 `OrganizePreviewResult` 数组。每项包含 `id` 和 `status`（`ok` / `conflict` / `skip` / `error`）。路径解析成功时带有 `old_path` 和 `new_path`。
+
+`new_path` 已包含服务端的 `music_path`。例如 `music_path` 为 `/app/music` 时，`target_path` 传入 `Artist/Album/Track.flac`，预览返回的 `new_path` 为 `/app/music/Artist/Album/Track.flac`。确认后执行时，`target_path` 仍传 `Artist/Album/Track.flac`。若将此例的 `new_path` 直接用作 `target_path`，服务端会再次拼接曲库根目录，得到 `/app/music/app/music/Artist/Album/Track.flac`。
 
 **错误:** `400` 请求无效 / 列表为空
 

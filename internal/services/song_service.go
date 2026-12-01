@@ -1845,8 +1845,9 @@ func extFromContentType(contentType string) string {
 
 // OrganizeItem 批量整理的单项输入。
 type OrganizeItem struct {
-	ID         int64  `json:"id"`
-	TargetPath string `json:"target_path"`
+	ID int64 `json:"id" validate:"required"`
+	// 相对于服务端 music_path 的目标路径，含目录和文件名。
+	TargetPath string `json:"target_path" validate:"required" example:"Artist/Album/Track.flac"`
 }
 
 // OrganizeResult 批量整理的单项结果。Status ∈ ok | skip | error。
@@ -1861,6 +1862,7 @@ type OrganizeResult struct {
 type OrganizePreviewResult struct {
 	ID      int64  `json:"id"`
 	OldPath string `json:"old_path,omitempty"`
+	// 已包含服务端 music_path 的目标路径。执行时沿用预览请求中的 target_path。
 	NewPath string `json:"new_path,omitempty"`
 	Status  string `json:"status"`
 	Error   string `json:"error,omitempty"`
