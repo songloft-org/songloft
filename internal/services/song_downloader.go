@@ -17,11 +17,20 @@ import (
 	"songloft/internal/models"
 )
 
+// AutoDownloadRule 自动下载时应用的格式转换规则（由插件通过 bridge API 注册）。
+// sources 命中歌曲源格式时使用 target/quality；顺序即优先级。
+type AutoDownloadRule struct {
+	Sources []string `json:"sources"`
+	Target  string   `json:"target"`
+	Quality string   `json:"quality"`
+}
+
 // AutoDownloadConfig 自动下载配置（由插件通过 bridge API 注册）
 type AutoDownloadConfig struct {
-	Enabled       bool   `json:"enabled"`
-	PathTemplate  string `json:"path_template"`
-	EmbedMetadata bool   `json:"embed_metadata"`
+	Enabled       bool               `json:"enabled"`
+	PathTemplate  string             `json:"path_template"`
+	EmbedMetadata bool               `json:"embed_metadata"`
+	ConvertRules  []AutoDownloadRule `json:"convert_rules"`
 }
 
 // SongDownloadOptions 下载选项
@@ -269,9 +278,12 @@ func (d *SongDownloader) TryAutoDownload(ctx context.Context, song *models.Song)
 		return
 	}
 
+	format, quality := matchAutoDownloadRule(song, config.ConvertRules)
 	result, err := d.Download(ctx, song.ID, SongDownloadOptions{
 		PathTemplate:  config.PathTemplate,
 		EmbedMetadata: config.EmbedMetadata,
+		Format:        format,
+		Quality:       quality,
 	})
 	if err != nil {
 		slog.Warn("auto-download failed", "songID", song.ID, "title", song.Title, "error", err)
