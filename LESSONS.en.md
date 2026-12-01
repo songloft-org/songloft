@@ -10,6 +10,13 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Verify both the rendered layout and the decoded documentation image
+
+- Scope: Lynx Web documentation screenshots, parent baseline `32105a6`, Lynx `b4c42b02`.
+- Evidence: Browserless page initialization temporarily changed the phone viewport to 800px. The first home image measured 780 × 1688 and showed the desktop sidebar. FFmpeg’s WebP muxer also wrote a zero RIFF size for some frames on non-seekable stdout. FFprobe read their dimensions, but Pillow failed to decode them.
+- Done right: connect directly to headless Chrome over CDP and wait for the Lynx `data-breakpoint` to match the viewport. Send the encoded frame directly with FFmpeg’s `image2pipe` and decode each output to check its dimensions and content.
+- Seen 1× (2026-12-01).
+
 ### Check the running executable when diagnosing Docker version mismatches
 
 - Scope: [songloft-org/songloft#603](https://github.com/songloft-org/songloft/issues/603), release image `v2.13.13` (`57a9f6b`), fix worktree based on `1b802a5`.

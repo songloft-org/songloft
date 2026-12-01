@@ -64,13 +64,13 @@
 ## 🖼️ 界面截图
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/songloft-org/songloft/main/docs/public/screenshots/home-desktop.png" alt="首页 · 桌面端" width="600">
+  <img src="docs/public/screenshots/home-desktop.webp" alt="Lynx Web 首页 · 桌面" width="600" height="375">
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/songloft-org/songloft/main/docs/public/screenshots/player-mobile.png" alt="沉浸式播放器 · 移动端" width="240">
+  <img src="docs/public/screenshots/player-mobile.webp" alt="Lynx Web 沉浸式播放器 · 手机" width="240" height="519">
 </p>
 
-> 📸 更多界面（歌曲库、歌单、设置等，含桌面 / 移动端与亮 / 暗双主题）见 **[界面截图一览](docs/screenshots.md)**。
+> 📸 桌面、平板和手机的 Lynx Web 界面及亮暗主题见 **[界面截图一览](docs/screenshots.md)**。
 
 ## ⚖️ 版权与免责声明
 

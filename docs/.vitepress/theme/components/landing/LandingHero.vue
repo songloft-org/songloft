@@ -37,7 +37,7 @@ const badges = [
         <p class="hero-note">{{ t('hero.note') }}</p>
       </div>
       <div class="hero-shot">
-        <BrowserFrame src="/screenshots/home-desktop.png" url="songloft · 我的音乐" :eager="true" />
+        <BrowserFrame src="/screenshots/home-desktop.webp" :alt="t('hero.image')" responsive eager />
       </div>
     </div>
   </section>
@@ -119,7 +119,7 @@ const badges = [
 .hero-shot {
   position: relative;
 }
-@media (max-width: 880px) {
+@media (width < 900px) {
   .hero-inner {
     grid-template-columns: 1fr;
     gap: 36px;

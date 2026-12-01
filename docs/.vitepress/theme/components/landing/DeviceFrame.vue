@@ -1,17 +1,17 @@
 <script setup lang="ts">
 // 用 CSS 给移动截图套一个手机外壳（圆角，无刘海）。
-// src 传亮色图路径；暗色主题下自动切到同名的 -dark 变体（可用 noDark 关闭）。
+// src 传手机亮色图路径；暗色主题下自动切到同名的 -dark 变体。
 import { computed, onMounted, ref } from 'vue'
-import { useData } from 'vitepress'
+import { useData, withBase } from 'vitepress'
 
-const props = defineProps<{ src: string; alt?: string; eager?: boolean; noDark?: boolean }>()
+const props = defineProps<{ src: string; alt: string }>()
 const { isDark } = useData()
 // 仅在挂载后才应用暗色变体，避免 SSR（isDark=false）与客户端暗色首帧的水合不匹配。
 const mounted = ref(false)
 onMounted(() => (mounted.value = true))
-const resolvedSrc = computed(() =>
-  mounted.value && isDark.value && !props.noDark ? props.src.replace(/\.png$/, '-dark.png') : props.src
-)
+const resolvedSrc = computed(() => withBase(
+  mounted.value && isDark.value ? props.src.replace(/\.webp$/, '-dark.webp') : props.src
+))
 </script>
 
 <template>
@@ -19,8 +19,10 @@ const resolvedSrc = computed(() =>
     <img
       class="device-img"
       :src="resolvedSrc"
-      :alt="alt ?? 'Songloft'"
-      :loading="eager ? 'eager' : 'lazy'"
+      :alt="alt"
+      width="780"
+      height="1688"
+      loading="lazy"
       decoding="async"
     />
   </div>

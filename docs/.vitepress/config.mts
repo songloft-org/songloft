@@ -125,6 +125,12 @@ export default async () => {
 
     lastUpdated: true,
 
+    transformPageData(pageData) {
+      if (/^(en\/)?screenshots\.md$/.test(pageData.relativePath)) {
+        pageData.frontmatter.pageClass = 'screenshot-gallery'
+      }
+    },
+
     markdown: {
       lineNumbers: false,
       // 关闭 attrs 语法：repowiki 的 REST 标题（如 `### GET /playlists/{id}`）
@@ -132,6 +138,15 @@ export default async () => {
       attrs: { disable: true },
       config: (md) => {
         md.use(taskLists)
+        // GitHub reads the repository-relative paths. VitePress serves these
+        // same images from public/ on its own origin.
+        for (const type of ['html_block', 'html_inline'] as const) {
+          const render = md.renderer.rules[type]!
+          md.renderer.rules[type] = (...args) => render(...args).replace(
+            /\b(src|href)="(?:\.\.\/|\.\/|docs\/)public\/(screenshots\/[\w-]+\.webp)"/g,
+            '$1="/$2"',
+          )
+        }
       },
     },
 

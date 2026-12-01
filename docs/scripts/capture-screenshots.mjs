@@ -1,160 +1,161 @@
-// 用 Playwright 抓取 Songloft Flutter Web 界面截图，供文档站落地页使用。
-//
-// 前置：本地运行 songloft 服务（默认 http://localhost:58091，账号 admin/admin），
-//       并在 docs/ 下安装依赖（`npm install`，含 playwright；本脚本用系统 Chrome，无需下载浏览器）。
-// 用法：在 docs/ 目录执行 `npm run screenshots`（等价于 node scripts/capture-screenshots.mjs）。
-//       环境变量 SL_URL / SL_USER / SL_PASS 可覆盖地址与账号。
-//
-// 原理：前端是 Flutter Web（canvas 渲染，DOM 选择器抓不到控件），故：
-//   1. 先在一个上下文里用「坐标 + 键盘」完成 UI 登录；
-//   2. 用 ctx.storageState() 把登录态（localStorage 里的 flutter.access_token 等）
-//      复用到桌面 / 移动多个视口，避免为每种视口分别对齐登录坐标；
-//   3. 按 hash 路由（取自 songloft-player-flutter 的 AppRoutes）直达各页面截图；
-//   4. 移动端额外点歌 + 展开迷你播放器，抓「沉浸式全屏播放器」；
-//   5. 复制一份把 flutter.theme_mode 改为 dark 的登录态，再抓一套暗色图（-dark 后缀）。
-import { chromium } from 'playwright'
-import { mkdirSync } from 'node:fs'
+// Capture the embedded Lynx Web UI through its normal login and navigation.
+import { execFile } from 'node:child_process'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { dirname, resolve } from 'node:path'
+import { chromium } from 'playwright'
 
-const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '../public/screenshots')
-mkdirSync(OUT, { recursive: true })
+const base = new URL(process.env.SL_URL ?? 'http://localhost:58091')
+base.pathname = base.pathname.replace(/\/?$/, '/')
+const out = process.env.SL_SCREENSHOT_DIR
+  ? resolve(process.env.SL_SCREENSHOT_DIR)
+  : fileURLToPath(new URL('../public/screenshots/', import.meta.url))
 
-const BASE = process.env.SL_URL ?? 'http://localhost:58091'
-const USER = process.env.SL_USER ?? 'admin'
-const PASS = process.env.SL_PASS ?? 'admin'
-
-// 登录页控件坐标（相对 1440x900 桌面视口，肉眼校对自登录页截图）
-const LOGIN = { user: [720, 468], pass: [720, 532], submit: [720, 616] }
-
-// 主题模式存储在服务端 user-preferences，登录后前端会以服务端值为准（覆盖 localStorage），
-// 所以切主题必须走服务端 API，否则亮/暗两遍都会渲染成服务端当前的主题。
-async function apiToken() {
-  const r = await fetch(`${BASE}/api/v1/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: USER, password: PASS }),
-  })
-  return (await r.json()).access_token
-}
-async function getServerTheme() {
-  const token = await apiToken()
-  const r = await fetch(`${BASE}/api/v1/settings/user-preferences`, {
-    headers: { authorization: `Bearer ${token}` },
-  })
-  return (await r.json()).theme_mode
-}
-async function setServerTheme(mode) {
-  const token = await apiToken()
-  const cur = await (
-    await fetch(`${BASE}/api/v1/settings/user-preferences`, { headers: { authorization: `Bearer ${token}` } })
-  ).json()
-  await fetch(`${BASE}/api/v1/settings/user-preferences`, {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify({ ...cur, theme_mode: mode }),
-  })
-}
-
-// 标准页面：name 输出文件名，route 为 hash 路由（空串=首页）。
-const PAGES = [
-  { name: 'home', route: '' },
-  { name: 'library', route: '#/library' },
-  { name: 'playlists', route: '#/playlists' },
-  { name: 'playlist-detail', route: '#/playlists/1' },
-  { name: 'settings', route: '#/settings' },
+const viewports = [
+  { name: 'desktop', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5 },
+  { name: 'tablet', viewport: { width: 820, height: 1180 }, deviceScaleFactor: 1.5 },
+  { name: 'mobile', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 },
 ]
 
-const VIEWPORTS = {
-  desktop: { width: 1440, height: 900 },
-  mobile: { width: 390, height: 844 },
+function encodeWebP(png) {
+  return new Promise((resolve, reject) => {
+    const encoder = execFile('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-i', 'pipe:0',
+      '-frames:v', '1', '-c:v', 'libwebp', '-lossless', '1', '-compression_level', '6',
+      // Output the encoded image directly so FFmpeg can write a complete RIFF header to stdout.
+      '-f', 'image2pipe', 'pipe:1',
+    ], { encoding: 'buffer', maxBuffer: 8 * 1024 * 1024 }, (error, webp) => {
+      if (error) reject(error)
+      else resolve(webp)
+    })
+    encoder.stdin.on('error', reject)
+    encoder.stdin.end(png)
+  })
 }
 
-// 每种视口的设备像素比：桌面 1.5（约 2160px 宽，清晰又不至过大），移动 2（约 780px 宽）。
-const SCALE = { desktop: 1.5, mobile: 2 }
-
-const waitFlutter = (page, ms = 2600) => page.waitForTimeout(ms)
-
-async function uiLogin(browser) {
-  const ctx = await browser.newContext({ viewport: VIEWPORTS.desktop })
-  const page = await ctx.newPage()
-  await page.goto(BASE)
-  await waitFlutter(page, 3500)
-  await page.mouse.click(...LOGIN.user); await page.waitForTimeout(250)
-  await page.keyboard.type(USER, { delay: 25 })
-  await page.mouse.click(...LOGIN.pass); await page.waitForTimeout(250)
-  await page.keyboard.type(PASS, { delay: 25 })
-  await page.mouse.click(...LOGIN.submit)
-  await waitFlutter(page, 4500)
-  if (page.url().includes('/login')) throw new Error('登录失败：仍停留在登录页，请检查坐标/账号')
-  const state = await ctx.storageState()
-  await ctx.close()
-  return state
+async function signIn(page) {
+  await page.goto(base.href)
+  await page.locator('lynx-view .login__input input[type="text"]').fill(process.env.SL_USER ?? 'admin')
+  await page.locator('lynx-view .login__input input[type="password"]').fill(process.env.SL_PASS ?? 'admin')
+  await page.getByTestId('agreement-checkbox').click()
+  await page.getByTestId('login-button').click()
+  await page.getByTestId('home-greeting').waitFor()
 }
 
-// 复制一份登录态，把 flutter.theme_mode 覆盖为指定主题（light/dark/system）
-function withTheme(state, mode) {
-  const clone = JSON.parse(JSON.stringify(state))
-  for (const origin of clone.origins ?? []) {
-    const item = (origin.localStorage ?? []).find((e) => e.name === 'flutter.theme_mode')
-    if (item) item.value = JSON.stringify(mode)
+async function waitForCover(page, selector) {
+  await page.locator(selector).first().waitFor()
+  await page.waitForFunction((selector) => {
+    const root = document.querySelector('lynx-view')?.shadowRoot
+    const images = [...(root?.querySelectorAll(selector) ?? [])]
+    const visible = images.filter((image) => {
+      const rect = image.getBoundingClientRect()
+      return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight
+        && rect.right > 0 && rect.left < innerWidth
+    })
+    return visible.length > 0 && visible.every((image) => {
+      const img = image.shadowRoot?.querySelector('img')
+      return img?.complete && img.naturalWidth > 0
+    })
+  }, selector)
+}
+
+async function capture(page, name, theme, screenshots) {
+  const shot = async (scene) => {
+    await page.locator(`.theme-root.theme-${theme}.platform-web`).waitFor()
+    const file = `${scene}-${name}${theme === 'dark' ? '-dark' : ''}.webp`
+    screenshots.set(file, await page.screenshot({ animations: 'disabled' }))
+    console.log(file)
   }
-  return clone
+
+  await signIn(page)
+  await page.locator(`[data-testid="shell-root"][data-breakpoint="${name}"]`).waitFor()
+  await page.waitForFunction(() => {
+    const root = document.querySelector('lynx-view')?.shadowRoot
+    const home = root?.querySelector('.home')
+    const stats = home?.querySelector('.home-stats__headline-value')
+    if (!(Number(stats?.textContent) > 0)) return false
+    const hasTwoSections = home.querySelectorAll('.home-section').length > 1
+    const usesColumns = hasTwoSections && home.getBoundingClientRect().width >= 900
+    return home.classList.contains('home--bento') === usesColumns
+  })
+  await waitForCover(page, 'x-image.playlist-card__cover')
+  await shot('home')
+
+  await page.getByTestId('nav-item-settings').click()
+  await page.getByTestId('settings-root').waitFor()
+  await shot('settings')
+
+  await page.getByTestId('nav-item-library').click()
+  await waitForCover(page, 'x-image.song-row__cover')
+  await shot('library')
+
+  await page.getByTestId('library-view-row-playlist_normal')
+    .or(page.getByTestId('library-view-pill-playlist_normal')).filter({ visible: true }).click()
+  const cards = page.locator('.playlists .playlist-card').filter({
+    has: page.locator('x-image.playlist-card__cover'),
+    hasText: process.env.SL_PLAYLIST,
+  })
+  await cards.first().waitFor()
+  await waitForCover(page, '.playlists x-image.playlist-card__cover')
+  await shot('playlists')
+
+  await cards.first().locator('.playlist-card__name').click()
+  const play = page.getByTestId('playlist-toolbar-play-all')
+  await play.waitFor()
+  await waitForCover(page, 'x-image.playlist-detail__cover')
+  await page.locator('.song-row__title').first().waitFor()
+  await shot('playlist-detail')
+
+  await play.click()
+  await page.locator('.mini-player__title').waitFor()
+  await page.waitForFunction(() => {
+    const fill = document.querySelector('lynx-view')?.shadowRoot?.querySelector('.mini-player__progress-fill')
+    return parseFloat(fill?.style.width) > 0
+  })
+  await page.locator('.mini-player__meta').click()
+  await waitForCover(page, 'x-image.full-player__cover-img')
+  if (name !== 'mobile') await page.locator('.player-lyrics__inner').waitFor()
+  await shot('player')
 }
 
-async function newCtx(browser, vp, storageState) {
-  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], deviceScaleFactor: SCALE[vp], storageState })
-  return { ctx, page: await ctx.newPage() }
+const metadataResponse = await fetch(new URL('embedded-build.json', base))
+const metadata = metadataResponse.ok && await metadataResponse.json()
+if (metadata?.frontend !== 'lynx' || !metadata.client?.git_commit) {
+  throw new Error('SL_URL must serve a Songloft build with embedded Lynx Web.')
 }
+console.log(`Lynx Web ${metadata.client.version} (${metadata.client.git_commit})`)
 
-async function shot(page, file) {
-  await page.screenshot({ path: `${OUT}/${file}.png` })
-  console.log('  ✓', `${file}.png`)
-}
-
-const browser = await chromium.launch({ channel: 'chrome' })
-const originalTheme = await getServerTheme() // 结束后恢复用户原本的主题偏好
+const browser = process.env.SL_BROWSER_CDP
+  ? await chromium.connectOverCDP(process.env.SL_BROWSER_CDP)
+  : await chromium.launch({ channel: 'chrome' })
+const screenshots = new Map()
 try {
-  console.log('登录中…')
-  const state = await uiLogin(browser)
-  console.log('登录成功，开始抓图')
-
-  // 亮色 / 暗色各抓一套：亮色文件名无后缀，暗色文件名带 -dark 后缀。
-  // 每遍先用服务端 API 切主题（权威来源），localStorage 也同步为同一值。
-  const themes = [
-    { suffix: '', mode: 'light' },
-    { suffix: '-dark', mode: 'dark' },
-  ]
-
-  for (const { suffix, mode } of themes) {
-    console.log(suffix ? '· 暗色' : '· 亮色')
-    await setServerTheme(mode)
-    const st = withTheme(state, mode)
-
-    // 标准页面：桌面 + 移动
-    for (const vp of Object.keys(VIEWPORTS)) {
-      const { ctx, page } = await newCtx(browser, vp, st)
-      for (const p of PAGES) {
-        await page.goto(`${BASE}/${p.route}`)
-        await waitFlutter(page)
-        await shot(page, `${p.name}-${vp}${suffix}`)
+  for (const colorScheme of ['light', 'dark']) {
+    for (const { name, viewport, deviceScaleFactor } of viewports) {
+      const context = await browser.newContext({
+        viewport, deviceScaleFactor, colorScheme, locale: 'zh-CN', reducedMotion: 'reduce',
+      })
+      try {
+        const page = await context.newPage()
+        page.setDefaultTimeout(15_000)
+        await capture(page, name, colorScheme, screenshots)
+      } catch (cause) {
+        throw new Error(`Capture failed for ${name} / ${colorScheme}.`, { cause })
+      } finally {
+        await context.close()
       }
-      await ctx.close()
-    }
-
-    // 沉浸式全屏播放器（仅移动端有全屏 Now Playing）
-    {
-      const { ctx, page } = await newCtx(browser, 'mobile', st)
-      await page.goto(`${BASE}/#/playlists/1`); await waitFlutter(page, 3000)
-      await page.mouse.click(195, 365); await waitFlutter(page, 2800) // 点第一首开始播放
-      await page.mouse.click(195, 772); await waitFlutter(page, 2800) // 点迷你播放器展开全屏
-      await shot(page, `player-mobile${suffix}`)
-      await ctx.close()
     }
   }
-
-  console.log('完成 →', OUT)
 } finally {
-  await setServerTheme(originalTheme).catch(() => {}) // 恢复原主题偏好
   await browser.close()
 }
+
+// Encode the complete set before writing the release assets.
+for (const [file, png] of screenshots) {
+  screenshots.set(file, await encodeWebP(png))
+}
+await mkdir(out, { recursive: true })
+for (const [file, bytes] of screenshots) {
+  await writeFile(resolve(out, file), bytes)
+}
+console.log(`Wrote ${screenshots.size} screenshots to ${out}`)

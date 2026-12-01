@@ -1,34 +1,35 @@
 <script setup lang="ts">
 // 用 CSS 给桌面截图套一个浏览器窗口外框（红黄绿点 + 地址栏）。
-// src 传亮色图路径；暗色主题下自动切到同名的 -dark 变体（可用 noDark 关闭）。
+// src 传桌面亮色图路径，responsive 允许首屏随窗口切换到平板或手机图。
 import { computed, onMounted, ref } from 'vue'
-import { useData } from 'vitepress'
+import { useData, withBase } from 'vitepress'
 
-const props = defineProps<{ src: string; alt?: string; url?: string; eager?: boolean; noDark?: boolean }>()
+const props = defineProps<{ src: string; alt: string; eager?: boolean; responsive?: boolean }>()
 const { isDark } = useData()
 // 仅在挂载后才应用暗色变体，避免 SSR（isDark=false）与客户端暗色首帧的水合不匹配。
 const mounted = ref(false)
 onMounted(() => (mounted.value = true))
-const resolvedSrc = computed(() =>
-  mounted.value && isDark.value && !props.noDark ? props.src.replace(/\.png$/, '-dark.png') : props.src
-)
+const resolvedSrc = computed(() => withBase(
+  mounted.value && isDark.value ? props.src.replace(/\.webp$/, '-dark.webp') : props.src
+))
 </script>
 
 <template>
-  <div class="browser-frame">
-    <div class="browser-bar">
+  <div class="browser-frame" :class="{ 'browser-frame--responsive': responsive }">
+    <div class="browser-bar" aria-hidden="true">
       <span class="dot dot-r" />
       <span class="dot dot-y" />
       <span class="dot dot-g" />
-      <div class="browser-url">{{ url ?? 'songloft.local' }}</div>
+      <div class="browser-url">songloft.local</div>
     </div>
-    <img
-      class="browser-img"
-      :src="resolvedSrc"
-      :alt="alt ?? 'Songloft'"
-      :loading="eager ? 'eager' : 'lazy'"
-      decoding="async"
-    />
+    <picture>
+      <source v-if="responsive" media="(width < 600px)" :srcset="resolvedSrc.replace('-desktop', '-mobile')"
+        width="780" height="1688" />
+      <source v-if="responsive" media="(width < 900px)" :srcset="resolvedSrc.replace('-desktop', '-tablet')"
+        width="1230" height="1770" />
+      <img class="browser-img" :src="resolvedSrc" :alt="alt" width="2160" height="1350"
+        :loading="eager ? 'eager' : 'lazy'" :fetchpriority="eager ? 'high' : undefined" decoding="async" />
+    </picture>
   </div>
 </template>
 
@@ -76,5 +77,11 @@ const resolvedSrc = computed(() =>
   display: block;
   width: 100%;
   height: auto;
+}
+@media (width < 900px) {
+  .browser-frame--responsive { max-width: 480px; margin-inline: auto; }
+}
+@media (width < 600px) {
+  .browser-frame--responsive { max-width: 280px; }
 }
 </style>

@@ -64,13 +64,13 @@
 ## 🖼️ Screenshots
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/songloft-org/songloft/main/docs/public/screenshots/home-desktop.png" alt="Home · Desktop" width="600">
+  <img src="docs/public/screenshots/home-desktop.webp" alt="Lynx Web Home · Desktop" width="600" height="375">
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/songloft-org/songloft/main/docs/public/screenshots/player-mobile.png" alt="Immersive Player · Mobile" width="240">
+  <img src="docs/public/screenshots/player-mobile.webp" alt="Lynx Web Immersive Player · Phone" width="240" height="519">
 </p>
 
-> 📸 More screens (library, playlists, settings, etc. — desktop / mobile with light / dark themes) are in the **[Screenshot Gallery](docs/en/screenshots.md)**.
+> 📸 See Lynx Web on desktop, tablet, and phone in light and dark themes in the **[Screenshot Gallery](docs/en/screenshots.md)**.
 
 ## ⚖️ Copyright and Disclaimer
 

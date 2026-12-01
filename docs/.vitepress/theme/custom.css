@@ -25,6 +25,22 @@
   border-radius: 16px;
 }
 
+.screenshot-gallery .vp-doc table:has(img) {
+  display: table;
+  table-layout: fixed;
+  width: 100%;
+}
+.screenshot-gallery .vp-doc table:has(img) th:first-child {
+  width: 4.75rem;
+}
+.screenshot-gallery .vp-doc table:has(img) :is(td, th) {
+  padding: 8px;
+}
+.screenshot-gallery .vp-doc table img {
+  height: auto;
+  vertical-align: middle;
+}
+
 /* ==========================================================================
    落地页（layout: page + pageClass: landing）
    ========================================================================== */

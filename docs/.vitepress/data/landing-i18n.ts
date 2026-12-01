@@ -12,6 +12,7 @@ const zh: Dict = {
   'hero.cta.primary': '快速开始',
   'hero.cta.secondary': '选择安装方式',
   'hero.cta.github': 'GitHub',
+  'hero.image': 'Songloft Lynx Web 首页',
   'hero.note': '默认账号 admin / admin，仅供本地测试；对外部署请先设置强密码。',
 
   // Trust bar
@@ -25,7 +26,11 @@ const zh: Dict = {
   // Screenshots gallery
   'gallery.eyebrow': '界面一览',
   'gallery.title': '每一屏都清爽好用',
-  'gallery.subtitle': '亮色 / 暗色、桌面 / 移动，随手都好看。',
+  'gallery.subtitle': 'Lynx Web 界面实拍，覆盖桌面、平板、手机及亮暗主题。',
+  'gallery.playlists': 'Lynx Web 歌单列表',
+  'gallery.settings': 'Lynx Web 设置',
+  'gallery.library': 'Lynx Web 歌曲库',
+  'gallery.link': '查看全部界面截图',
 
   // Installer
   'install.eyebrow': '开始使用',
@@ -99,6 +104,7 @@ const en: Dict = {
   'hero.cta.primary': 'Get started',
   'hero.cta.secondary': 'Choose install',
   'hero.cta.github': 'GitHub',
+  'hero.image': 'Songloft Lynx Web home screen',
   'hero.note': 'Default admin / admin is for local testing only — set a strong password before exposing it.',
 
   'trust.title': 'Deploy once, listen everywhere',
@@ -109,7 +115,11 @@ const en: Dict = {
 
   'gallery.eyebrow': 'Interface',
   'gallery.title': 'Clean and usable on every screen',
-  'gallery.subtitle': 'Light or dark, desktop or mobile — it just looks good.',
+  'gallery.subtitle': 'Lynx Web screenshots on desktop, tablet, and phone in light and dark themes.',
+  'gallery.playlists': 'Lynx Web playlists',
+  'gallery.settings': 'Lynx Web settings',
+  'gallery.library': 'Lynx Web music library',
+  'gallery.link': 'View all screenshots',
 
   'install.eyebrow': 'Get started',
   'install.title': 'Choose how to install',

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject, type Ref } from 'vue'
+import { withBase } from 'vitepress'
 import type { Lang } from '../../../data/downloads'
 import { createT } from '../../../data/landing-i18n'
 import BrowserFrame from './BrowserFrame.vue'
@@ -17,10 +18,15 @@ const t = (k: string) => createT(lang.value)(k)
 
       <div class="gallery-grid">
         <div class="g-wide">
-          <BrowserFrame src="/screenshots/playlists-desktop.png" url="songloft · 歌单" />
+          <BrowserFrame src="/screenshots/playlists-desktop.webp" :alt="t('gallery.playlists')" />
         </div>
-        <BrowserFrame src="/screenshots/settings-desktop.png" url="songloft · 设置" />
-        <BrowserFrame src="/screenshots/library-desktop.png" url="songloft · 歌曲库" />
+        <BrowserFrame src="/screenshots/settings-desktop.webp" :alt="t('gallery.settings')" />
+        <BrowserFrame src="/screenshots/library-desktop.webp" :alt="t('gallery.library')" />
+      </div>
+      <div class="gallery-link">
+        <a class="btn btn-ghost" :href="withBase(lang === 'en' ? '/en/screenshots.html' : '/screenshots.html')">
+          {{ t('gallery.link') }}
+        </a>
       </div>
     </div>
   </section>
@@ -35,6 +41,7 @@ const t = (k: string) => createT(lang.value)(k)
   gap: 24px;
 }
 .g-wide { grid-column: 1 / -1; }
+.gallery-link { margin-top: 24px; text-align: center; }
 @media (max-width: 880px) {
   .gallery-grid { grid-template-columns: 1fr; }
   .g-wide { grid-column: auto; }

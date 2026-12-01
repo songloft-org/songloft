@@ -10,6 +10,13 @@
 
 ## 条目
 
+### 文档截图要核对实际布局和图片解码
+
+- 范围：Lynx Web 文档截图，主仓库基线 `32105a6`，Lynx `b4c42b02`。
+- 证据：Browserless 的页面初始化把手机视口临时改成 800px。首张首页图虽然是 780 × 1688，仍显示桌面侧栏。FFmpeg 的 WebP muxer 向不可 seek 的 stdout 写入时，还产生了部分 RIFF 长度为 0 的文件，FFprobe 能读尺寸，Pillow 解码失败。
+- 做法：通过 CDP 直连无头 Chrome，等 Lynx 的 `data-breakpoint` 与目标视口一致后再截图。FFmpeg 用 `image2pipe` 直接输出编码帧，并逐张解码验证尺寸与内容。
+- Seen 1× (2026-12-01)。
+
 ### Docker 版本排查要检查实际运行的二进制
 
 - 范围：[songloft-org/songloft#603](https://github.com/songloft-org/songloft/issues/603)，发布镜像 `v2.13.13`（`57a9f6b`），修复工作树基于 `1b802a5`。
