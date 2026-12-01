@@ -582,3 +582,117 @@ func TestReadLyricFileWithLargeFile(t *testing.T) {
 		t.Error("ReadLyricFile() content mismatch")
 	}
 }
+
+// TestProbeFormatNameISOBBMFFamily 验证 ISO-BMFF 别名列表不会被直接当成 mov。
+func TestProbeFormatNameISOBBMFFamily(t *testing.T) {
+	tests := []struct {
+		name    string
+		brand   string
+		streams []FFProbeStream
+		want    string
+	}{
+		{name: "m4a brand", brand: "M4A ", want: "m4a"},
+		{name: "m4b brand", brand: "M4B ", want: "m4a"},
+		{name: "m4v brand", brand: "M4V ", streams: []FFProbeStream{{CodecType: "video", CodecName: "h264"}}, want: "m4v"},
+		{name: "quicktime brand", brand: "qt  ", want: "mov"},
+		{name: "legacy quicktime without ftyp", brand: "", want: "mov"},
+		{name: "isom audio only", brand: "isom", streams: []FFProbeStream{{CodecType: "audio", CodecName: "aac"}}, want: "m4a"},
+		{name: "isom with video", brand: "isom", streams: []FFProbeStream{{CodecType: "video", CodecName: "h264"}, {CodecType: "audio", CodecName: "aac"}}, want: "mp4"},
+		{name: "mp42 audio only", brand: "mp42", streams: []FFProbeStream{{CodecType: "audio", CodecName: "aac"}}, want: "m4a"},
+		{name: "mp42 with video", brand: "mp42", streams: []FFProbeStream{{CodecType: "video", CodecName: "h264"}}, want: "mp4"},
+		{name: "cover art is not video", brand: "isom", streams: []FFProbeStream{{CodecType: "video", CodecName: "mjpeg", Disposition: map[string]int{"attached_pic": 1}}}, want: "m4a"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			probe := &FFProbeOutput{
+				Format: FFProbeFormat{
+					FormatName: "mov,mp4,m4a,3gp,3g2,mj2",
+					Tags:       map[string]string{"major_brand": tt.brand},
+				},
+				Streams: tt.streams,
+			}
+			if got := probeFormatName("", probe); got != tt.want {
+				t.Fatalf("probeFormatName() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestISOBBMFFormatFromFileHeader 验证 ffprobe 未给 major_brand 标签时回退读取文件头。
+func TestISOBBMFFormatFromFileHeader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "songloft-source-123")
+	header := make([]byte, 12)
+	copy(header[4:8], "ftyp")
+	copy(header[8:12], "isom")
+	if err := os.WriteFile(path, header, 0644); err != nil {
+		t.Fatalf("write temp: %v", err)
+	}
+	if got := isoBMFFMajorBrand(path); got != "isom" {
+		t.Fatalf("isoBMFFMajorBrand() = %q, want isom", got)
+	}
+
+	probe := &FFProbeOutput{
+		Format:  FFProbeFormat{FormatName: "mov,mp4,m4a,3gp,3g2,mj2"},
+		Streams: []FFProbeStream{{CodecType: "audio", CodecName: "aac"}},
+	}
+	if got := resolveISOBBMFFormat(path, probe); got != "m4a" {
+		t.Fatalf("resolveISOBBMFFormat() = %q, want m4a", got)
+	}
+}
+
+// TestProbeForValidationISOBBMFFormat 用真实样本回归下载场景（临时文件无扩展名）：
+// 带视频的 mp4 应识别为 mp4，isom 品牌的纯音频 m4a 应识别为 m4a，而不是 mov。
+func TestProbeForValidationISOBBMFFormat(t *testing.T) {
+	extractor := NewMetadataExtractor(&MetadataConfig{FFProbePath: "ffprobe"})
+	if !extractor.IsFFProbeAvailable() {
+		t.Skip("ffprobe not available, skipping integration test")
+	}
+	ctx := context.Background()
+	testdata := filepath.Join("..", "..", "pkg", "tag", "testdata", "without_tags")
+
+	cases := []struct {
+		name       string
+		source     string
+		patchBrand string
+		want       string
+	}{
+		{name: "video mp4", source: "sample.mp4", want: "mp4"},
+		{name: "audio only isom", source: "sample.m4a", patchBrand: "isom", want: "m4a"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join(testdata, tc.source))
+			if err != nil {
+				t.Fatalf("read fixture: %v", err)
+			}
+			if tc.patchBrand != "" {
+				if len(raw) < 12 {
+					t.Fatal("fixture too small to patch ftyp brand")
+				}
+				copy(raw[8:12], tc.patchBrand)
+			}
+			// 与下载临时文件一致：无扩展名，强制走 ffprobe 品牌识别。
+			path := filepath.Join(t.TempDir(), "songloft-source")
+
+			if err := os.WriteFile(path, raw, 0644); err != nil {
+				t.Fatalf("write temp: %v", err)
+			}
+
+			info, err := extractor.ProbeForValidation(ctx, path)
+			if err != nil {
+				t.Fatalf("ProbeForValidation() error: %v", err)
+			}
+			if info.Format != tc.want {
+				t.Errorf("ProbeForValidation().Format = %q, want %q", info.Format, tc.want)
+			}
+
+			metadata, err := extractor.Extract(ctx, path)
+			if err != nil {
+				t.Fatalf("Extract() error: %v", err)
+			}
+			if metadata.Format != tc.want {
+				t.Errorf("Extract().Format = %q, want %q", metadata.Format, tc.want)
+			}
+		})
+	}
+}
