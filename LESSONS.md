@@ -17,6 +17,13 @@
 - 做法：通过 CDP 直连无头 Chrome，等 Lynx 的 `data-breakpoint` 与目标视口一致后再截图。FFmpeg 用 `image2pipe` 直接输出编码帧，并逐张解码验证尺寸与内容。
 - Seen 1× (2026-12-01)。
 
+### Flutter Windows 依赖校验失败时核对下载结果
+
+- 范围：主仓库 Flutter Windows Bundle，后端提交 `a313ac9`，Flutter 子模块 `169eb67`，Flutter SDK 3.44.6。
+- [失败作业](https://github.com/songloft-org/songloft/actions/runs/46591178105/job/142450637710)的 Go 编译与 3 项 WebView 测试通过。`media_kit_libs_windows_video` 1.0.11 在 CMake 配置时下载 `ANGLE.7z`，随后报告 MD5 校验失败。上游 CMake 没有读取下载状态。本地用同一函数校验未完整下载的文件，得到相同错误。通过 GitHub Releases API 取得完整的 v1.0.1 文件后，原函数替换了损坏副本并通过校验。
+- 排查时核对固定下载地址、下载状态和文件摘要，再对照使用相同工作流、Flutter 子模块与 SDK 的构建。[此前作业](https://github.com/songloft-org/songloft/actions/runs/46567047355/job/142370050981)和 [`32105a6` 的作业](https://github.com/songloft-org/songloft/actions/runs/46591882757/job/142457462692)均上传了 Windows ZIP。保留摘要校验，原失败作业的下载状态未知。
+- Seen 1× (2026-12-01)。
+
 ### Docker 版本排查要检查实际运行的二进制
 
 - 范围：[songloft-org/songloft#603](https://github.com/songloft-org/songloft/issues/603)，发布镜像 `v2.13.13`（`57a9f6b`），修复工作树基于 `1b802a5`。

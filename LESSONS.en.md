@@ -17,6 +17,13 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 - Done right: connect directly to headless Chrome over CDP and wait for the Lynx `data-breakpoint` to match the viewport. Send the encoded frame directly with FFmpeg’s `image2pipe` and decode each output to check its dimensions and content.
 - Seen 1× (2026-12-01).
 
+### Check downloads when Flutter Windows dependency verification fails
+
+- Scope is the parent repository's Flutter Windows Bundle at backend commit `a313ac9`, Flutter submodule `169eb67`, and Flutter SDK 3.44.6.
+- Go compilation and all three WebView tests passed in the [failed job](https://github.com/songloft-org/songloft/actions/runs/46591178105/job/142450637710). During CMake configuration, `media_kit_libs_windows_video` 1.0.11 downloaded `ANGLE.7z` and reported an MD5 mismatch. Upstream CMake does not read the download status. Running the same verification function locally on an incomplete download reproduced the error. With the complete v1.0.1 asset from the GitHub Releases API, the same function replaced the damaged copy and verified the download.
+- Check the pinned URL, download status, and file digest, then compare builds using the same workflow, Flutter submodule, and SDK. The [earlier job](https://github.com/songloft-org/songloft/actions/runs/46567047355/job/142370050981) and the [job at `32105a6`](https://github.com/songloft-org/songloft/actions/runs/46591882757/job/142457462692) both uploaded Windows ZIPs. Keep the digest check enabled. The download status of the failed job is unknown.
+- Seen 1× (2026-12-01).
+
 ### Check the running executable when diagnosing Docker version mismatches
 
 - Scope: [songloft-org/songloft#603](https://github.com/songloft-org/songloft/issues/603), release image `v2.13.13` (`57a9f6b`), fix worktree based on `1b802a5`.
