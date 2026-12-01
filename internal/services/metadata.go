@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -331,10 +332,7 @@ func (m *MetadataExtractor) Extract(ctx context.Context, filePath string) (*Meta
 			}
 
 			if metadata.Format == "" && probeOutput.Format.FormatName != "" {
-				formats := strings.Split(probeOutput.Format.FormatName, ",")
-				if len(formats) > 0 {
-					metadata.Format = formats[0]
-				}
+				metadata.Format = probeFormatName(filePath, probeOutput)
 			}
 
 			// 当 tag 库未能解析出标签时（如 WMA/APE 等 tag 库不原生支持的格式），从 ffprobe 标签兜底补齐
@@ -543,14 +541,99 @@ func (m *MetadataExtractor) ProbeForValidation(ctx context.Context, filePath str
 			}
 		}
 		if info.Format == "" && probe.Format.FormatName != "" {
-			formats := strings.Split(probe.Format.FormatName, ",")
-			if len(formats) > 0 {
-				info.Format = NormalizeFormat(formats[0])
+			info.Format = probeFormatName(filePath, probe)
+			// ISO-BMFF 已收敛为最终容器（mp4/m4a/mov/m4v）；再走 NormalizeFormat 会把
+			// mp4 映射回 m4a，导致带视频的容器丢失扩展名语义。
+			if !isISOBBMFFormatName(probe.Format.FormatName) {
+				info.Format = NormalizeFormat(info.Format)
 			}
 		}
 	}
 
 	return info, nil
+}
+
+// probeFormatName 把 ffprobe 的 format_name 转换为库内格式标识。
+//
+// ffprobe 对 ISO-BMFF 家族统一返回别名列表 "mov,mp4,m4a,3gp,3g2,mj2"，
+// 直接取首段会把 m4a/mp4 误判成 mov（典型：下载到无扩展名的临时文件时，
+// tag 库拿不到品牌，回退 ffprobe 后落盘成 .mov）。该家族需结合
+// ftyp major brand 与真实视频轨再收敛。
+func probeFormatName(filePath string, probe *FFProbeOutput) string {
+	if probe == nil || probe.Format.FormatName == "" {
+		return ""
+	}
+	formats := strings.Split(probe.Format.FormatName, ",")
+	if len(formats) == 0 {
+		return ""
+	}
+	if isISOBBMFFormatName(probe.Format.FormatName) {
+		return resolveISOBBMFFormat(filePath, probe)
+	}
+	return formats[0]
+}
+
+// isISOBBMFFormatName 判断 ffprobe 的 format_name 是否属于 ISO-BMFF 家族。
+// 该家族的 format_name 是别名列表（mov,mp4,m4a,3gp,3g2,mj2），不能按首段取值。
+func isISOBBMFFormatName(formatName string) bool {
+	for _, f := range strings.Split(formatName, ",") {
+		if NormalizeFormat(f) == "mov" {
+			return true
+		}
+	}
+	return false
+}
+
+// resolveISOBBMFFormat 把 ISO-BMFF 家族收敛为真实容器格式：
+//   - QuickTime 品牌（qt 或无 ftyp 的 legacy QuickTime）→ mov
+//   - M4A/M4B 品牌 → m4a，M4V 品牌 → m4v
+//   - 其余品牌（isom/mp42/dash 等）：含真实视频轨 → mp4，纯音频 → m4a
+func resolveISOBBMFFormat(filePath string, probe *FFProbeOutput) string {
+	brand := ""
+	if probe != nil && probe.Format.Tags != nil {
+		brand = probe.Format.Tags["major_brand"]
+	}
+	if brand == "" {
+		brand = isoBMFFMajorBrand(filePath)
+	}
+	switch brand {
+	case "qt  ":
+		return "mov"
+	case "M4A ", "M4B ":
+		return "m4a"
+	case "M4V ":
+		return "m4v"
+	}
+	if brand == "" {
+		// 无 ftyp（legacy QuickTime）或品牌不可读：保持 mov，避免把可能带画面的
+		// QuickTime 容器错标成纯音频容器。
+		return "mov"
+	}
+	if hasRealVideoStream(probe) {
+		return "mp4"
+	}
+	return "m4a"
+}
+
+// isoBMFFMajorBrand 从文件头读取 ftyp major brand（第 8-12 字节）。
+// 非 ftyp 布局（legacy QuickTime）或读取失败时返回空串。
+func isoBMFFMajorBrand(filePath string) string {
+	if filePath == "" {
+		return ""
+	}
+	f, err := os.Open(filePath)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	var header [12]byte
+	if _, err := io.ReadFull(f, header[:]); err != nil {
+		return ""
+	}
+	if string(header[4:8]) != "ftyp" {
+		return ""
+	}
+	return string(header[8:12])
 }
 
 // ExtractDuration 提取音频文件时长（秒）
@@ -726,10 +809,7 @@ func (m *MetadataExtractor) runFFProbeOnURL(ctx context.Context, rawURL string, 
 		}
 	}
 	if result.Format == "" && probe.Format.FormatName != "" {
-		formats := strings.Split(probe.Format.FormatName, ",")
-		if len(formats) > 0 {
-			result.Format = formats[0]
-		}
+		result.Format = probeFormatName("", &probe)
 	}
 	if result.SampleRate == 0 {
 		for _, stream := range probe.Streams {
