@@ -540,3 +540,11 @@ Done right：正确示例及证据；没有时写待补
 Seen N× (YYYY-MM-DD, YYYY-MM-DD)
 状态：经验 / 升级候选 / 已升级（规范位置）
 ```
+
+### DOWNLOAD-001：自动下载必须用回填后的最新歌曲记录匹配格式
+
+- 范围：JS 插件 `songs.setAutoDownload` / 缓存完成自动下载 / `internal/services.GetOrTranscode`，`feat/auto-download-convert-rules` 基线 `3829f98`。
+- 证据：2026-12-02 真实 ffmpeg + SQLite 验证发现：缓存完成回调先回填 `song.Format=mov`，但 `TryAutoDownload` 仍用回填前快照匹配，只存音源 ID 的歌曲直接落成 `.mov`；转码排队耗尽回调 60s 后原格式文件已写出、写库同时超时，歌曲仍是 `remote`；`mp4→m4a` 被 `NormalizeFormat` 视为同格式，带视频轨的 `.mp4` 原样落盘。
+- 修复：`Download` 读取最新歌曲记录后再匹配 `convert_rules`；转码与写库各自使用脱离回调期限的独立预算；请求 m4a 时用 ffprobe 实探真实视频轨并强制转码为纯音频；写库失败时删除本次写出的文件。
+- Done right：`song_downloader_test.go` 用真实 ffmpeg/ffprobe + `:memory:` SQLite 覆盖首次回填、转码超时、旧插件省略 `convert_rules`、mp4→m4a 纯音频；首次回填与 mp4 用例在旧实现下分别落成 `.mov` / `.mp4`，修复后通过。
+- Seen 1× (2026-12-02)。状态：经验，本次分支修复待合入。
