@@ -43,6 +43,9 @@ type SongDownloadOptions struct {
 	Format string `json:"format"`
 	// Quality 目标码率（128/192/320）。空/其他=默认最高质量。Format 为空时忽略。
 	Quality string `json:"quality"`
+	// AutoDownload 标记本次下载来自缓存完成后的自动下载。此时 Format 为空会在
+	// 读取到最新歌曲记录后按插件下发的 convert_rules 匹配，而不是使用调用方快照。
+	AutoDownload bool `json:"-"`
 }
 
 // SongDownloadResult 下载结果
@@ -108,6 +111,13 @@ func (d *SongDownloader) Download(ctx context.Context, songID int64, opts SongDo
 		return nil, fmt.Errorf("only remote songs can be downloaded, got type=%s", song.Type)
 	}
 
+	// 自动下载的源格式必须以写库后的最新记录为准：缓存完成后元数据回填会补写
+	// song.Format（如 mov），而 TryAutoDownload 拿到的仍是回填前的快照。若在调用方
+	// 匹配规则，只保存了音源 ID 的歌曲会匹配不到规则而直接保存为 .mov。
+	if opts.AutoDownload && opts.Format == "" {
+		opts.Format, opts.Quality = matchAutoDownloadRule(song, d.GetAutoDownloadConfig().ConvertRules)
+	}
+
 	targetDir, err := d.resolveTargetDir(opts.TargetDir)
 	if err != nil {
 		return nil, err
@@ -132,7 +142,15 @@ func (d *SongDownloader) Download(ctx context.Context, songID int64, opts SongDo
 	// 转码失败时优雅降级——仅告警并保留源格式，绝不阻塞下载（如 Bundle/移动端无 ffmpeg）。
 	if opts.Format != "" {
 		bitrate := ParseBitrate(opts.Quality) // 仅认 128/192/320，其余为 0（默认最高质量）
-		tcPath, terr := d.cacheService.GetOrTranscode(ctx, srcPath, song, opts.Format, bitrate, -1, false)
+		// 自动下载由缓存完成回调触发，回调只给 60s；转码排队很容易耗尽它。转码使用
+		// 脱离回调期限的独立预算，超时后仍保留足够时间回退原格式并完成写库。
+		tcCtx := ctx
+		if opts.AutoDownload {
+			var cancel context.CancelFunc
+			tcCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), autoDownloadTranscodeTimeout)
+			defer cancel()
+		}
+		tcPath, terr := d.cacheService.GetOrTranscode(tcCtx, srcPath, song, opts.Format, bitrate, -1, false)
 		if terr != nil {
 			slog.Warn("download: transcode failed, keeping original format",
 				"songId", songID, "format", opts.Format, "error", terr)
@@ -181,19 +199,41 @@ func (d *SongDownloader) Download(ctx context.Context, songID int64, opts SongDo
 		slog.Debug("download: metadata embed", "songId", songID, "status", status)
 	}
 
-	song.Type = models.TypeLocal
-	song.FilePath = destPath
-	song.URL = ""
-	song.SourceData = ""
-	song.CachePath = ""
-	if err := d.songService.Update(ctx, song); err != nil {
-		return nil, fmt.Errorf("update song: %w", err)
+	// 写库与转码使用各自的独立预算：转码超时后原格式文件已经写出，若复用同一个
+	// 已到期的 context，Update 会失败并留下「文件在音乐库、曲库仍是 remote」的
+	// 不一致状态。写库失败时删除本次写出的文件，保证文件与记录原子一致。
+	persistCtx := ctx
+	if opts.AutoDownload {
+		var cancel context.CancelFunc
+		persistCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), autoDownloadPersistTimeout)
+		defer cancel()
+	}
+	if err := d.commitDownload(persistCtx, song, destPath); err != nil {
+		return nil, err
 	}
 
 	return &SongDownloadResult{
 		Path:   destPath,
 		Status: "ok",
 	}, nil
+}
+
+// commitDownload 把下载结果写回曲库（type=local + 目标路径）。
+// 写库失败时删除本次写出的文件，避免文件已落盘但曲库仍是 remote。
+func (d *SongDownloader) commitDownload(ctx context.Context, song *models.Song, destPath string) error {
+	song.Type = models.TypeLocal
+	song.FilePath = destPath
+	song.URL = ""
+	song.SourceData = ""
+	song.CachePath = ""
+	if err := d.songService.Update(ctx, song); err != nil {
+		if rmErr := os.Remove(destPath); rmErr != nil && !os.IsNotExist(rmErr) {
+			slog.Warn("download: remove file after db update failed",
+				"songId", song.ID, "path", destPath, "error", rmErr)
+		}
+		return fmt.Errorf("update song: %w", err)
+	}
+	return nil
 }
 
 // resolveTargetDir 解析目标目录并验证安全性。
@@ -234,6 +274,15 @@ func (d *SongDownloader) resolveTargetDir(targetDir string) (string, error) {
 // 音频拉取本身的防线是 StallReader 停滞检测(持续推进即不掐),而非固定总超时;
 // 故此处放得很宽(30min),避免慢速梯子下的大文件在下载完成前被整体预算掐断。(issue #265)
 const downloadAcquireTimeout = 30 * time.Minute
+
+// autoDownloadTranscodeTimeout 自动下载转码的独立预算。
+// 缓存完成回调只给 60s，大文件转码与转码排队经常超出；使用脱离回调期限的预算，
+// 让转码超时后仍能为原格式回退和写库保留时间。
+var autoDownloadTranscodeTimeout = 15 * time.Minute
+
+// autoDownloadPersistTimeout 自动下载写库的独立预算，和转码预算分离，
+// 避免转码超时后文件已写出、写库却因 context 到期而失败。
+const autoDownloadPersistTimeout = 30 * time.Second
 
 // acquireAudio 获取音频文件路径（缓存命中或同步下载）。
 func (d *SongDownloader) acquireAudio(ctx context.Context, song *models.Song) (string, error) {
@@ -278,12 +327,12 @@ func (d *SongDownloader) TryAutoDownload(ctx context.Context, song *models.Song)
 		return
 	}
 
-	format, quality := matchAutoDownloadRule(song, config.ConvertRules)
+	// 规则匹配放到 Download 内、读取最新歌曲记录之后：缓存完成时的元数据回填
+	// 可能刚刚补写 song.Format，调用方手里的 song 仍是回填前快照。
 	result, err := d.Download(ctx, song.ID, SongDownloadOptions{
 		PathTemplate:  config.PathTemplate,
 		EmbedMetadata: config.EmbedMetadata,
-		Format:        format,
-		Quality:       quality,
+		AutoDownload:  true,
 	})
 	if err != nil {
 		slog.Warn("auto-download failed", "songID", song.ID, "title", song.Title, "error", err)
