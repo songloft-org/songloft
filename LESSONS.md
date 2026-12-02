@@ -10,6 +10,11 @@
 
 ## 条目
 
+### 插件商店代理要覆盖默认继承和显式直连
+
+- 范围是插件商店刷新 API，主仓库基线 `9471356`。保存 GitHub 代理后，旧版 API 仍以直连方式处理省略 `github_proxy` 的请求，单源和全部源回归均失败。[songloft-org/songloft-plugin-registry#21](https://github.com/songloft-org/songloft-plugin-registry/pull/21#issuecomment-7336993532)
+- 省略字段时读取保存值，显式空字符串走 GitHub 直连，显式非空字符串覆盖设置。用临时 SQLite 和本地 HTTP 夹具断言实际请求目标，同时覆盖私有源携带自身 Token 直连和镜像请求无认证头。Seen 1× (2026-12-02)。
+
 ### 文档截图要核对实际布局和图片解码
 
 - 范围：Lynx Web 文档截图，主仓库基线 `32105a6`，Lynx `b4c42b02`。

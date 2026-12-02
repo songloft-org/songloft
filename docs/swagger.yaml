@@ -410,7 +410,9 @@ definitions:
           翻页与搜索不应设置它，否则每翻一页都会重拉整棵注册表树。
         type: boolean
       github_proxy:
+        description: 省略或 null 继承设置，空字符串直连 GitHub。
         type: string
+        x-nullable: true
       page:
         type: integer
       page_size:
@@ -3383,6 +3385,7 @@ paths:
         去重键为 entry_path + identity（identity = 规范化 author，author 为空时用 updateUrl 的 GitHub owner/repo 兜底）：entry_path 相同但作者不同的插件会各自成行，同一插件被多个源收录时仍只显示一条（保留高版本）。
         若某条目的 entry_path 已被本地一个**不同作者**的插件占用，返回 installed=false、conflict=true，并在 conflict_with 中描述占用者；此时安装该插件需要用户确认覆盖。
         拉取结果在服务端缓存 5 分钟：分页与搜索都在缓存的完整列表上做切片/过滤，不会重复拉取远端。传 force=true 绕过缓存强制重拉（供「刷新」按钮使用，翻页与搜索不要传）。安装状态（installed/has_update/conflict）不受缓存影响，每次请求都从数据库实时计算。
+        github_proxy 省略或为 null 时使用 /settings/github-proxy 的保存值。显式传空字符串则直连 GitHub，传非空字符串则使用本次指定的代理。
         Flutter/Lynx 商店通常由客户端逐个拉取清单并渐进展示；此接口保留为 Web 跨域或网络失败的兼容回退。携带源 Token 的远端请求绕过 GitHub 加速代理，此接口不会读取共享的 GitHub 发现 Token。
       parameters:
       - description: 刷新请求
@@ -5909,7 +5912,7 @@ paths:
       - JS插件管理
   /settings/github-proxy:
     get:
-      description: 获取检查更新 / 升级时使用的 GitHub 代理前缀（如 https://ghfast.top/）。前端会记住上次使用的代理并在检查更新时自动带上。未配置时返回空字符串（直连）。
+      description: 获取插件商店刷新、检查更新和升级使用的 GitHub 代理前缀（如 https://ghfast.top/）。未配置时返回空字符串（直连）。
       produces:
       - application/json
       responses:
@@ -5925,8 +5928,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: 设置检查更新 / 升级使用的 GitHub 代理前缀（如 https://ghfast.top/）。设为空字符串则直连。仅持久化，不影响其它模块的全局
-        HTTP 代理。
+      description: 保存插件商店刷新、检查更新和升级使用的 GitHub 代理前缀（如 https://ghfast.top/）。设为空字符串则直连
+        GitHub。不影响全局 HTTP 代理。
       parameters:
       - description: GitHub 更新代理配置
         in: body

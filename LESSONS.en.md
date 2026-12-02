@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Verify the saved proxy default and an explicit direct connection
+
+- Scope is the plugin store refresh API at parent baseline `9471356`. With a saved GitHub proxy, the previous API still connected directly when the request omitted `github_proxy`. The single-source and all-sources regression cases both failed. [songloft-org/songloft-plugin-registry#21](https://github.com/songloft-org/songloft-plugin-registry/pull/21#issuecomment-7336993532)
+- Read the saved value when the request omits the field, connect directly to GitHub for an explicit empty string and use the request override for a non-empty string. Use temporary SQLite and a local HTTP fixture to assert the actual destination, including direct requests with a private source token and anonymous requests to the mirror. Seen 1× (2026-12-02).
+
 ### Verify both the rendered layout and the decoded documentation image
 
 - Scope: Lynx Web documentation screenshots, parent baseline `32105a6`, Lynx `b4c42b02`.

@@ -266,7 +266,7 @@ func (h *UpgradeHandler) GetUpgradeProgress(w http.ResponseWriter, r *http.Reque
 
 // GetGithubProxySetting 获取 GitHub 更新代理配置
 // @Summary 获取 GitHub 更新代理配置
-// @Description 获取检查更新 / 升级时使用的 GitHub 代理前缀（如 https://ghfast.top/）。前端会记住上次使用的代理并在检查更新时自动带上。未配置时返回空字符串（直连）。
+// @Description 获取插件商店刷新、检查更新和升级使用的 GitHub 代理前缀（如 https://ghfast.top/）。未配置时返回空字符串（直连）。
 // @Tags 系统升级
 // @Produce json
 // @Success 200 {object} githubProxySetting "GitHub 更新代理配置"
@@ -283,7 +283,7 @@ func (h *UpgradeHandler) GetGithubProxySetting(w http.ResponseWriter, r *http.Re
 
 // UpdateGithubProxySetting 保存 GitHub 更新代理配置
 // @Summary 保存 GitHub 更新代理配置
-// @Description 设置检查更新 / 升级使用的 GitHub 代理前缀（如 https://ghfast.top/）。设为空字符串则直连。仅持久化，不影响其它模块的全局 HTTP 代理。
+// @Description 保存插件商店刷新、检查更新和升级使用的 GitHub 代理前缀（如 https://ghfast.top/）。设为空字符串则直连 GitHub。不影响全局 HTTP 代理。
 // @Tags 系统升级
 // @Accept json
 // @Produce json

@@ -2,13 +2,93 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"songloft/internal/database/testutil"
 	"songloft/internal/httputil"
+	"songloft/internal/jsplugin"
+	"songloft/internal/services"
 )
+
+func TestRegistryRefreshGithubProxy(t *testing.T) {
+	const source = "http://raw.githubusercontent.com/owner/repo/main/"
+	const token = "test-private-source-token"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		route := "direct"
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/saved/"):
+			route = "saved"
+		case strings.HasPrefix(r.URL.Path, "/override/"):
+			route = "override"
+		case r.Header.Get("Authorization") == "Bearer "+token:
+			route = "private"
+		}
+		if route != "private" && r.Header.Get("Authorization") != "" {
+			t.Error("source credentials must not reach a GitHub mirror")
+		}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/registry.json"):
+			_ = json.NewEncoder(w).Encode(jsplugin.RegistryJSON{Plugins: []string{source + "plugin.json"}})
+		case strings.HasSuffix(r.URL.Path, "/plugin.json"):
+			_ = json.NewEncoder(w).Encode(jsplugin.PluginManifest{
+				Name: route, EntryPath: "example", Version: "1.0.0", DownloadURL: source + "plugin.zip",
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	// Keep the direct GitHub requests local too. A plain HTTP source lets the
+	// fixture serve them through the normal forward proxy without TLS.
+	previous := httputil.GetGlobalProxy()
+	if err := httputil.SetGlobalProxy(server.URL); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = httputil.SetGlobalProxy(previous) })
+
+	db := testutil.OpenMemoryDB(t)
+	config := services.NewConfigService(db.ConfigRepository())
+	if err := config.SetJSON(githubProxyConfigKey, githubProxySetting{Proxy: server.URL + "/saved/"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SetJSON(pluginRegistriesConfigKey, pluginRegistriesSetting{Registries: []jsplugin.RegistryConfig{
+		{URL: source + "registry.json", Enabled: true},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	handler := NewJSPluginHandler(nil, db.JSPluginRepository(), nil, nil, config, db)
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"single source inherits", fmt.Sprintf(`{"registry_url":%q}`, source+"registry.json"), "saved"},
+		{"all sources inherit", `{"all_sources":true}`, "saved"},
+		{"explicit override", fmt.Sprintf(`{"registry_url":%q,"github_proxy":%q}`, source+"registry.json", server.URL+"/override/"), "override"},
+		{"explicit direct", fmt.Sprintf(`{"registry_url":%q,"github_proxy":""}`, source+"registry.json"), "direct"},
+		{"private source goes direct", fmt.Sprintf(`{"registry_url":%q,"token":%q}`, source+"registry.json", token), "private"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/jsplugins/registry/refresh", strings.NewReader(tc.body))
+			response := httptest.NewRecorder()
+			handler.handleRegistryRefresh(response, request)
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, body = %s", response.Code, response.Body)
+			}
+			var result registryRefreshResponse
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Plugins) != 1 || result.Plugins[0].Name != tc.want || len(result.Warnings) != 0 {
+				t.Fatalf("want one plugin from %q with no warnings, got %s", tc.want, response.Body)
+			}
+		})
+	}
+}
 
 func TestApplyGithubProxy(t *testing.T) {
 	cases := []struct {

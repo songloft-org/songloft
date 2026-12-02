@@ -145,13 +145,13 @@ func (h *JSPluginHandler) UpdatePluginAutoUpdateSetting(w http.ResponseWriter, r
 
 // registryRefreshRequest 刷新注册表请求。
 type registryRefreshRequest struct {
-	RegistryURL string `json:"registry_url"`
-	AllSources  bool   `json:"all_sources"`
-	Page        int    `json:"page"`
-	PageSize    int    `json:"page_size"`
-	Search      string `json:"search"`
-	GithubProxy string `json:"github_proxy"`
-	Token       string `json:"token,omitempty"`
+	RegistryURL string  `json:"registry_url"`
+	AllSources  bool    `json:"all_sources"`
+	Page        int     `json:"page"`
+	PageSize    int     `json:"page_size"`
+	Search      string  `json:"search"`
+	GithubProxy *string `json:"github_proxy" extensions:"x-nullable"` // 省略或 null 继承设置，空字符串直连 GitHub。
+	Token       string  `json:"token,omitempty"`
 	// Force 为 true 时绕过服务端缓存强制重新拉取。供「刷新」按钮使用；
 	// 翻页与搜索不应设置它，否则每翻一页都会重拉整棵注册表树。
 	Force bool `json:"force,omitempty"`
@@ -202,6 +202,7 @@ type registryRefreshResponse struct {
 // @Description 去重键为 entry_path + identity（identity = 规范化 author，author 为空时用 updateUrl 的 GitHub owner/repo 兜底）：entry_path 相同但作者不同的插件会各自成行，同一插件被多个源收录时仍只显示一条（保留高版本）。
 // @Description 若某条目的 entry_path 已被本地一个**不同作者**的插件占用，返回 installed=false、conflict=true，并在 conflict_with 中描述占用者；此时安装该插件需要用户确认覆盖。
 // @Description 拉取结果在服务端缓存 5 分钟：分页与搜索都在缓存的完整列表上做切片/过滤，不会重复拉取远端。传 force=true 绕过缓存强制重拉（供「刷新」按钮使用，翻页与搜索不要传）。安装状态（installed/has_update/conflict）不受缓存影响，每次请求都从数据库实时计算。
+// @Description github_proxy 省略或为 null 时使用 /settings/github-proxy 的保存值。显式传空字符串则直连 GitHub，传非空字符串则使用本次指定的代理。
 // @Description Flutter/Lynx 商店通常由客户端逐个拉取清单并渐进展示；此接口保留为 Web 跨域或网络失败的兼容回退。携带源 Token 的远端请求绕过 GitHub 加速代理，此接口不会读取共享的 GitHub 发现 Token。
 // @Tags JS插件管理
 // @Accept json
@@ -227,6 +228,15 @@ func (h *JSPluginHandler) handleRegistryRefresh(w http.ResponseWriter, r *http.R
 	}
 	if req.PageSize <= 0 || req.PageSize > 100 {
 		req.PageSize = 20
+	}
+	var githubProxy string
+	if req.GithubProxy != nil {
+		githubProxy = *req.GithubProxy
+	} else {
+		var cfg githubProxySetting
+		if err := h.configService.GetJSON(githubProxyConfigKey, &cfg); err == nil {
+			githubProxy = cfg.Proxy
+		}
 	}
 
 	// 注册表拉取可能耗时十余秒（最多 500 个 plugin.json，8 并发，单请求 15s 超时）。
@@ -254,10 +264,10 @@ func (h *JSPluginHandler) handleRegistryRefresh(w http.ResponseWriter, r *http.R
 				enabled = append(enabled, src)
 			}
 		}
-		entries, warnings = h.registrySvc.FetchAndMergeMultiCached(fetchCtx, enabled, req.GithubProxy, req.Force)
+		entries, warnings = h.registrySvc.FetchAndMergeMultiCached(fetchCtx, enabled, githubProxy, req.Force)
 	} else {
 		var err error
-		entries, warnings, err = h.registrySvc.FetchAndMergeCached(fetchCtx, req.RegistryURL, req.GithubProxy, req.Token, req.Force)
+		entries, warnings, err = h.registrySvc.FetchAndMergeCached(fetchCtx, req.RegistryURL, githubProxy, req.Token, req.Force)
 		if err != nil {
 			respondError(w, http.StatusInternalServerError, "拉取注册表失败", err)
 			return
