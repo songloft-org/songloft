@@ -191,8 +191,12 @@ func GetExtFromContentType(contentType string) string {
 		return ".flac"
 	case strings.Contains(ct, "audio/ogg"), strings.Contains(ct, "audio/opus"):
 		return ".ogg"
-	case strings.Contains(ct, "audio/x-m4a"), strings.Contains(ct, "audio/mp4"), strings.Contains(ct, "video/mp4"):
+	case strings.Contains(ct, "audio/x-m4a"), strings.Contains(ct, "audio/mp4"):
 		return ".m4a"
+	case strings.Contains(ct, "video/mp4"):
+		// video/mp4 可能带视频轨，扩展名必须保留 mp4；否则播放缓存回填会落成
+		// 含视频轨的 .m4a，与冷缓存原格式下载的 .mp4 不一致。
+		return ".mp4"
 	case strings.Contains(ct, "audio/webm"), strings.Contains(ct, "video/webm"):
 		return ".webm"
 	case strings.Contains(ct, "video/x-matroska"), strings.Contains(ct, "audio/x-matroska"):

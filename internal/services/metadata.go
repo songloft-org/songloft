@@ -96,11 +96,14 @@ type FFProbeFormat struct {
 
 // FFProbeStream 流信息
 type FFProbeStream struct {
-	CodecType   string            `json:"codec_type"`
-	CodecName   string            `json:"codec_name"`
-	SampleRate  string            `json:"sample_rate"`
-	Tags        map[string]string `json:"tags"`
-	Disposition map[string]int    `json:"disposition"` // 流处置标志，attached_pic=1 表示封面图而非真实视频轨
+	CodecType    string            `json:"codec_type"`
+	CodecName    string            `json:"codec_name"`
+	SampleRate   string            `json:"sample_rate"`
+	NbFrames     string            `json:"nb_frames"`      // 帧数；封面图通常缺省或为 1，连续视频 > 1
+	AvgFrameRate string            `json:"avg_frame_rate"` // 平均帧率（如 "25/1"）；静态图多为 "0/0"
+	RFrameRate   string            `json:"r_frame_rate"`   // 基础帧率；静态图多为 "0/0"
+	Tags         map[string]string `json:"tags"`
+	Disposition  map[string]int    `json:"disposition"` // 流处置标志，attached_pic=1 表示封面图而非真实视频轨
 }
 
 // safeLookPath finds an executable by name in PATH using os.Stat.
@@ -423,6 +426,13 @@ func (m *MetadataExtractor) Extract(ctx context.Context, filePath string) (*Meta
 		}
 	}
 
+	// .mp4 是 ISO-BMFF 通用扩展名：NormalizeFormat 会把它归一成 m4a（纯音频容器），
+	// 但带真实视频轨的 mp4 应保留容器语义。标签库成功分支先按扩展名填了 m4a，
+	// 这里在视频轨探测后覆盖，保证本地扫描与下载临时文件的格式判定一致。
+	if metadata.IsVideo && strings.EqualFold(filepath.Ext(filePath), ".mp4") {
+		metadata.Format = "mp4"
+	}
+
 	// ffprobe 回退可能补齐了 title，需要在标签提取完成后再进行智能合并
 	if cfg.TitleSource == "filename" {
 		metadata.Title = fileName
@@ -508,8 +518,11 @@ func (m *MetadataExtractor) ProbeForValidation(ctx context.Context, filePath str
 		}
 	}
 
-	// duration / bitrate / sample_rate 任一缺失就回退 ffprobe
-	needProbe := info.Duration == 0 || info.BitRate == 0 || info.SampleRate == 0 || info.Format == ""
+	// duration / bitrate / sample_rate 任一缺失就回退 ffprobe。
+	// .mp4 扩展名还需强制探测：tag 库对非 M4A 品牌只给出 UnknownFileType，
+	// 扩展名归一化会把带视频的 mp4 误填成 m4a，必须用轨道信息收敛容器格式。
+	needProbe := info.Duration == 0 || info.BitRate == 0 || info.SampleRate == 0 || info.Format == "" ||
+		strings.EqualFold(filepath.Ext(filePath), ".mp4")
 	if needProbe {
 		probe, err := m.runFFProbe(ctx, filePath)
 		if err != nil {
@@ -540,12 +553,16 @@ func (m *MetadataExtractor) ProbeForValidation(ctx context.Context, filePath str
 				}
 			}
 		}
-		if info.Format == "" && probe.Format.FormatName != "" {
-			info.Format = probeFormatName(filePath, probe)
-			// ISO-BMFF 已收敛为最终容器（mp4/m4a/mov/m4v）；再走 NormalizeFormat 会把
-			// mp4 映射回 m4a，导致带视频的容器丢失扩展名语义。
-			if !isISOBBMFFormatName(probe.Format.FormatName) {
-				info.Format = NormalizeFormat(info.Format)
+		if probe.Format.FormatName != "" {
+			// .mp4 扩展名的 tag 格式已被扩展名归一化污染（mp4 → m4a），需用探测结果覆盖；
+			// 其余格式仅在缺失时回填。
+			if info.Format == "" || strings.EqualFold(filepath.Ext(filePath), ".mp4") {
+				info.Format = probeFormatName(filePath, probe)
+				// ISO-BMFF 已收敛为最终容器（mp4/m4a/mov/m4v）；再走 NormalizeFormat 会把
+				// mp4 映射回 m4a，导致带视频的容器丢失扩展名语义。
+				if !isISOBBMFFormatName(probe.Format.FormatName) {
+					info.Format = NormalizeFormat(info.Format)
+				}
 			}
 		}
 	}
@@ -587,6 +604,7 @@ func isISOBBMFFormatName(formatName string) bool {
 // resolveISOBBMFFormat 把 ISO-BMFF 家族收敛为真实容器格式：
 //   - QuickTime 品牌（qt 或无 ftyp 的 legacy QuickTime）→ mov
 //   - M4A/M4B 品牌 → m4a，M4V 品牌 → m4v
+//   - 3GP/3G2 品牌 → 3gp/3g2（保留移动设备容器的扩展名语义）
 //   - 其余品牌（isom/mp42/dash 等）：含真实视频轨 → mp4，纯音频 → m4a
 func resolveISOBBMFFormat(filePath string, probe *FFProbeOutput) string {
 	brand := ""
@@ -596,13 +614,17 @@ func resolveISOBBMFFormat(filePath string, probe *FFProbeOutput) string {
 	if brand == "" {
 		brand = isoBMFFMajorBrand(filePath)
 	}
-	switch brand {
-	case "qt  ":
+	switch {
+	case brand == "qt  ":
 		return "mov"
-	case "M4A ", "M4B ":
+	case brand == "M4A " || brand == "M4B ":
 		return "m4a"
-	case "M4V ":
+	case brand == "M4V ":
 		return "m4v"
+	case strings.HasPrefix(brand, "3gp"):
+		return "3gp"
+	case strings.HasPrefix(brand, "3g2"):
+		return "3g2"
 	}
 	if brand == "" {
 		// 无 ftyp（legacy QuickTime）或品牌不可读：保持 mov，避免把可能带画面的
@@ -955,7 +977,7 @@ var videoContainerExts = map[string]bool{
 	".mp4": true, ".mov": true, ".m4v": true,
 	".mkv": true, ".webm": true, ".avi": true, ".ts": true,
 	".mpg": true, ".mpeg": true,
-	".flv": true, ".wmv": true, ".rm": true, ".rmvb": true, ".3gp": true,
+	".flv": true, ".wmv": true, ".rm": true, ".rmvb": true, ".3gp": true, ".3g2": true,
 }
 
 // isVideoContainerCandidate 判断扩展名是否可能含视频画面（需进一步 ffprobe 实探）。
@@ -976,14 +998,58 @@ func hasRealVideoStream(probe *FFProbeOutput) bool {
 		if s.Disposition["attached_pic"] == 1 {
 			continue // 封面图，非视频画面
 		}
-		// 部分静态图/MJPEG 封面即便无 attached_pic 标志也非真实视频，按编解码器名再兜底排除。
-		switch strings.ToLower(s.CodecName) {
-		case "mjpeg", "png", "bmp", "gif":
+		// 静态图/MJPEG 封面即便无 attached_pic 标志也可能以 video 流出现；
+		// 但 MJPEG/png 等编码同样可以承载连续视频（如 isom 品牌的 Motion JPEG），
+		// 不能只看编码名，需结合帧数/帧率轨道信息区分。
+		if isStillImageVideoStream(s) {
 			continue
 		}
 		return true
 	}
 	return false
+}
+
+// isStillImageVideoStream 判断单条视频流是否为静态图片（封面）而非连续视频。
+// 仅图像类编解码器可能被误当视频；此时用轨道信息（帧数/帧率）区分：
+//   - nb_frames == 1 或帧率无有效正值 → 静态图
+//   - nb_frames > 1，或帧数未知但帧率为正 → 连续视频
+func isStillImageVideoStream(s FFProbeStream) bool {
+	switch strings.ToLower(s.CodecName) {
+	case "mjpeg", "png", "bmp", "gif", "webp":
+	default:
+		return false
+	}
+	// nb_frames == 0/缺省视为未知（部分容器不填），继续用帧率判断。
+	if frames, err := strconv.Atoi(s.NbFrames); err == nil && frames > 0 {
+		return frames <= 1
+	}
+	return frameRateValue(s.AvgFrameRate) <= 0 && frameRateValue(s.RFrameRate) <= 0
+}
+
+// frameRateValue 把 ffprobe 的帧率字符串（"25/1"、"0/0" 或 "25"）解析为浮点数。
+// 非法、分母为 0 或无有效正值时返回 0。
+func frameRateValue(rate string) float64 {
+	rate = strings.TrimSpace(rate)
+	if rate == "" {
+		return 0
+	}
+	if num, den, ok := strings.Cut(rate, "/"); ok {
+		n, errN := strconv.ParseFloat(num, 64)
+		d, errD := strconv.ParseFloat(den, 64)
+		if errN != nil || errD != nil || d == 0 {
+			return 0
+		}
+		v := n / d
+		if v <= 0 {
+			return 0
+		}
+		return v
+	}
+	v, err := strconv.ParseFloat(rate, 64)
+	if err != nil || v <= 0 {
+		return 0
+	}
+	return v
 }
 
 // SaveCover 保存封面图片到分层目录
