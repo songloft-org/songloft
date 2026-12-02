@@ -10,6 +10,17 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Verify submodule commits can be checked out from their remotes before pushing the parent
+
+- Parent commit `6655258` referenced Lynx commit `b4b2bac3`, which existed only locally. Both [Release](https://github.com/songloft-org/songloft/actions/runs/46838205746/attempts/1) and [Pages](https://github.com/songloft-org/songloft/actions/runs/46838205659/attempts/1) reported `upload-pack: not our ref` when checking out the submodule.
+- Push the submodule commit to its remote before pushing the parent. Set `git config --local push.recurseSubmodules check` in the parent so a plain `git push` checks the submodule references being pushed. Temporary Git repositories confirmed that the check blocks an unpublished reference and allows the push once the child commit is published. To verify the remote used by CI, fetch the exact SHA from an empty Git repository.
+- After pushing `b4b2bac3`, [both Lynx checkout jobs in Release](https://github.com/songloft-org/songloft/actions/runs/46838205746/attempts/2) passed and [Pages](https://github.com/songloft-org/songloft/actions/runs/46838205659/attempts/2) deployed successfully. Seen 1× (2026-12-02).
+
+### Reuse the Gradle dependency cache for Lynx Android Bundle
+
+- Maven Central returned HTTP 429 for multiple Gradle classpath dependencies in the [parent Android Bundle job](https://github.com/songloft-org/songloft/actions/runs/46838205746/job/143345378899) at `6655258`. The [standalone client job](https://github.com/songloft-org/songloft-player-lynx/actions/runs/46847852029/job/143346297743) at the same Lynx commit, `b4b2bac3`, restored the default-branch Gradle dependency cache and completed the APK build and native unit tests.
+- Use `gradle/actions/setup-gradle` in the parent Android matrix to reduce repeated dependency downloads. The [first build](https://github.com/songloft-org/songloft/actions/runs/46849806339/job/143366679739) at `138c886` started with an empty cache, uploaded the APK, and saved the Gradle dependencies. The [full Release](https://github.com/songloft-org/songloft/actions/runs/46849806339/attempts/2) passed after rerunning the iOS job cancelled by runner capacity, and the published `version.json` identified `138c886`. Seen 1× (2026-12-02).
+
 ### Verify the saved proxy default and an explicit direct connection
 
 - Scope is the plugin store refresh API at parent baseline `9471356`. With a saved GitHub proxy, the previous API still connected directly when the request omitted `github_proxy`. The single-source and all-sources regression cases both failed. [songloft-org/songloft-plugin-registry#21](https://github.com/songloft-org/songloft-plugin-registry/pull/21#issuecomment-7336993532)
