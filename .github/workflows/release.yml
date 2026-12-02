@@ -1472,6 +1472,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.target == 'android'
       - uses: actions/download-artifact@v4
         with:
           name: shared-lynx-bundle-source
