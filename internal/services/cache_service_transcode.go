@@ -155,6 +155,13 @@ func (c *CacheService) GetOrTranscode(ctx context.Context, srcPath string, song 
 	// 抽轨（trackIndex >= 0）必须走 ffmpeg：即使容器/编码相同也要 -map 出单条音轨。
 	// CUE track 必须走 ffmpeg 提取对应时间段。
 	needsTranscode := NeedsTranscode(srcFmt, targetFormat) || bitrate > 0 || trackIndex >= 0 || isCue || normalize
+	// 显式音频转换（如 songs.download format=m4a）遇到带视频轨的 mp4 不能按“同格式”短路：
+	// NormalizeFormat 把 mp4 与 m4a 视为同一音频族，但保留视频轨的 mp4 并非纯音频容器。
+	// 仅在目标为纯音频格式且源路径属于可能含画面的容器时才探测，避免额外 ffprobe。
+	if !needsTranscode && isAudioOnlyFormat(targetFormat) && isVideoContainerCandidate(srcPath) &&
+		c.sourceHasRealVideoStream(ctx, srcPath) {
+		needsTranscode = true
+	}
 	if !needsTranscode {
 		slog.Debug("transcode skipped: same format",
 			"songId", song.ID, "songFormat", song.Format,
@@ -452,6 +459,38 @@ func (c *CacheService) ListAudioTracks(ctx context.Context, filePath string) ([]
 		})
 	}
 	return tracks, nil
+}
+
+// isAudioOnlyFormat 判断目标格式是否要求纯音频输出（可与含视频轨的源容器区分）。
+func isAudioOnlyFormat(f string) bool {
+	switch NormalizeFormat(f) {
+	case "mp3", "m4a", "ogg", "flac", "wav":
+		return true
+	default:
+		return false
+	}
+}
+
+// sourceHasRealVideoStream 用 ffprobe 探测源文件是否含真实视频轨（排除封面）。
+// 探测失败时返回 false，保持“无法确认即不额外转码”的既有行为。
+func (c *CacheService) sourceHasRealVideoStream(ctx context.Context, filePath string) bool {
+	cmd := mediaexec.FFprobe(ctx, c.resolveFFprobePath(),
+		"-v", "quiet",
+		"-print_format", "json",
+		"-show_streams",
+		filePath,
+	)
+	out, err := cmd.Output()
+	if err != nil {
+		return false
+	}
+	var parsed struct {
+		Streams []FFProbeStream `json:"streams"`
+	}
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		return false
+	}
+	return hasRealVideoStream(&FFProbeOutput{Streams: parsed.Streams})
 }
 
 // isWebFriendlyCopyCodec 判断音频编码是否可无损 remux 进 m4a 容器并被 Web 原生播放。

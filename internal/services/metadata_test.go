@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -580,5 +581,259 @@ func TestReadLyricFileWithLargeFile(t *testing.T) {
 	}
 	if readContent != content {
 		t.Error("ReadLyricFile() content mismatch")
+	}
+}
+
+// TestProbeFormatNameISOBBMFFamily 验证 ISO-BMFF 别名列表不会被直接当成 mov。
+func TestProbeFormatNameISOBBMFFamily(t *testing.T) {
+	tests := []struct {
+		name    string
+		brand   string
+		streams []FFProbeStream
+		want    string
+	}{
+		{name: "m4a brand", brand: "M4A ", want: "m4a"},
+		{name: "m4b brand", brand: "M4B ", want: "m4a"},
+		{name: "m4v brand", brand: "M4V ", streams: []FFProbeStream{{CodecType: "video", CodecName: "h264"}}, want: "m4v"},
+		{name: "quicktime brand", brand: "qt  ", want: "mov"},
+		{name: "legacy quicktime without ftyp", brand: "", want: "mov"},
+		{name: "isom audio only", brand: "isom", streams: []FFProbeStream{{CodecType: "audio", CodecName: "aac"}}, want: "m4a"},
+		{name: "isom with video", brand: "isom", streams: []FFProbeStream{{CodecType: "video", CodecName: "h264"}, {CodecType: "audio", CodecName: "aac"}}, want: "mp4"},
+		{name: "isom motion jpeg video", brand: "isom", streams: []FFProbeStream{{CodecType: "video", CodecName: "mjpeg", NbFrames: "20", AvgFrameRate: "10/1", RFrameRate: "10/1"}}, want: "mp4"},
+		{name: "isom single frame mjpeg cover", brand: "isom", streams: []FFProbeStream{{CodecType: "video", CodecName: "mjpeg", NbFrames: "1", AvgFrameRate: "0/0", RFrameRate: "0/0"}}, want: "m4a"},
+		{name: "mp42 audio only", brand: "mp42", streams: []FFProbeStream{{CodecType: "audio", CodecName: "aac"}}, want: "m4a"},
+		{name: "mp42 with video", brand: "mp42", streams: []FFProbeStream{{CodecType: "video", CodecName: "h264"}}, want: "mp4"},
+		{name: "3gp4 brand keeps 3gp", brand: "3gp4", streams: []FFProbeStream{{CodecType: "video", CodecName: "h264"}, {CodecType: "audio", CodecName: "aac"}}, want: "3gp"},
+		{name: "3gp4 audio only keeps 3gp", brand: "3gp4", streams: []FFProbeStream{{CodecType: "audio", CodecName: "aac"}}, want: "3gp"},
+		{name: "3g2a brand keeps 3g2", brand: "3g2a", streams: []FFProbeStream{{CodecType: "video", CodecName: "h264"}}, want: "3g2"},
+		{name: "cover art is not video", brand: "isom", streams: []FFProbeStream{{CodecType: "video", CodecName: "mjpeg", Disposition: map[string]int{"attached_pic": 1}}}, want: "m4a"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			probe := &FFProbeOutput{
+				Format: FFProbeFormat{
+					FormatName: "mov,mp4,m4a,3gp,3g2,mj2",
+					Tags:       map[string]string{"major_brand": tt.brand},
+				},
+				Streams: tt.streams,
+			}
+			if got := probeFormatName("", probe); got != tt.want {
+				t.Fatalf("probeFormatName() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestISOBBMFFormatFromFileHeader 验证 ffprobe 未给 major_brand 标签时回退读取文件头。
+func TestISOBBMFFormatFromFileHeader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "songloft-source-123")
+	header := make([]byte, 12)
+	copy(header[4:8], "ftyp")
+	copy(header[8:12], "isom")
+	if err := os.WriteFile(path, header, 0644); err != nil {
+		t.Fatalf("write temp: %v", err)
+	}
+	if got := isoBMFFMajorBrand(path); got != "isom" {
+		t.Fatalf("isoBMFFMajorBrand() = %q, want isom", got)
+	}
+
+	probe := &FFProbeOutput{
+		Format:  FFProbeFormat{FormatName: "mov,mp4,m4a,3gp,3g2,mj2"},
+		Streams: []FFProbeStream{{CodecType: "audio", CodecName: "aac"}},
+	}
+	if got := resolveISOBBMFFormat(path, probe); got != "m4a" {
+		t.Fatalf("resolveISOBBMFFormat() = %q, want m4a", got)
+	}
+}
+
+// TestProbeForValidationISOBBMFFormat 用真实样本回归下载场景（临时文件无扩展名）：
+// 带视频的 mp4 应识别为 mp4，isom 品牌的纯音频 m4a 应识别为 m4a，而不是 mov。
+func TestProbeForValidationISOBBMFFormat(t *testing.T) {
+	extractor := NewMetadataExtractor(&MetadataConfig{FFProbePath: "ffprobe"})
+	if !extractor.IsFFProbeAvailable() {
+		t.Skip("ffprobe not available, skipping integration test")
+	}
+	ctx := context.Background()
+	testdata := filepath.Join("..", "..", "pkg", "tag", "testdata", "without_tags")
+
+	cases := []struct {
+		name       string
+		source     string
+		patchBrand string
+		want       string
+	}{
+		{name: "video mp4", source: "sample.mp4", want: "mp4"},
+		{name: "audio only isom", source: "sample.m4a", patchBrand: "isom", want: "m4a"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join(testdata, tc.source))
+			if err != nil {
+				t.Fatalf("read fixture: %v", err)
+			}
+			if tc.patchBrand != "" {
+				if len(raw) < 12 {
+					t.Fatal("fixture too small to patch ftyp brand")
+				}
+				copy(raw[8:12], tc.patchBrand)
+			}
+			// 与下载临时文件一致：无扩展名，强制走 ffprobe 品牌识别。
+			path := filepath.Join(t.TempDir(), "songloft-source")
+
+			if err := os.WriteFile(path, raw, 0644); err != nil {
+				t.Fatalf("write temp: %v", err)
+			}
+
+			info, err := extractor.ProbeForValidation(ctx, path)
+			if err != nil {
+				t.Fatalf("ProbeForValidation() error: %v", err)
+			}
+			if info.Format != tc.want {
+				t.Errorf("ProbeForValidation().Format = %q, want %q", info.Format, tc.want)
+			}
+
+			metadata, err := extractor.Extract(ctx, path)
+			if err != nil {
+				t.Fatalf("Extract() error: %v", err)
+			}
+			if metadata.Format != tc.want {
+				t.Errorf("Extract().Format = %q, want %q", metadata.Format, tc.want)
+			}
+		})
+	}
+}
+
+// TestMP4ExtensionVideoConsistency 验证带视频轨的 mp4 即使带 .mp4 扩展名，
+// ProbeForValidation 与 Extract 也都保留 mp4 容器语义，而不是被扩展名归一化成 m4a。
+func TestMP4ExtensionVideoConsistency(t *testing.T) {
+	extractor := NewMetadataExtractor(&MetadataConfig{FFProbePath: "ffprobe"})
+	if !extractor.IsFFProbeAvailable() {
+		t.Skip("ffprobe not available, skipping integration test")
+	}
+	ctx := context.Background()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "pkg", "tag", "testdata", "without_tags", "sample.mp4"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "sample.mp4")
+	if err := os.WriteFile(path, raw, 0644); err != nil {
+		t.Fatalf("write temp: %v", err)
+	}
+
+	info, err := extractor.ProbeForValidation(ctx, path)
+	if err != nil {
+		t.Fatalf("ProbeForValidation() error: %v", err)
+	}
+	if info.Format != "mp4" {
+		t.Errorf("ProbeForValidation().Format = %q, want mp4", info.Format)
+	}
+
+	// 冷缓存下载落地的临时文件没有扩展名，格式只能靠内容探测。
+	noExt := filepath.Join(t.TempDir(), "songloft-source")
+	if err := os.WriteFile(noExt, raw, 0644); err != nil {
+		t.Fatalf("write extensionless temp: %v", err)
+	}
+	infoNoExt, err := extractor.ProbeForValidation(ctx, noExt)
+	if err != nil {
+		t.Fatalf("ProbeForValidation(no ext) error: %v", err)
+	}
+	if infoNoExt.Format != "mp4" {
+		t.Errorf("ProbeForValidation(no ext).Format = %q, want mp4", infoNoExt.Format)
+	}
+
+	metadata, err := extractor.Extract(ctx, path)
+	if err != nil {
+		t.Fatalf("Extract() error: %v", err)
+	}
+	if metadata.Format != "mp4" {
+		t.Errorf("Extract().Format = %q, want mp4", metadata.Format)
+	}
+	if !metadata.IsVideo {
+		t.Error("Extract().IsVideo = false, want true")
+	}
+}
+
+// TestRealFFmpegISOBMFFSamples 用真实 ffmpeg 产物验证品牌与轨道信息共同决定容器格式：
+// isom 的 Motion JPEG 连续视频应得到 mp4，3gp4 品牌应保留 3gp。
+func TestRealFFmpegISOBMFFSamples(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not available, skipping integration test")
+	}
+	extractor := NewMetadataExtractor(&MetadataConfig{FFProbePath: "ffprobe"})
+	if !extractor.IsFFProbeAvailable() {
+		t.Skip("ffprobe not available, skipping integration test")
+	}
+	ctx := context.Background()
+	dir := t.TempDir()
+	gen := func(name string, args ...string) string {
+		path := filepath.Join(dir, name)
+		full := append([]string{"-hide_banner", "-loglevel", "error", "-y"}, args...)
+		full = append(full, path)
+		if out, err := exec.Command(ffmpeg, full...).CombinedOutput(); err != nil {
+			t.Fatalf("ffmpeg gen %s: %v %s", name, err, out)
+		}
+		return path
+	}
+	base := []string{
+		"-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=2",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+		"-shortest",
+	}
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{
+			name: "isom mpeg4 video",
+			path: gen("video.mp4", append(base, "-c:v", "mpeg4", "-c:a", "aac", "-brand", "isom")...),
+			want: "mp4",
+		},
+		{
+			name: "isom motion jpeg video",
+			path: gen("mjpeg.mp4", append(base, "-c:v", "mjpeg", "-c:a", "aac", "-brand", "isom")...),
+			want: "mp4",
+		},
+		{
+			name: "3gp4 video",
+			path: gen("clip.3gp", append(base, "-c:v", "mpeg4", "-c:a", "aac", "-brand", "3gp4")...),
+			want: "3gp",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			info, err := extractor.ProbeForValidation(ctx, tt.path)
+			if err != nil {
+				t.Fatalf("ProbeForValidation() error: %v", err)
+			}
+			if info.Format != tt.want {
+				t.Errorf("ProbeForValidation().Format = %q, want %q", info.Format, tt.want)
+			}
+		})
+	}
+}
+
+// TestHasRealVideoStream 验证封面图与连续视频按轨道信息区分，而不是仅按编解码器名。
+func TestHasRealVideoStream(t *testing.T) {
+	tests := []struct {
+		name    string
+		streams []FFProbeStream
+		want    bool
+	}{
+		{name: "attached pic cover", streams: []FFProbeStream{{CodecType: "video", CodecName: "mjpeg", Disposition: map[string]int{"attached_pic": 1}}}, want: false},
+		{name: "single frame cover", streams: []FFProbeStream{{CodecType: "video", CodecName: "mjpeg", NbFrames: "1"}}, want: false},
+		{name: "motion jpeg video", streams: []FFProbeStream{{CodecType: "video", CodecName: "mjpeg", NbFrames: "20", AvgFrameRate: "10/1"}}, want: true},
+		{name: "motion jpeg unknown frames but positive rate", streams: []FFProbeStream{{CodecType: "video", CodecName: "mjpeg", AvgFrameRate: "25/1"}}, want: true},
+		{name: "motion jpeg zero frames but positive rate", streams: []FFProbeStream{{CodecType: "video", CodecName: "mjpeg", NbFrames: "0", RFrameRate: "25/1"}}, want: true},
+		{name: "h264 video", streams: []FFProbeStream{{CodecType: "video", CodecName: "h264"}}, want: true},
+		{name: "audio only", streams: []FFProbeStream{{CodecType: "audio", CodecName: "aac"}}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := hasRealVideoStream(&FFProbeOutput{Streams: tt.streams}); got != tt.want {
+				t.Errorf("hasRealVideoStream() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

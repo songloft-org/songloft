@@ -1,7 +1,10 @@
 package services
 
 import (
+	"context"
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -104,6 +107,82 @@ func TestNeedsTranscodeForServe(t *testing.T) {
 				t.Errorf("NeedsTranscodeForServe(%q, %q) = %v, want %v", tt.srcPath, tt.target, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestGetExtFromContentType(t *testing.T) {
+	tests := []struct {
+		contentType string
+		want        string
+	}{
+		{"video/mp4", ".mp4"},
+		{"video/mp4; charset=binary", ".mp4"},
+		{"audio/mp4", ".m4a"},
+		{"audio/x-m4a", ".m4a"},
+		{"audio/mpeg", ".mp3"},
+		{"audio/flac", ".flac"},
+	}
+	for _, tt := range tests {
+		if got := GetExtFromContentType(tt.contentType); got != tt.want {
+			t.Errorf("GetExtFromContentType(%q) = %q, want %q", tt.contentType, got, tt.want)
+		}
+	}
+}
+
+// TestGetOrTranscodeVideoMp4ToM4aStripsVideo 验证显式音频转换不会被 mp4/m4a 的
+// 格式别名短路：带视频轨的 mp4 转 m4a 必须走 ffmpeg，产物只有音频轨。
+func TestGetOrTranscodeVideoMp4ToM4aStripsVideo(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not available, skipping integration test")
+	}
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		t.Skip("ffprobe not available, skipping integration test")
+	}
+
+	raw, err := os.ReadFile("../../pkg/tag/testdata/without_tags/sample.mp4")
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	srcPath := filepath.Join(t.TempDir(), "source.mp4")
+	if err := os.WriteFile(srcPath, raw, 0644); err != nil {
+		t.Fatalf("write temp: %v", err)
+	}
+
+	cs, _ := newValidationCache(t)
+	cs.SetFFmpegPath("ffmpeg")
+	// Format 声称 m4a 时旧逻辑会直接短路；这里必须依据真实视频轨强制转码。
+	song := &models.Song{ID: 1, Type: models.TypeLocal, Format: "m4a"}
+	out, err := cs.GetOrTranscode(context.Background(), srcPath, song, "m4a", 0, -1, false)
+	if err != nil {
+		t.Fatalf("GetOrTranscode() error: %v", err)
+	}
+	if out == srcPath {
+		t.Fatal("GetOrTranscode short-circuited and returned the video mp4")
+	}
+	if ext := filepath.Ext(out); ext != ".m4a" {
+		t.Errorf("transcoded file ext = %q, want .m4a", ext)
+	}
+
+	probe := exec.Command("ffprobe", "-v", "quiet", "-print_format", "json", "-show_streams", out)
+	outBytes, err := probe.Output()
+	if err != nil {
+		t.Fatalf("ffprobe output: %v", err)
+	}
+	var parsed struct {
+		Streams []struct {
+			CodecType string `json:"codec_type"`
+		} `json:"streams"`
+	}
+	if err := json.Unmarshal(outBytes, &parsed); err != nil {
+		t.Fatalf("parse ffprobe output: %v", err)
+	}
+	if len(parsed.Streams) == 0 {
+		t.Fatal("transcoded file has no streams")
+	}
+	for _, s := range parsed.Streams {
+		if s.CodecType == "video" {
+			t.Errorf("transcoded file still has video stream: %s", s.CodecType)
+		}
 	}
 }
 
