@@ -1,8 +1,12 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -284,6 +288,7 @@ func TestAutoDownloadVideoMp4ToM4aStripsVideo(t *testing.T) {
 	env := newAutoDownloadTestEnv(t)
 	mp4Path := makeVideoFile(t, env.ffmpeg, filepath.Join(env.cacheDir, "song.mp4"))
 	song := env.createRemoteSong(t, "BV4", mp4Path)
+	song.IsVideo = true
 	stale := *song
 	env.backfillFormat(t, song, "mp4")
 
@@ -297,6 +302,9 @@ func TestAutoDownloadVideoMp4ToM4aStripsVideo(t *testing.T) {
 	got := env.reloadSong(t, song.ID)
 	assertLocalFile(t, got, ".m4a")
 
+	if got.IsVideo || got.Format != "m4a" {
+		t.Fatalf("audio-only file stored as format=%q, is_video=%v", got.Format, got.IsVideo)
+	}
 	counts := probeStreamCounts(t, env.ffprobe, got.FilePath)
 	if counts["video"] != 0 {
 		t.Fatalf("output still has %d video stream(s): %v", counts["video"], counts)
@@ -322,5 +330,97 @@ func TestCommitDownloadRemovesFileOnUpdateFailure(t *testing.T) {
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatalf("dest file still exists after update failure: %v", err)
+	}
+}
+
+func TestDownloadAudioOnlyMP4AsM4A(t *testing.T) {
+	env := newAutoDownloadTestEnv(t)
+	raw, err := os.ReadFile("../../pkg/tag/testdata/without_tags/sample.m4a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "video/mp4")
+		http.ServeContent(w, r, "source.mp4", time.Time{}, bytes.NewReader(raw))
+	}))
+	defer server.Close()
+	ctx := context.Background()
+	song := &models.Song{Type: models.TypeRemote, Title: "audio", URL: server.URL}
+	if err := env.db.SongRepository().Create(ctx, song); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.dl.Download(ctx, song.ID, SongDownloadOptions{Format: "m4a"}); err != nil {
+		t.Fatal(err)
+	}
+	got := env.reloadSong(t, song.ID)
+	assertLocalFile(t, got, ".m4a")
+	content, err := os.ReadFile(got.FilePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(raw, content) || got.IsVideo || got.Format != "m4a" {
+		t.Fatal("expected byte-identical M4A and audio metadata")
+	}
+}
+
+func TestAutoDownloadMatchesCacheBeforeFormatBackfill(t *testing.T) {
+	env := newAutoDownloadTestEnv(t)
+	path := makeAudioFile(t, env.ffmpeg, filepath.Join(env.cacheDir, "source.mov"), "mov")
+	song := env.createRemoteSong(t, "id", path)
+	env.dl.SetAutoDownloadConfig(&AutoDownloadConfig{Enabled: true, ConvertRules: []AutoDownloadRule{{Sources: []string{"mov"}, Target: "mp3"}}})
+	env.dl.TryAutoDownload(context.Background(), song)
+	got := env.reloadSong(t, song.ID)
+	assertLocalFile(t, got, ".mp3")
+}
+
+func TestConcurrentDownloadFileRollback(t *testing.T) {
+	env := newAutoDownloadTestEnv(t)
+	dst := filepath.Join(env.musicDir, "song.mp3")
+	song := env.createRemoteSong(t, "id", "")
+	type result struct {
+		path string
+		err  error
+	}
+	const count = 8
+	results := make(chan result, count)
+	start := make(chan struct{})
+	for i := range count {
+		src := filepath.Join(env.cacheDir, fmt.Sprint(i))
+		if err := os.WriteFile(src, []byte{byte(i)}, 0600); err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			<-start
+			path, err := copyDownloadFile(src, dst)
+			results <- result{path, err}
+		}()
+	}
+	close(start)
+	var paths []string
+	for range count {
+		r := <-results
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		paths = append(paths, r.path)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := env.dl.commitDownload(cancelled, song, paths[0]); err == nil {
+		t.Fatal("expected database update failure")
+	}
+	if _, err := os.Stat(paths[0]); !os.IsNotExist(err) {
+		t.Fatalf("rollback left %q: %v", paths[0], err)
+	}
+	seen := make(map[byte]bool)
+	for _, path := range paths[1:] {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(data) != 1 || seen[data[0]] {
+			t.Fatalf("overwritten download at %q", path)
+		}
+		seen[data[0]] = true
 	}
 }

@@ -64,7 +64,12 @@ func CopyFileExclusive(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+	return CopyReaderExclusive(in, dst, info.Mode().Perm())
+}
+
+// CopyReaderExclusive creates a new file, leaving the reader untouched if dst exists.
+func CopyReaderExclusive(in io.Reader, dst string, mode os.FileMode) error {
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}

@@ -48,7 +48,7 @@ func TestMatchAutoDownloadRule(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			format, quality := matchAutoDownloadRule(&tc.song, rules)
+			format, quality := matchAutoDownloadRule(songSourceFormat(&tc.song), rules)
 			if format != tc.wantFormat || quality != tc.wantQuality {
 				t.Fatalf("matchAutoDownloadRule() = (%q, %q), want (%q, %q)", format, quality, tc.wantFormat, tc.wantQuality)
 			}

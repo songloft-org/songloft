@@ -195,12 +195,15 @@ func writeProbe(session *nativeSession, format *C.AVFormatContext, audioOnly boo
 			attached = 1
 		}
 		streams = append(streams, map[string]any{
-			"codec_type":  C.GoString(C.av_get_media_type_string(media.codec_type)),
-			"codec_name":  C.GoString(C.avcodec_get_name(media.codec_id)),
-			"sample_rate": strconv.Itoa(int(media.sample_rate)),
-			"field_order": field,
-			"disposition": map[string]int{"attached_pic": attached},
-			"tags":        tags(stream.metadata),
+			"codec_type":     C.GoString(C.av_get_media_type_string(media.codec_type)),
+			"codec_name":     C.GoString(C.avcodec_get_name(media.codec_id)),
+			"sample_rate":    strconv.Itoa(int(media.sample_rate)),
+			"field_order":    field,
+			"nb_frames":      strconv.FormatInt(int64(stream.nb_frames), 10),
+			"avg_frame_rate": fmt.Sprintf("%d/%d", stream.avg_frame_rate.num, stream.avg_frame_rate.den),
+			"r_frame_rate":   fmt.Sprintf("%d/%d", stream.r_frame_rate.num, stream.r_frame_rate.den),
+			"disposition":    map[string]int{"attached_pic": attached},
+			"tags":           tags(stream.metadata),
 		})
 	}
 	duration := ""

@@ -158,9 +158,8 @@ func (c *CacheService) GetOrTranscode(ctx context.Context, srcPath string, song 
 	// 显式音频转换（如 songs.download format=m4a）遇到带视频轨的 mp4 不能按“同格式”短路：
 	// NormalizeFormat 把 mp4 与 m4a 视为同一音频族，但保留视频轨的 mp4 并非纯音频容器。
 	// 仅在目标为纯音频格式且源路径属于可能含画面的容器时才探测，避免额外 ffprobe。
-	if !needsTranscode && isAudioOnlyFormat(targetFormat) && isVideoContainerCandidate(srcPath) &&
-		c.sourceHasRealVideoStream(ctx, srcPath) {
-		needsTranscode = true
+	if !needsTranscode && isAudioOnlyFormat(targetFormat) && isVideoContainerCandidate(srcPath) {
+		needsTranscode = !c.canCopyAudioContainer(ctx, srcPath, targetFormat)
 	}
 	if !needsTranscode {
 		slog.Debug("transcode skipped: same format",
@@ -471,26 +470,33 @@ func isAudioOnlyFormat(f string) bool {
 	}
 }
 
-// sourceHasRealVideoStream 用 ffprobe 探测源文件是否含真实视频轨（排除封面）。
-// 探测失败时返回 false，保持“无法确认即不额外转码”的既有行为。
-func (c *CacheService) sourceHasRealVideoStream(ctx context.Context, filePath string) bool {
-	cmd := mediaexec.FFprobe(ctx, c.resolveFFprobePath(),
-		"-v", "quiet",
-		"-print_format", "json",
-		"-show_streams",
-		filePath,
-	)
+// canCopyAudioContainer confirms that a video container can fulfill an audio-only request.
+func (c *CacheService) canCopyAudioContainer(ctx context.Context, filePath, targetFormat string) bool {
+	cmd := mediaexec.FFprobe(ctx, c.resolveFFprobePath(), "-v", "quiet", "-print_format", "json",
+		"-show_format", "-show_streams", filePath)
 	out, err := cmd.Output()
 	if err != nil {
 		return false
 	}
-	var parsed struct {
-		Streams []FFProbeStream `json:"streams"`
-	}
-	if err := json.Unmarshal(out, &parsed); err != nil {
+	var probe FFProbeOutput
+	if err := json.Unmarshal(out, &probe); err != nil || hasRealVideoStream(&probe) {
 		return false
 	}
-	return hasRealVideoStream(&FFProbeOutput{Streams: parsed.Streams})
+	source := probeFormatName(filePath, &probe)
+	target := NormalizeFormat(targetFormat)
+	// A raw AAC stream shares the historical m4a alias but needs an MP4 container.
+	if target == "m4a" && source != "m4a" {
+		return false
+	}
+	if NormalizeFormat(source) != target {
+		return false
+	}
+	for _, stream := range probe.Streams {
+		if stream.CodecType == "audio" {
+			return true
+		}
+	}
+	return false
 }
 
 // isWebFriendlyCopyCodec 判断音频编码是否可无损 remux 进 m4a 容器并被 Web 原生播放。

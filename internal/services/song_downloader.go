@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"songloft/internal/fileutil"
 	"songloft/internal/httputil"
 	"songloft/internal/models"
 )
@@ -111,13 +111,6 @@ func (d *SongDownloader) Download(ctx context.Context, songID int64, opts SongDo
 		return nil, fmt.Errorf("only remote songs can be downloaded, got type=%s", song.Type)
 	}
 
-	// 自动下载的源格式必须以写库后的最新记录为准：缓存完成后元数据回填会补写
-	// song.Format（如 mov），而 TryAutoDownload 拿到的仍是回填前的快照。若在调用方
-	// 匹配规则，只保存了音源 ID 的歌曲会匹配不到规则而直接保存为 .mov。
-	if opts.AutoDownload && opts.Format == "" {
-		opts.Format, opts.Quality = matchAutoDownloadRule(song, d.GetAutoDownloadConfig().ConvertRules)
-	}
-
 	targetDir, err := d.resolveTargetDir(opts.TargetDir)
 	if err != nil {
 		return nil, err
@@ -135,6 +128,16 @@ func (d *SongDownloader) Download(ctx context.Context, songID int64, opts SongDo
 	srcPath, err := d.acquireAudio(ctx, song)
 	if err != nil {
 		return nil, fmt.Errorf("acquire audio: %w", err)
+	}
+
+	ext := filepath.Ext(srcPath)
+	if opts.AutoDownload && opts.Format == "" {
+		source := songSourceFormat(song)
+		if source == "" {
+			// 后台探测尚未回填时，使用实际取得的缓存文件扩展名。
+			source = normalizeAudioFormat(ext)
+		}
+		opts.Format, opts.Quality = matchAutoDownloadRule(source, d.GetAutoDownloadConfig().ConvertRules)
 	}
 
 	// 可选转码：Format 非空时把源文件转成目标格式（复用播放路径的 GetOrTranscode，
@@ -155,14 +158,18 @@ func (d *SongDownloader) Download(ctx context.Context, songID int64, opts SongDo
 			slog.Warn("download: transcode failed, keeping original format",
 				"songId", songID, "format", opts.Format, "error", terr)
 		} else if tcPath != srcPath {
-			// 实际发生了转码（非同格式短路）：改用转码产物，并清空 Format 让其回退到
-			// 新扩展名重新判定，避免播放期按旧格式（如 mov）误判再转一次。
 			srcPath = tcPath
-			song.Format = ""
+			ext = filepath.Ext(srcPath)
+			song.Format = normalizeAudioFormat(ext)
+			song.IsVideo = false
+		} else if strings.EqualFold(ext, ".mp4") && NormalizeFormat(opts.Format) == "m4a" {
+			// GetOrTranscode 已确认是可直接复制的纯音频 MP4。
+			ext = ".m4a"
+			song.Format = "m4a"
+			song.IsVideo = false
 		}
 	}
 
-	ext := filepath.Ext(srcPath) // 转码后重新取扩展名，自然得到 .mp3 等目标格式
 	rendered := tpl.Render(song)
 	relPath := filepath.FromSlash(rendered) + ext
 	destPath := filepath.Join(targetDir, relPath)
@@ -171,13 +178,8 @@ func (d *SongDownloader) Download(ctx context.Context, songID int64, opts SongDo
 		return nil, fmt.Errorf("mkdir: %w", err)
 	}
 
-	// 目标已存在（不同歌曲渲染出同一路径，如同名不同版本）时追加序号，避免
-	// copyFile 直接覆盖，导致批量下载"成功 N 首却只剩 M 个文件"（issue #265）。
-	// 下载入口只接受 remote 歌曲（下载后转 local），故同一路径必是另一首歌，
-	// 不会把同一首歌的重复下载误判为冲突。
-	destPath = uniqueDestPath(destPath)
-
-	if err := copyFile(srcPath, destPath); err != nil {
+	destPath, err = copyDownloadFile(srcPath, destPath)
+	if err != nil {
 		return nil, fmt.Errorf("copy to target: %w", err)
 	}
 
@@ -341,39 +343,25 @@ func (d *SongDownloader) TryAutoDownload(ctx context.Context, song *models.Song)
 	slog.Info("auto-download completed", "songID", song.ID, "title", song.Title, "path", result.Path)
 }
 
-// uniqueDestPath 返回一个不与现有文件冲突的路径：若 path 已存在，则在扩展名前
-// 追加 " (2)"、" (3)"… 直到找到空位（如 "Song.mp3" → "Song (2).mp3"）。
-func uniqueDestPath(path string) string {
-	if _, err := os.Stat(path); err != nil {
-		return path // 不存在（或无法探测，交由 copyFile 报错）→ 直接用
-	}
-	ext := filepath.Ext(path)
-	base := strings.TrimSuffix(path, ext)
-	for i := 2; i < 10000; i++ {
-		candidate := fmt.Sprintf("%s (%d)%s", base, i, ext)
-		if _, err := os.Stat(candidate); err != nil {
-			return candidate
-		}
-	}
-	return path
-}
-
-// copyFile 复制文件。
-func copyFile(src, dst string) error {
+// copyDownloadFile atomically claims a distinct library path for each download.
+func copyDownloadFile(src, dst string) (string, error) {
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer in.Close()
 
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
+	ext := filepath.Ext(dst)
+	base := strings.TrimSuffix(dst, ext)
+	candidate := dst
+	for n := 2; ; n++ {
+		err := fileutil.CopyReaderExclusive(in, candidate, 0666)
+		if err == nil {
+			return candidate, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
+		candidate = fmt.Sprintf("%s (%d)%s", base, n, ext)
 	}
-	defer out.Close()
-
-	if _, err := io.Copy(out, in); err != nil {
-		return err
-	}
-	return out.Close()
 }

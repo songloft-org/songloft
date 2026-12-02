@@ -59,8 +59,7 @@ func songSourceFormat(song *models.Song) string {
 	return ""
 }
 
-func matchAutoDownloadRule(song *models.Song, rules []AutoDownloadRule) (string, string) {
-	source := songSourceFormat(song)
+func matchAutoDownloadRule(source string, rules []AutoDownloadRule) (string, string) {
 	if source == "" {
 		return "", ""
 	}
