@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"songloft/internal/contextkeys"
 	"songloft/internal/database/testutil"
 	"songloft/internal/models"
 	"songloft/internal/services"
@@ -220,5 +221,58 @@ func TestAuthHandler_ListTokens(t *testing.T) {
 
 	if resp["limit"] != float64(20) {
 		t.Errorf("Expected limit 20, got %v", resp["limit"])
+	}
+}
+
+// TestAuthHandler_Logout_QueryToken 认证支持 ?access_token= 时，登出也必须撤销该令牌，
+// 不能出现"返回成功但令牌仍有效"的假成功。
+func TestAuthHandler_Logout_QueryToken(t *testing.T) {
+	h := newAuthHandlerForTest(t)
+	ctx := context.Background()
+	login, err := h.authService.Login(ctx, "admin", "password", "query-client")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+
+	r := httptest.NewRequest("POST", "/api/v1/auth/logout?access_token="+login.AccessToken, nil)
+	r = r.WithContext(context.WithValue(r.Context(), contextkeys.AccessTokenKey, login.AccessToken))
+	rr := httptest.NewRecorder()
+	h.Logout(rr, r)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status: got %d want 200, body=%s", rr.Code, rr.Body.String())
+	}
+	if _, err := h.authService.ValidateToken(ctx, login.AccessToken); err == nil {
+		t.Error("access token should be revoked after logout via query parameter")
+	}
+}
+
+// TestAuthHandler_ListTokens_TotalIsNotPageSize total 必须是库中总数，而不是本页条数。
+func TestAuthHandler_ListTokens_TotalIsNotPageSize(t *testing.T) {
+	h := newAuthHandlerForTest(t)
+	ctx := context.Background()
+	for i := 0; i < 3; i++ {
+		if _, err := h.authService.Login(ctx, "admin", "password", "paging-client"); err != nil {
+			t.Fatalf("login %d: %v", i, err)
+		}
+	}
+
+	rr := httptest.NewRecorder()
+	h.ListTokens(rr, httptest.NewRequest("GET", "/api/v1/auth/tokens?limit=1", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status: got %d want 200, body=%s", rr.Code, rr.Body.String())
+	}
+	var resp struct {
+		Tokens []any `json:"tokens"`
+		Total  int64 `json:"total"`
+		Limit  int   `json:"limit"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(resp.Tokens) != 1 {
+		t.Errorf("page size: got %d want 1", len(resp.Tokens))
+	}
+	if resp.Total != 6 {
+		t.Errorf("total: got %d want 6 (3 logins x 2 tokens)", resp.Total)
 	}
 }

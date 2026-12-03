@@ -2,7 +2,10 @@ package app
 
 import (
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
@@ -18,6 +21,51 @@ import (
 	chi_middleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 )
+
+// lanOriginCIDRs 是允许跨域访问的私网网段（RFC1918 + 回环）。
+var lanOriginCIDRs = func() []*net.IPNet {
+	var out []*net.IPNet
+	for _, s := range []string{"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128"} {
+		_, cidr, err := net.ParseCIDR(s)
+		if err == nil {
+			out = append(out, cidr)
+		}
+	}
+	return out
+}()
+
+// isAllowedOrigin 严格校验跨域来源。
+// 不能用字符串前缀匹配：localhost.evil.com、192.168.evil.com 都会骗过前缀判断，
+// 配合 AllowCredentials 会让恶意页面读到带凭证的接口响应。
+func isAllowedOrigin(origin string) bool {
+	if origin == "" {
+		return false
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || u.User != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	host := u.Hostname()
+	if host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		for _, cidr := range lanOriginCIDRs {
+			if cidr.Contains(ip) {
+				return true
+			}
+		}
+		return false
+	}
+	lower := strings.ToLower(host)
+	return lower == "hanxi.cc" || strings.HasSuffix(lower, ".hanxi.cc")
+}
 
 func (a *App) setupRouter() {
 	// 设置基础路由（含中间件注册）
@@ -120,7 +168,11 @@ func (a *App) setupAPIV1Router() {
 		a.db,
 	)
 
-	loginLimiter := app_middleware.NewLoginRateLimiter()
+	// 反向代理部署时通过 SONGLOFT_TRUSTED_PROXIES 指定可信代理网段（逗号分隔），
+	// 例如 "127.0.0.1,172.16.0.0/12"。未配置时只认 RemoteAddr，行为与直连一致。
+	loginLimiter := app_middleware.NewLoginRateLimiterWithTrustedProxies(
+		strings.Split(os.Getenv("SONGLOFT_TRUSTED_PROXIES"), ","),
+	)
 
 	a.router.Route("/api/v1", func(r chi.Router) {
 		// 认证模块路由：登录接口按源 IP 限流，防爆破（回环豁免，不影响本地自动登录）
@@ -440,51 +492,7 @@ func (a *App) setupBaseRouter() {
 				return false
 			}
 
-			// 允许 localhost 和 127.0.0.1（任意端口）
-			if strings.HasPrefix(origin, "http://localhost") ||
-				strings.HasPrefix(origin, "http://127.0.0.1") {
-				return true
-			}
-
-			// 允许局域网段
-			if strings.HasPrefix(origin, "http://192.168.") ||
-				strings.HasPrefix(origin, "http://10.") ||
-				strings.HasPrefix(origin, "http://172.16.") {
-				return true
-			}
-
-			// 允许 hanxi.cc 主域名（HTTP 和 HTTPS）
-			if origin == "http://hanxi.cc" || origin == "https://hanxi.cc" ||
-				strings.HasPrefix(origin, "http://hanxi.cc:") ||
-				strings.HasPrefix(origin, "https://hanxi.cc:") {
-				return true
-			}
-
-			// 允许 hanxi.cc 所有子域名（HTTP 和 HTTPS，任意端口）
-			// 匹配格式：http://xxx.hanxi.cc 或 http://xxx.hanxi.cc:port
-			if strings.Contains(origin, ".hanxi.cc") {
-				if strings.HasPrefix(origin, "http://") || strings.HasPrefix(origin, "https://") {
-					// 提取域名部分（去掉协议和端口）
-					domain := origin
-					if strings.HasPrefix(domain, "http://") {
-						domain = domain[7:]
-					} else if strings.HasPrefix(domain, "https://") {
-						domain = domain[8:]
-					}
-
-					// 去掉端口号
-					if idx := strings.Index(domain, ":"); idx != -1 {
-						domain = domain[:idx]
-					}
-
-					// 检查是否以 .hanxi.cc 结尾
-					if strings.HasSuffix(domain, ".hanxi.cc") {
-						return true
-					}
-				}
-			}
-
-			return false
+			return isAllowedOrigin(origin)
 		},
 		AllowedMethods:   []string{"GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},

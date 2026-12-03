@@ -172,3 +172,49 @@ func TestGenerateRandomString(t *testing.T) {
 		t.Error("two random strings should not be equal")
 	}
 }
+
+// TestAuthService_RefreshTokenKeepsSessionID 刷新令牌必须沿用原会话 ID，
+// 不能把 User-Agent 当成 clientID，否则同 UA 的不同会话会互相干扰。
+func TestAuthService_RefreshTokenKeepsSessionID(t *testing.T) {
+	env := newAuthTestEnv(t)
+	secret, _ := GenerateSecret()
+	env.seedJWTSecret(t, secret)
+
+	service, err := NewAuthService(env.configs, env.tokens, "admin", "password")
+	if err != nil {
+		t.Fatalf("create auth service: %v", err)
+	}
+
+	ctx := context.Background()
+	ua := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TestBrowser/1.0"
+	loginResp, err := service.Login(ctx, "admin", "password", ua)
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	oldClaims, err := service.ValidateToken(ctx, loginResp.AccessToken)
+	if err != nil {
+		t.Fatalf("validate old access token: %v", err)
+	}
+
+	refreshed, err := service.RefreshToken(ctx, loginResp.RefreshToken, ua)
+	if err != nil {
+		t.Fatalf("refresh token: %v", err)
+	}
+	newClaims, err := service.ValidateToken(ctx, refreshed.AccessToken)
+	if err != nil {
+		t.Fatalf("validate new access token: %v", err)
+	}
+	if newClaims.ClientID != oldClaims.ClientID {
+		t.Errorf("session id changed after refresh: got %q want %q", newClaims.ClientID, oldClaims.ClientID)
+	}
+	if newClaims.ClientID == ua {
+		t.Error("client id must not be the User-Agent string")
+	}
+	if refreshed.AccessToken == loginResp.AccessToken {
+		t.Error("refresh must issue a new access token")
+	}
+	revoked, err := env.tokens.IsRevoked(ctx, loginResp.RefreshToken)
+	if err != nil || !revoked {
+		t.Errorf("old refresh token should be revoked, revoked=%v err=%v", revoked, err)
+	}
+}

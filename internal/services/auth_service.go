@@ -23,6 +23,7 @@ type TokenRepository interface {
 	GetByID(ctx context.Context, tokenID string) (*models.AuthToken, error)
 	Revoke(ctx context.Context, tokenID, revokedBy, reason string) error
 	ListActive(ctx context.Context, filter *database.TokenFilter) ([]*models.AuthToken, error)
+	CountActive(ctx context.Context, filter *database.TokenFilter) (int64, error)
 	CleanExpired(ctx context.Context) (int64, error)
 	IsRevoked(ctx context.Context, tokenID string) (bool, error)
 	CreatePersonalToken(ctx context.Context, token models.PersonalToken, hash string) error
@@ -311,21 +312,37 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken, clientInfo
 		return nil, fmt.Errorf("refresh token has expired")
 	}
 
-	// 撤销旧的 Token 对
-	if err := s.tokens.Revoke(ctx, refreshToken, "system", "token refreshed"); err != nil {
-		return nil, fmt.Errorf("failed to revoke refresh token: %w", err)
+	// 继续沿用旧 Refresh Token 里的会话 ID。ClientInfo 保存的是 User-Agent 字符串，
+	// 不能当 clientID 用，否则同一款浏览器下的不同设备会被当成同一个会话：
+	// 播放流会被互相取消、HLS 会话可跨设备访问、登出会连带撤销别人的令牌。
+	clientID := ""
+	parsed, parseErr := jwt.ParseWithClaims(refreshToken, &Claims{}, func(t *jwt.Token) (interface{}, error) {
+		if t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
+			return nil, fmt.Errorf("unexpected signing method: %s", t.Method.Alg())
+		}
+		return s.secret, nil
+	})
+	if parseErr == nil && parsed.Valid {
+		if claims, ok := parsed.Claims.(*Claims); ok {
+			clientID = claims.ClientID
+		}
 	}
-	// 清除旧 Token 的缓存
-	s.deleteTokenCache(refreshToken)
+	if clientID == "" {
+		// 历史令牌可能没有可用的 clientID，生成新的仍可保证会话之间彼此隔离。
+		clientID, err = generateClientID()
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate client id: %w", err)
+		}
+	}
 
-	// 生成新的 Access Token (7 天过期)
-	newAccessToken, accessExp, err := s.generateToken(token.ClientInfo, "access", 7*24*time.Hour)
+	// 先生成并落库新令牌，再撤销旧令牌。若中途失败，旧令牌仍然有效，
+	// 避免出现"旧的已撤销、新的没建成"导致用户被强制重新登录。
+	newAccessToken, accessExp, err := s.generateToken(clientID, "access", 7*24*time.Hour)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate new access token: %w", err)
 	}
 
-	// 生成新的 Refresh Token (30 天过期)
-	newRefreshToken, refreshExp, err := s.generateToken(token.ClientInfo, "refresh", 30*24*time.Hour)
+	newRefreshToken, refreshExp, err := s.generateToken(clientID, "refresh", 30*24*time.Hour)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate new refresh token: %w", err)
 	}
@@ -353,8 +370,21 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken, clientInfo
 	}
 
 	if err := s.tokens.Create(ctx, refreshRecord); err != nil {
+		// 回滚已写入的 access token，避免留下一个无法配对的会话。
+		_ = s.tokens.Revoke(ctx, newAccessToken, clientID, "refresh rollback")
+		s.deleteTokenCache(newAccessToken)
 		return nil, fmt.Errorf("failed to save new refresh token: %w", err)
 	}
+
+	// 新令牌已经落库，此时撤销旧 Refresh Token 才是安全的。
+	if err := s.tokens.Revoke(ctx, refreshToken, clientID, "token refreshed"); err != nil {
+		_ = s.tokens.Revoke(ctx, newAccessToken, clientID, "refresh rollback")
+		_ = s.tokens.Revoke(ctx, newRefreshToken, clientID, "refresh rollback")
+		s.deleteTokenCache(newAccessToken)
+		s.deleteTokenCache(newRefreshToken)
+		return nil, fmt.Errorf("failed to revoke refresh token: %w", err)
+	}
+	s.deleteTokenCache(refreshToken)
 
 	return &RefreshResponse{
 		AccessToken:  newAccessToken,
@@ -420,6 +450,11 @@ func (s *AuthService) ValidateToken(ctx context.Context, tokenString string) (*C
 // ListActiveTokens 列出活跃Token
 func (s *AuthService) ListActiveTokens(ctx context.Context, filter *database.TokenFilter) ([]*models.AuthToken, error) {
 	return s.tokens.ListActive(ctx, filter)
+}
+
+// CountActiveTokens 统计符合条件的未撤销令牌总数（不受分页影响）。
+func (s *AuthService) CountActiveTokens(ctx context.Context, filter *database.TokenFilter) (int64, error) {
+	return s.tokens.CountActive(ctx, filter)
 }
 
 // RevokeToken 撤销 Token

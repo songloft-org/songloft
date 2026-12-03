@@ -6,3 +6,7 @@ type Key string
 
 // ClientIDKey 保存认证令牌对应的客户端会话 ID。
 const ClientIDKey Key = "client_id"
+
+// AccessTokenKey 保存中间件已经校验过的令牌原文。
+// 认证同时支持 Authorization 头和 access_token 查询参数，业务层不应重复解析。
+const AccessTokenKey Key = "access_token"

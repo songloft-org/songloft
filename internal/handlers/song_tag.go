@@ -136,7 +136,7 @@ func (h *SongTagHandler) List(w http.ResponseWriter, r *http.Request) {
 	keyword := q.Get("keyword")
 	sort := q.Get("sort")
 	order := q.Get("order")
-	limit, offset := parsePagination(r, 60, 0)
+	limit, offset := parsePagination(r, 60, models.MaxPaginationLimit)
 
 	ctx := r.Context()
 	tags, err := h.tagService.List(ctx, keyword, sort, order, limit, offset)
@@ -294,7 +294,7 @@ func (h *SongTagHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "无效的标签 ID", err)
 		return
 	}
-	limit, offset := parsePagination(r, 100, 0)
+	limit, offset := parsePagination(r, 100, models.MaxPaginationLimit)
 
 	ctx := r.Context()
 	songIDs, err := h.tagService.ListSongIDs(ctx, id, limit, offset)

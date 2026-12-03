@@ -128,6 +128,9 @@ func AuthMiddleware(authService *services.AuthService, publicPathCheckers ...Pub
 			// 将 claims 信息添加到请求上下文
 			ctx := context.WithValue(r.Context(), contextkeys.ClientIDKey, claims.ClientID)
 			ctx = context.WithValue(ctx, credentialTypeKey, claims.CredentialType)
+			// 保存已校验的令牌原文，供登出等需要撤销令牌的接口复用。
+			// 认证同时支持 Header 和 query，业务层自己只取 Header 会导致 query 场景假成功。
+			ctx = context.WithValue(ctx, contextkeys.AccessTokenKey, tokenString)
 
 			// 认证成功，继续处理请求
 			next.ServeHTTP(w, r.WithContext(ctx))

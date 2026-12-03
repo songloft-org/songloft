@@ -80,3 +80,47 @@ func TestLoginRateLimiter_SuccessResets(t *testing.T) {
 		}
 	}
 }
+
+// TestLoginRateLimiter_TrustedProxyUsesForwardedIP 配置可信代理后，限流按 XFF 里的
+// 真实客户端 IP 记账；不同客户端互不影响。
+func TestLoginRateLimiter_TrustedProxyUsesForwardedIP(t *testing.T) {
+	l := NewLoginRateLimiterWithTrustedProxies([]string{"127.0.0.1"})
+	h := l.Middleware(handlerReturning(http.StatusUnauthorized))
+	do := func(xff string) int {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("X-Forwarded-For", xff)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	for i := 0; i < failThreshold; i++ {
+		if code := do("203.0.113.7, 127.0.0.1"); code != http.StatusUnauthorized {
+			t.Fatalf("第 %d 次应为 401，实际 %d", i+1, code)
+		}
+	}
+	if code := do("203.0.113.7, 127.0.0.1"); code != http.StatusTooManyRequests {
+		t.Fatalf("同一真实 IP 越过阈值应为 429，实际 %d", code)
+	}
+	if code := do("203.0.113.9"); code != http.StatusUnauthorized {
+		t.Fatalf("另一真实 IP 不应被连带封禁，实际 %d", code)
+	}
+}
+
+// TestLoginRateLimiter_UntrustedHeaderIgnored 未配置可信代理时忽略 XFF，
+// 客户端不能靠伪造头绕过限流。
+func TestLoginRateLimiter_UntrustedHeaderIgnored(t *testing.T) {
+	h := NewLoginRateLimiter().Middleware(handlerReturning(http.StatusUnauthorized))
+	for i := 0; i < failThreshold*2; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+		req.RemoteAddr = "127.0.0.1:5555"
+		req.Header.Set("X-Forwarded-For", "203.0.113.7")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("回环 + 伪造 XFF 第 %d 次应始终放行，实际 %d", i+1, rec.Code)
+		}
+	}
+}

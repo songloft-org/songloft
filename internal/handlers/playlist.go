@@ -77,7 +77,7 @@ func (h *PlaylistHandler) ListPlaylists(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	limit, offset := parsePagination(r, models.DefaultPaginationLimit, 0)
+	limit, offset := parsePagination(r, models.DefaultPaginationLimit, models.MaxPaginationLimit)
 	var labels []string
 	if raw := r.URL.Query().Get("tag_id"); raw != "" {
 		id, err := strconv.ParseInt(raw, 10, 64)
@@ -547,7 +547,7 @@ func (h *PlaylistHandler) GetPlaylistSongs(w http.ResponseWriter, r *http.Reques
 
 	q := r.URL.Query()
 
-	limit, offset := parsePagination(r, models.DefaultPaginationLimit, 0)
+	limit, offset := parsePagination(r, models.DefaultPaginationLimit, models.MaxPaginationLimit)
 
 	filter := database.PlaylistSongFilter{
 		Keyword: q.Get("keyword"),

@@ -122,3 +122,32 @@ func TestAutoScanSetting_CallbackFired(t *testing.T) {
 		t.Errorf("callback should fire exactly once, got %d", callCount.Load())
 	}
 }
+
+// TestAutoScanSetting_DisableWithoutInterval 关闭自动扫描时允许省略 interval_seconds，
+// 服务端沿用当前间隔，不能因为缺省 0 返回 400。
+func TestAutoScanSetting_DisableWithoutInterval(t *testing.T) {
+	h := newTestScanHandlerWithConfig(t)
+	put := func(payload string) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.UpdateAutoScanSetting(rr, httptest.NewRequest("PUT", "/api/v1/settings/auto-scan", strings.NewReader(payload)))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("PUT %s: got %d want 200, body=%s", payload, rr.Code, rr.Body.String())
+		}
+	}
+	put(`{"enabled":true,"interval_seconds":3600}`)
+	put(`{"enabled":false}`)
+
+	rr := httptest.NewRecorder()
+	h.GetAutoScanSetting(rr, httptest.NewRequest("GET", "/api/v1/settings/auto-scan", nil))
+	var got AutoScanSetting
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.Enabled {
+		t.Error("enabled: got true want false")
+	}
+	if got.IntervalSeconds != 3600 {
+		t.Errorf("interval: got %d want 3600 (preserved)", got.IntervalSeconds)
+	}
+}

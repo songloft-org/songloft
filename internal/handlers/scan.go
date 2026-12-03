@@ -865,6 +865,17 @@ func (h *ScanHandler) UpdateAutoScanSetting(w http.ResponseWriter, r *http.Reque
 		respondError(w, http.StatusBadRequest, "请求格式错误", err)
 		return
 	}
+	// 关闭自动扫描时允许省略间隔：这是最简单的"关掉"请求，不该因为
+	// interval_seconds 缺省为 0 就返回 400。此时沿用当前配置（或默认值）。
+	if !req.Enabled && req.IntervalSeconds == 0 {
+		current := AutoScanSetting{IntervalSeconds: 3600}
+		_ = h.configService.GetJSON(autoScanConfigKey, &current)
+		if current.IntervalSeconds >= 60 && current.IntervalSeconds <= 86400 {
+			req.IntervalSeconds = current.IntervalSeconds
+		} else {
+			req.IntervalSeconds = 3600
+		}
+	}
 	if req.IntervalSeconds < 60 || req.IntervalSeconds > 86400 {
 		respondError(w, http.StatusBadRequest, "interval_seconds 必须在 60 到 86400 之间", nil)
 		return

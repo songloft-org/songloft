@@ -49,7 +49,7 @@ func (h *ConfigHandler) ListConfigs(w http.ResponseWriter, r *http.Request) {
 
 	// 解析查询参数
 	keyword := r.URL.Query().Get("keyword")
-	limit, offset := parsePagination(r, models.DefaultPaginationLimit, 0)
+	limit, offset := parsePagination(r, models.DefaultPaginationLimit, models.MaxPaginationLimit)
 
 	// 构建过滤条件
 	filter := &database.ConfigFilter{

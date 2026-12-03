@@ -11,6 +11,10 @@ import (
 	"songloft/internal/services"
 )
 
+// maxBackupUploadBytes 是歌单备份导入的请求体硬上限。
+// ParseMultipartForm 的参数只控制常驻内存部分，超出后仍会写临时文件，必须单独限制总大小。
+const maxBackupUploadBytes = 64 << 20 // 64 MiB
+
 // BackupHandler 歌单备份还原处理器
 type BackupHandler struct {
 	backupService *services.BackupService
@@ -61,6 +65,7 @@ func (h *BackupHandler) ExportPlaylists(w http.ResponseWriter, r *http.Request) 
 // @Security BearerAuth
 // @Router /playlists/import [post]
 func (h *BackupHandler) ImportPlaylists(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBackupUploadBytes)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		respondError(w, http.StatusBadRequest, "请求数据过大或格式错误", err)
 		return
@@ -73,7 +78,7 @@ func (h *BackupHandler) ImportPlaylists(w http.ResponseWriter, r *http.Request) 
 	}
 	defer file.Close()
 
-	body, err := io.ReadAll(file)
+	body, err := io.ReadAll(io.LimitReader(file, maxBackupUploadBytes))
 	if err != nil {
 		respondError(w, http.StatusBadRequest, "读取备份文件失败", err)
 		return

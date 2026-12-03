@@ -129,6 +129,29 @@ func (r *TokenRepository) ListActive(ctx context.Context, filter *TokenFilter) (
 	return tokens, nil
 }
 
+// CountActive 统计未撤销且未过期的令牌数量，过滤条件与 ListActive 一致但忽略分页。
+func (r *TokenRepository) CountActive(ctx context.Context, filter *TokenFilter) (int64, error) {
+	if filter == nil {
+		filter = &TokenFilter{}
+	}
+	sb := sq.Select("COUNT(*)").
+		From("auth_tokens").
+		Where(sq.Eq{"revoked_at": nil}).
+		Where(sq.Gt{"expires_at": time.Now()})
+	if filter.TokenType != "" {
+		sb = sb.Where(sq.Eq{"token_type": filter.TokenType})
+	}
+	query, args, err := sb.ToSql()
+	if err != nil {
+		return 0, fmt.Errorf("build count tokens sql: %w", err)
+	}
+	var total int64
+	if err := r.db.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
+		return 0, fmt.Errorf("count active tokens: %w", err)
+	}
+	return total, nil
+}
+
 // CleanExpired 删除所有已过期记录，返回删除条数。
 func (r *TokenRepository) CleanExpired(ctx context.Context) (int64, error) {
 	n, err := r.queries.CleanExpiredTokens(ctx, time.Now())

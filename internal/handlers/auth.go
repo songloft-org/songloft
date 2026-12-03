@@ -3,7 +3,9 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
+	"songloft/internal/contextkeys"
 	"songloft/internal/database"
 	"songloft/internal/middleware"
 	"songloft/internal/models"
@@ -79,16 +81,22 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	// 从请求上下文中获取当前客户端 ID（由 AuthMiddleware 设置）
 	clientID := middleware.ClientIDFromContext(r.Context())
 
-	// 获取当前访问令牌
-	authHeader := r.Header.Get("Authorization")
-	if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-		accessToken := authHeader[7:]
+	// 使用中间件已校验的令牌原文。认证同时支持 Authorization 头和
+	// ?access_token= 查询参数，只取 Header 会让 query 场景"登出成功"但令牌仍然有效。
+	accessToken, ok := r.Context().Value(contextkeys.AccessTokenKey).(string)
+	if !ok || accessToken == "" {
+		// 兼容直接调用 handler 的场景（中间件未参与）。
+		accessToken = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	}
+	if accessToken == "" {
+		respondError(w, http.StatusUnauthorized, "缺少访问令牌", nil)
+		return
+	}
 
-		// 执行登出
-		if err := h.authService.Logout(ctx, accessToken, clientID); err != nil {
-			respondError(w, http.StatusInternalServerError, "登出失败", err)
-			return
-		}
+	// 执行登出
+	if err := h.authService.Logout(ctx, accessToken, clientID); err != nil {
+		respondError(w, http.StatusInternalServerError, "登出失败", err)
+		return
 	}
 
 	respondJSON(w, http.StatusOK, models.SuccessResponse{
@@ -153,7 +161,7 @@ func (h *AuthHandler) ListTokens(w http.ResponseWriter, r *http.Request) {
 
 	// 解析查询参数
 	tokenType := r.URL.Query().Get("type")
-	limit, offset := parsePagination(r, models.DefaultPaginationLimit, 0)
+	limit, offset := parsePagination(r, models.DefaultPaginationLimit, models.MaxPaginationLimit)
 
 	// 构建过滤条件
 	filter := &database.TokenFilter{
@@ -171,9 +179,16 @@ func (h *AuthHandler) ListTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// total 必须是库里的总数，不能是当前页条数，否则客户端无法翻页。
+	total, err := h.authService.CountActiveTokens(ctx, filter)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "统计令牌数量失败", err)
+		return
+	}
+
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"tokens": tokens,
-		"total":  len(tokens),
+		"total":  total,
 		"limit":  limit,
 		"offset": offset,
 	})

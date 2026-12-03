@@ -59,7 +59,7 @@ func (h *AuthHandler) CreatePersonalToken(w http.ResponseWriter, r *http.Request
 // @Router /auth/personal-tokens [get]
 func (h *AuthHandler) ListPersonalTokens(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	limit, offset := parsePagination(r, models.DefaultPaginationLimit, 0)
+	limit, offset := parsePagination(r, models.DefaultPaginationLimit, models.MaxPaginationLimit)
 	resp, err := h.authService.ListPersonalTokens(r.Context(), limit, offset)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "获取 Token 列表失败", nil)
