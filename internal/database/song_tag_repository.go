@@ -168,6 +168,28 @@ func (r *SongTagRepository) UnlinkSongTag(ctx context.Context, songID, tagID int
 	return r.queries.UnlinkSongTag(ctx, sqlc.UnlinkSongTagParams{SongID: songID, TagID: tagID})
 }
 
+// ListAllSongTagIDs 一次性返回所有歌曲的标签 ID 集合，供智能歌单在内存里求值 tag_id 条件。
+func (r *SongTagRepository) ListAllSongTagIDs(ctx context.Context) (map[int64][]int64, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT song_id, tag_id FROM song_tag_links`)
+	if err != nil {
+		return nil, fmt.Errorf("list all song tag ids: %w", err)
+	}
+	defer rows.Close()
+
+	result := make(map[int64][]int64)
+	for rows.Next() {
+		var songID, tagID int64
+		if err := rows.Scan(&songID, &tagID); err != nil {
+			return nil, fmt.Errorf("scan song tag link: %w", err)
+		}
+		result[songID] = append(result[songID], tagID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate song tag links: %w", err)
+	}
+	return result, nil
+}
+
 func (r *SongTagRepository) ListSongIDs(ctx context.Context, tagID int64, limit, offset int) ([]int64, error) {
 	sb := sq.Select("song_id").From("song_tag_links").Where(sq.Eq{"tag_id": tagID}).
 		OrderBy("created_at DESC")

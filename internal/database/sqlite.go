@@ -166,6 +166,16 @@ func (s *SQLiteDB) PlaylistSongRepository() *PlaylistSongRepository {
 	return NewPlaylistSongRepository(s.db)
 }
 
+// SmartPlaylistRuleRepository 返回智能歌单规则仓储
+func (s *SQLiteDB) SmartPlaylistRuleRepository() *SmartPlaylistRuleRepository {
+	return NewSmartPlaylistRuleRepository(s.db)
+}
+
+// PlaylistShareRepository 返回歌单分享链接仓储
+func (s *SQLiteDB) PlaylistShareRepository() *PlaylistShareRepository {
+	return NewPlaylistShareRepository(s.db)
+}
+
 // PlayHistoryRepository 返回播放历史仓储
 func (s *SQLiteDB) PlaylistProgressRepository() *PlaylistProgressRepository {
 	return NewPlaylistProgressRepository(s.db)

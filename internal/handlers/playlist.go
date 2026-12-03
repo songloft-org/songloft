@@ -23,8 +23,14 @@ import (
 type PlaylistHandler struct {
 	playlistService *services.PlaylistService
 	songService     *services.SongService
-	thumbCache      *services.CoverThumbCache // 缩略图磁盘缓存（可选，nil 安全）
+	smartPlaylist   *services.SmartPlaylistService // 智能歌单刷新（可选）
+	thumbCache      *services.CoverThumbCache      // 缩略图磁盘缓存（可选，nil 安全）
 	urlResolver     *services.InternalURLResolver
+}
+
+// SetSmartPlaylistService 注入智能歌单服务。
+func (h *PlaylistHandler) SetSmartPlaylistService(s *services.SmartPlaylistService) {
+	h.smartPlaylist = s
 }
 
 // NewPlaylistHandler 创建歌单处理器
@@ -88,6 +94,16 @@ func (h *PlaylistHandler) ListPlaylists(w http.ResponseWriter, r *http.Request) 
 		labels = []string{models.PlaylistTagLabel(id)}
 	}
 
+	var parentID *int64
+	if raw := r.URL.Query().Get("parent_id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id < 0 {
+			respondError(w, 400, "无效的 parent_id", err)
+			return
+		}
+		parentID = &id
+	}
+
 	var excludeLabels []string
 	excludeLabelsStr := r.URL.Query().Get("exclude_labels")
 	if excludeLabelsStr == "" {
@@ -102,6 +118,7 @@ func (h *PlaylistHandler) ListPlaylists(w http.ResponseWriter, r *http.Request) 
 		SongSource:    songSource,
 		Keyword:       keyword,
 		ExcludeLabels: excludeLabels,
+		ParentID:      parentID,
 		Limit:         limit,
 		Offset:        offset,
 	}
@@ -118,6 +135,7 @@ func (h *PlaylistHandler) ListPlaylists(w http.ResponseWriter, r *http.Request) 
 		SongSource:    songSource,
 		Keyword:       keyword,
 		ExcludeLabels: excludeLabels,
+		ParentID:      parentID,
 	}
 	total, err := h.playlistService.Count(ctx, countFilter)
 	if err != nil {
@@ -190,11 +208,14 @@ func (h *PlaylistHandler) CreatePlaylist(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := h.playlistService.Create(ctx, &playlist); err != nil {
-		if errors.Is(err, models.ErrPlaylistNameConflict) {
+		switch {
+		case errors.Is(err, models.ErrPlaylistNameConflict):
 			respondError(w, http.StatusConflict, "已存在同名歌单", err)
-			return
+		case errors.Is(err, models.ErrPlaylistCycle):
+			respondError(w, http.StatusBadRequest, "歌单父子关系成环或嵌套过深", err)
+		default:
+			respondError(w, http.StatusInternalServerError, "创建歌单失败", err)
 		}
-		respondError(w, http.StatusInternalServerError, "创建歌单失败", err)
 		return
 	}
 
@@ -250,6 +271,23 @@ func (h *PlaylistHandler) UpdatePlaylist(w http.ResponseWriter, r *http.Request)
 		existing.Labels = labels
 	}
 	existing.Description = req.Description
+	if req.ParentID != nil {
+		parentID := *req.ParentID
+		existing.ParentID = &parentID // 0 表示移到根目录
+	}
+	switch {
+	case req.RuleJSON != nil:
+		if *req.RuleJSON == "" {
+			existing.RuleJSON = ""
+			existing.Rule = json.RawMessage("null") // 显式删除规则
+		} else {
+			existing.RuleJSON = *req.RuleJSON
+			existing.Rule = nil
+		}
+	case req.Rule != nil:
+		existing.RuleJSON = ""
+		existing.Rule = req.Rule
+	}
 
 	if req.CoverSongID != nil {
 		song, err := h.songService.GetByID(ctx, *req.CoverSongID)
@@ -273,15 +311,66 @@ func (h *PlaylistHandler) UpdatePlaylist(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := h.playlistService.Update(ctx, existing); err != nil {
-		if errors.Is(err, models.ErrPlaylistNameConflict) {
+		switch {
+		case errors.Is(err, models.ErrPlaylistNameConflict):
 			respondError(w, http.StatusConflict, "已存在同名歌单", err)
-			return
+		case errors.Is(err, models.ErrPlaylistCycle):
+			respondError(w, http.StatusBadRequest, "歌单父子关系成环或嵌套过深", err)
+		case errors.Is(err, database.ErrNotFound):
+			respondError(w, http.StatusBadRequest, "父歌单不存在", err)
+		default:
+			respondError(w, http.StatusInternalServerError, "更新歌单失败", err)
 		}
-		respondError(w, http.StatusInternalServerError, "更新歌单失败", err)
 		return
 	}
 
 	respondJSON(w, http.StatusOK, existing)
+}
+
+// RefreshSmartPlaylist 按智能规则重新计算歌单成员。
+// @Summary 刷新智能歌单
+// @Tags 歌单管理
+// @Param id path int true "歌单 ID"
+// @Success 200 {object} map[string]any "成功返回 {refreshed: N}"
+// @Failure 400 {object} map[string]string "歌单 ID 无效或规则不合法"
+// @Failure 404 {object} map[string]string "歌单不存在或没有规则"
+// @Security BearerAuth
+// @Router /playlists/{id}/refresh [post]
+func (h *PlaylistHandler) RefreshSmartPlaylist(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id <= 0 {
+		respondError(w, http.StatusBadRequest, "无效的歌单ID", err)
+		return
+	}
+	if h.smartPlaylist == nil {
+		respondError(w, http.StatusInternalServerError, "智能歌单服务未配置", nil)
+		return
+	}
+	count, err := h.smartPlaylist.Refresh(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			respondError(w, http.StatusNotFound, "歌单不存在", err)
+			return
+		}
+		respondError(w, http.StatusBadRequest, "刷新智能歌单失败", err)
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]any{"refreshed": count})
+}
+
+// GetPlaylistTree 返回歌单树（保留 GET /playlists 的默认扁平行为）。
+// @Summary 获取歌单树
+// @Tags 歌单管理
+// @Success 200 {object} map[string]any "成功返回 {tree:[...]}"
+// @Security BearerAuth
+// @Router /playlists/tree [get]
+func (h *PlaylistHandler) GetPlaylistTree(w http.ResponseWriter, r *http.Request) {
+	nodes, err := h.playlistService.ListTreeNodes(r.Context())
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "获取歌单树失败", err)
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]any{"tree": services.BuildPlaylistTree(nodes)})
 }
 
 // GetPlaylistSongIDs 返回歌单内全部歌曲 ID（有序、不分页）

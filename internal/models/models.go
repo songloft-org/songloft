@@ -53,6 +53,9 @@ var (
 
 	// ErrBuiltInPlaylist 表示对内置歌单执行了不允许的操作
 	ErrBuiltInPlaylist = errors.New("cannot modify built-in playlist")
+
+	// ErrPlaylistCycle 表示歌单父子关系成环或嵌套深度超过上限（10 层）
+	ErrPlaylistCycle = errors.New("playlist parent cycle or depth limit exceeded")
 )
 
 // 认证相关常量
@@ -428,8 +431,12 @@ type Playlist struct {
 	SongCount   int        `json:"song_count" example:"10"`                              // 歌曲数量
 	RemoteCount int        `json:"remote_count" example:"3"`                             // 歌单内网络歌曲（songs.type=remote）数量，>0 即为「网络歌单」；仅列表接口填充，详情接口恒为 0
 	PinnedAt    *time.Time `json:"pinned_at,omitempty" example:"2024-01-01T12:00:00Z"`   // 置顶时间，nil 表示未置顶；多个置顶歌单按此字段倒序排列
-	CreatedAt   time.Time  `json:"created_at" example:"2024-01-01T12:00:00Z"`            // 创建时间
-	UpdatedAt   time.Time  `json:"updated_at" example:"2024-01-01T12:00:00Z"`            // 最后更新时间
+	ParentID    *int64     `json:"parent_id,omitempty" example:"7"`                      // 父歌单 ID，nil 表示根歌单
+	// RuleJSON 智能规则原始 JSON；Rule 为同一规则的解析对象，方便客户端直接消费。
+	RuleJSON  string          `json:"rule_json,omitempty"`
+	Rule      json.RawMessage `json:"rule,omitempty"`
+	CreatedAt time.Time       `json:"created_at" example:"2024-01-01T12:00:00Z"` // 创建时间
+	UpdatedAt time.Time       `json:"updated_at" example:"2024-01-01T12:00:00Z"` // 最后更新时间
 }
 
 // 播放上下文的类型标识。合法取值为「歌单」「自定义标签」或歌曲分面维度
@@ -707,6 +714,7 @@ const (
 	PlaylistLabelBuiltIn     = "built_in"     // 内置歌单标签（不可删除）
 	PlaylistLabelHidden      = "hidden"       // 隐藏歌单标签
 	PlaylistLabelAudiobook   = "audiobook"    // 有声书歌单标签
+	PlaylistLabelSmart       = "smart"        // 智能规则歌单标签
 
 	PlaylistModeDirectory = "directory" // 每个文件夹生成独立歌单
 	PlaylistModeTopLevel  = "top_level" // 按一级子目录合并歌单
@@ -767,6 +775,11 @@ type UpdatePlaylistRequest struct {
 	CoverPath   *string `json:"cover_path,omitempty" example:""`      // 封面图片本地路径（传空字符串清除）
 	CoverURL    *string `json:"cover_url,omitempty" example:""`       // 封面图片 URL（传空字符串清除）
 	CoverSongID *int64  `json:"cover_song_id,omitempty" example:"42"` // 从指定歌曲复制封面（与 cover_path/cover_url 互斥，优先级更高）
+	// ParentID 为 nil 表示不修改；传 0 表示移到根目录。
+	ParentID *int64 `json:"parent_id,omitempty" example:"7"`
+	// RuleJSON/Rule 为 nil 表示不修改；RuleJSON 传空字符串表示删除规则。
+	RuleJSON *string         `json:"rule_json,omitempty"`
+	Rule     json.RawMessage `json:"rule,omitempty"`
 }
 
 // SetPlaylistVisibilityRequest 设置歌单可见性请求

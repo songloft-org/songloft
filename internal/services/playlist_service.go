@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,6 +27,7 @@ type PlaylistRepository interface {
 	Delete(ctx context.Context, id int64) error
 	List(ctx context.Context, filter *database.PlaylistFilter) ([]*models.Playlist, error)
 	Count(ctx context.Context, filter *database.PlaylistFilter) (int64, error)
+	ListTreeNodes(ctx context.Context) ([]models.PlaylistTreeNode, error)
 	BatchDelete(ctx context.Context, ids []int64) (int, error)
 	BatchUpdatePositions(ctx context.Context, playlistIDs []int64) error
 	SetPinned(ctx context.Context, id int64, pinnedAt *time.Time) error
@@ -112,6 +114,9 @@ func (s *PlaylistService) Create(ctx context.Context, playlist *models.Playlist)
 	if err := playlist.Validate(); err != nil {
 		return fmt.Errorf("invalid playlist data: %w", err)
 	}
+	if err := normalizeSmartRule(playlist); err != nil {
+		return err
+	}
 	if err := s.playlists.Create(ctx, playlist); err != nil {
 		return fmt.Errorf("failed to create playlist: %w", err)
 	}
@@ -155,9 +160,48 @@ func (s *PlaylistService) Update(ctx context.Context, playlist *models.Playlist)
 		}
 	}
 
+	if err := normalizeSmartRule(playlist); err != nil {
+		return err
+	}
 	if err := s.playlists.Update(ctx, playlist); err != nil {
 		return fmt.Errorf("failed to update playlist: %w", err)
 	}
+	return nil
+}
+
+// normalizeSmartRule 校验规则并同步 smart 标签；Rule/RuleJSON 都没带时不动标签。
+func normalizeSmartRule(playlist *models.Playlist) error {
+	raw := playlist.RuleJSON
+	if raw == "" && playlist.Rule != nil && string(playlist.Rule) != "null" {
+		raw = string(playlist.Rule)
+	}
+	if raw == "" && !(playlist.Rule != nil && string(playlist.Rule) == "null") {
+		return nil
+	}
+	if raw != "" {
+		rule, err := ParseSmartRule(raw)
+		if err != nil {
+			return fmt.Errorf("invalid smart playlist rule: %w", err)
+		}
+		canonical, err := json.Marshal(rule)
+		if err != nil {
+			return err
+		}
+		playlist.RuleJSON = string(canonical)
+		playlist.Rule = canonical
+		if !playlist.HasLabel(models.PlaylistLabelSmart) {
+			playlist.Labels = append(playlist.Labels, models.PlaylistLabelSmart)
+		}
+		return nil
+	}
+	// 显式删除规则：清掉 smart 标签。
+	labels := playlist.Labels[:0]
+	for _, label := range playlist.Labels {
+		if label != models.PlaylistLabelSmart {
+			labels = append(labels, label)
+		}
+	}
+	playlist.Labels = labels
 	return nil
 }
 
@@ -298,6 +342,11 @@ func (s *PlaylistService) List(ctx context.Context, filter *database.PlaylistFil
 // Count 统计歌单数量
 func (s *PlaylistService) Count(ctx context.Context, filter *database.PlaylistFilter) (int64, error) {
 	return s.playlists.Count(ctx, filter)
+}
+
+// ListTreeNodes 返回构建歌单树所需的精简节点。
+func (s *PlaylistService) ListTreeNodes(ctx context.Context) ([]models.PlaylistTreeNode, error) {
+	return s.playlists.ListTreeNodes(ctx)
 }
 
 // AddSong 添加歌曲到歌单

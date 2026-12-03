@@ -784,6 +784,38 @@ func applySongFilter(sb sq.SelectBuilder, filter *SongFilter) sq.SelectBuilder {
 	if filter.ExactRating != nil {
 		sb = sb.Where(sq.Eq{"rating": *filter.ExactRating})
 	}
+	// 时长区间（秒，与 songs.duration 一致）。上下界都是闭区间；倒置时直接返回空集。
+	if filter.MinDuration != nil {
+		sb = sb.Where(sq.GtOrEq{"duration": *filter.MinDuration})
+	}
+	if filter.MaxDuration != nil {
+		sb = sb.Where(sq.LtOrEq{"duration": *filter.MaxDuration})
+	}
+	if filter.MinDuration != nil && filter.MaxDuration != nil && *filter.MinDuration > *filter.MaxDuration {
+		sb = sb.Where("1 = 0")
+	}
+	// 入库时间区间（含边界）。songs.added_at 有三种实际存储格式：
+	//   CURRENT_TIMESTAMP → "YYYY-MM-DD HH:MM:SS"
+	//   驱动写 time.Time  → "YYYY-MM-DD HH:MM:SS +0000 UTC"（Go String() 布局）
+	//   少数历史行        → RFC3339 "YYYY-MM-DDTHH:MM:SSZ"
+	// 直接按字符串比较会错序，统一截前 19 字符并按 Go 布局的时区偏移修正到 UTC。
+	const sqliteTimeLayout = "2006-01-02 15:04:05"
+	sqlTime := `(CASE WHEN substr(added_at, 21, 1) IN ('+', '-')
+		THEN datetime(replace(substr(added_at, 1, 19), 'T', ' '),
+			CASE substr(added_at, 21, 1)
+				WHEN '+' THEN '-' || substr(added_at, 22, 2) || ' hours'
+				WHEN '-' THEN '+' || substr(added_at, 22, 2) || ' hours'
+			END)
+		ELSE datetime(replace(substr(added_at, 1, 19), 'T', ' ')) END)`
+	if filter.AddedAfter != nil {
+		sb = sb.Where(sq.Expr(sqlTime+" >= ?", filter.AddedAfter.UTC().Format(sqliteTimeLayout)))
+	}
+	if filter.AddedBefore != nil {
+		sb = sb.Where(sq.Expr(sqlTime+" <= ?", filter.AddedBefore.UTC().Format(sqliteTimeLayout)))
+	}
+	if filter.AddedAfter != nil && filter.AddedBefore != nil && filter.AddedAfter.After(*filter.AddedBefore) {
+		sb = sb.Where("1 = 0")
+	}
 	// 按自定义标签名模糊匹配
 	if filter.TagName != "" {
 		sb = sb.Where(`id IN (SELECT l.song_id FROM song_tag_links l JOIN song_tags t ON l.tag_id = t.id WHERE t.name LIKE ?)`, "%"+filter.TagName+"%")

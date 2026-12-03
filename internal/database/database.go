@@ -20,6 +20,8 @@ type DB interface {
 	SongRepository() *SongRepository
 	PlaylistRepository() *PlaylistRepository
 	PlaylistSongRepository() *PlaylistSongRepository
+	SmartPlaylistRuleRepository() *SmartPlaylistRuleRepository
+	PlaylistShareRepository() *PlaylistShareRepository
 	PlayHistoryRepository() *PlayHistoryRepository
 	PluginStorageRepository() *PluginStorageRepository
 	ThemePackRepository() *ThemePackRepository

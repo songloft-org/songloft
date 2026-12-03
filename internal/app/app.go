@@ -39,37 +39,38 @@ import (
 
 // App 应用程序结构
 type App struct {
-	config              *config.AppConfig
-	router              *chi.Mux
-	db                  database.DB
-	configService       *services.ConfigService
-	songService         *services.SongService
-	playlistService     *services.PlaylistService
-	playHistoryService  *services.PlayHistoryService
-	songTagService      *services.SongTagService
-	themePackService    *services.ThemePackService
-	authService         *services.AuthService
-	mediaPlayers        *mediaplayer.Service
-	upgradeService      *services.UpgradeService
-	cacheService        *services.CacheService
-	hlsTranscodeService *services.HLSTranscodeService
-	backupService       *services.BackupService
-	urlResolver         *services.InternalURLResolver // 共享:把 JS 插件相对路径解析为本机绝对 URL + access_token
-	lyricFetcher        *services.LyricFetcher        // 共享:解包插件歌词 JSON 拿 LRC 文本
-	scanner             *services.Scanner
-	autoScanner         *services.AutoScanner
-	metadataExtractor   *services.MetadataExtractor
-	jsPluginManager     *jsplugin.Manager
-	sourceMetrics       *source.SourceMetrics
-	sourceOrchestrator  *source.SourceOrchestrator
-	metadataRefresher   *services.MetadataRefresher
-	downloadActivity    *services.DownloadActivity // 下载活动闸门，导入探测据此让路（issue #265）
-	playActivity        *playactivity.Registry     // 跨 song/会话 cancel 的全局表，处理快速切歌时旧请求的让位（issue #79）
-	webDist             embed.FS
-	tracelyClient       *tracely.Client
-	logLevelVar         *slog.LevelVar        // 全局 slog 等级动态切换；由 /settings/log-level 即时 Set
-	logWriter           *logging.RotateWriter // 日志落盘 writer（<data_dir>/logs/），供 /logs/export 读取；stdout 采集不受影响
-	server              *http.Server
+	config               *config.AppConfig
+	router               *chi.Mux
+	db                   database.DB
+	configService        *services.ConfigService
+	songService          *services.SongService
+	playlistService      *services.PlaylistService
+	smartPlaylistService *services.SmartPlaylistService
+	playHistoryService   *services.PlayHistoryService
+	songTagService       *services.SongTagService
+	themePackService     *services.ThemePackService
+	authService          *services.AuthService
+	mediaPlayers         *mediaplayer.Service
+	upgradeService       *services.UpgradeService
+	cacheService         *services.CacheService
+	hlsTranscodeService  *services.HLSTranscodeService
+	backupService        *services.BackupService
+	urlResolver          *services.InternalURLResolver // 共享:把 JS 插件相对路径解析为本机绝对 URL + access_token
+	lyricFetcher         *services.LyricFetcher        // 共享:解包插件歌词 JSON 拿 LRC 文本
+	scanner              *services.Scanner
+	autoScanner          *services.AutoScanner
+	metadataExtractor    *services.MetadataExtractor
+	jsPluginManager      *jsplugin.Manager
+	sourceMetrics        *source.SourceMetrics
+	sourceOrchestrator   *source.SourceOrchestrator
+	metadataRefresher    *services.MetadataRefresher
+	downloadActivity     *services.DownloadActivity // 下载活动闸门，导入探测据此让路（issue #265）
+	playActivity         *playactivity.Registry     // 跨 song/会话 cancel 的全局表，处理快速切歌时旧请求的让位（issue #79）
+	webDist              embed.FS
+	tracelyClient        *tracely.Client
+	logLevelVar          *slog.LevelVar        // 全局 slog 等级动态切换；由 /settings/log-level 即时 Set
+	logWriter            *logging.RotateWriter // 日志落盘 writer（<data_dir>/logs/），供 /logs/export 读取；stdout 采集不受影响
+	server               *http.Server
 }
 
 type readyListener struct {
@@ -309,6 +310,9 @@ func (a *App) Init() error {
 	a.songService.SetSongTagService(a.songTagService)
 	a.themePackService = services.NewThemePackService(db.ThemePackRepository(), a.configService)
 	// play_history 的 context_key 是 TEXT，无法对 playlists 建外键做级联，删歌单时需显式清理
+	a.smartPlaylistService = services.NewSmartPlaylistService(
+		db.SmartPlaylistRuleRepository(), db.SongRepository(),
+		db.SongTagRepository(), a.playlistService)
 	a.playlistService.SetPlayHistoryCleaner(db.PlayHistoryRepository())
 	// 同理，删标签时清理其 (tag, id) 播放历史
 
@@ -406,6 +410,7 @@ func (a *App) Init() error {
 	songDownloader := services.NewSongDownloader(a.songService, a.cacheService, a.configService, a.scanner.GetMusicPath, a.lyricFetcher, a.downloadActivity)
 	a.jsPluginManager.SetSongDownloader(songDownloader)
 	a.jsPluginManager.SetServices(a.songService, a.playlistService, a.songTagService)
+	a.jsPluginManager.SetSmartPlaylistService(a.smartPlaylistService)
 	a.jsPluginManager.SetConfigService(a.configService)
 	a.jsPluginManager.SetCacheService(a.cacheService)
 

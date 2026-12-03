@@ -309,8 +309,9 @@ songloft.songs = {
 
 // === songloft.playlists（async）===
 songloft.playlists = {
-    list: async function() {
-        var s = await __callBridge('playlists.list', '');
+    list: async function(options) {
+        // options.parentId 传入时按父歌单过滤；0 表示只取根歌单。
+        var s = await __callBridge('playlists.list', JSON.stringify(options || {}));
         return s ? JSON.parse(s) : [];
     },
     getById: async function(id) {
@@ -350,6 +351,18 @@ songloft.playlists = {
     },
     reorder: async function(id, songIds) {
         await __callBridge('playlists.reorder', JSON.stringify({id: id, songIds: songIds || []}));
+    },
+    getRule: async function(id) {
+        var s = await __callBridge('playlists.getRule', JSON.stringify({id: id}));
+        return s || '';
+    },
+    setRule: async function(id, rule, autoRefresh) {
+        var s = await __callBridge('playlists.setRule', JSON.stringify({id: id, rule: rule, autoRefresh: autoRefresh !== false}));
+        return s ? JSON.parse(s) : null;
+    },
+    refresh: async function(id) {
+        var s = await __callBridge('playlists.refresh', JSON.stringify({id: id}));
+        return s ? JSON.parse(s) : {refreshed: 0};
     }
 };
 
@@ -741,12 +754,13 @@ type BridgeHandler struct {
 	localClosed                     bool
 	lookupLyrics                    func(context.Context, string, string, string, float64, string, string) (*models.LyricPayload, error)
 	lookupCover                     func(context.Context, string, string, string, string, string) (string, error)
-	playlistService                 *services.PlaylistService   // 歌单服务（playlists 写操作）
-	songTagService                  *services.SongTagService    // 标签服务（tags.* bridge 调用）
-	metadataRefresher               *services.MetadataRefresher // 元数据刷新服务（songs.refreshMetadata bridge 调用）
-	pluginToken                     string                      // 插件专用的永久 JWT Token
-	port                            string                      // 服务器监听端口（用于构造宿主 URL）
-	basePath                        string                      // 宿主部署路径，由 Manager 在创建时传入
+	playlistService                 *services.PlaylistService      // 歌单服务（playlists 写操作）
+	smartPlaylistService            *services.SmartPlaylistService // 智能歌单服务（getRule/setRule/refresh）
+	songTagService                  *services.SongTagService       // 标签服务（tags.* bridge 调用）
+	metadataRefresher               *services.MetadataRefresher    // 元数据刷新服务（songs.refreshMetadata bridge 调用）
+	pluginToken                     string                         // 插件专用的永久 JWT Token
+	port                            string                         // 服务器监听端口（用于构造宿主 URL）
+	basePath                        string                         // 宿主部署路径，由 Manager 在创建时传入
 	portMu                          sync.RWMutex
 	processes                       sync.Map      // map[name]*managedProcess — 后台进程跟踪
 	udpSockets                      sync.Map      // map[socketID]*managedUDPSocket — UDP socket 跟踪
@@ -800,6 +814,23 @@ func NewBridgeHandler(service *JSService, dataDir string, db database.DB, songDo
 		port:              port,
 		basePath:          basePath,
 	}
+}
+
+// SetSmartPlaylistService 注入智能歌单服务（可选，未注入时按 DB 能力惰性构造）。
+func (h *BridgeHandler) SetSmartPlaylistService(s *services.SmartPlaylistService) {
+	h.smartPlaylistService = s
+}
+
+func (h *BridgeHandler) smartService() *services.SmartPlaylistService {
+	if h.smartPlaylistService != nil {
+		return h.smartPlaylistService
+	}
+	if h.db == nil {
+		return nil
+	}
+	return services.NewSmartPlaylistService(
+		h.db.SmartPlaylistRuleRepository(), h.db.SongRepository(),
+		h.db.SongTagRepository(), h.playlistService)
 }
 
 func (h *BridgeHandler) postHostEvent(eventType, id, data string) error {
@@ -879,10 +910,11 @@ func extractPermFromAction(action string) string {
 
 	// 歌单相关 action 按读写细粒度映射
 	switch action {
-	case "playlists.list", "playlists.getById", "playlists.getSongs", "playlists.search":
+	case "playlists.list", "playlists.getById", "playlists.getSongs", "playlists.search", "playlists.getRule":
 		return PermPlaylistsRead
 	case "playlists.create", "playlists.update", "playlists.delete",
-		"playlists.addSongs", "playlists.removeSongs", "playlists.reorder", "playlists.replaceSongs":
+		"playlists.addSongs", "playlists.removeSongs", "playlists.reorder", "playlists.replaceSongs",
+		"playlists.setRule", "playlists.refresh":
 		return PermPlaylistsWrite
 	}
 
@@ -1434,7 +1466,15 @@ func (h *BridgeHandler) handlePlaylists(action, data string) (string, error) {
 
 	switch action {
 	case "playlists.list":
-		playlists, err := h.db.PlaylistRepository().List(ctx, &database.PlaylistFilter{})
+		var req struct {
+			ParentID *int64 `json:"parentId"`
+		}
+		if data != "" {
+			if err := json.Unmarshal([]byte(data), &req); err != nil {
+				return "", fmt.Errorf("handlePlaylists: parse list: %w", err)
+			}
+		}
+		playlists, err := h.db.PlaylistRepository().List(ctx, &database.PlaylistFilter{ParentID: req.ParentID})
 		if err != nil {
 			return "", fmt.Errorf("handlePlaylists: list: %w", err)
 		}
@@ -1458,6 +1498,78 @@ func (h *BridgeHandler) handlePlaylists(action, data string) (string, error) {
 		result, err := json.Marshal(playlist)
 		if err != nil {
 			return "", fmt.Errorf("handlePlaylists: marshal getById: %w", err)
+		}
+		return string(result), nil
+
+	case "playlists.getRule":
+		var req struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal([]byte(data), &req); err != nil {
+			return "", fmt.Errorf("handlePlaylists: parse getRule: %w", err)
+		}
+		svc := h.smartService()
+		if svc == nil {
+			return "", fmt.Errorf("handlePlaylists: smart playlist service not configured")
+		}
+		raw, err := svc.GetRule(ctx, req.ID)
+		if err != nil {
+			return "", fmt.Errorf("handlePlaylists: getRule: %w", err)
+		}
+		return raw, nil
+
+	case "playlists.setRule":
+		var req struct {
+			ID          int64           `json:"id"`
+			Rule        json.RawMessage `json:"rule"`
+			AutoRefresh *bool           `json:"autoRefresh"`
+		}
+		if err := json.Unmarshal([]byte(data), &req); err != nil {
+			return "", fmt.Errorf("handlePlaylists: parse setRule: %w", err)
+		}
+		svc := h.smartService()
+		if svc == nil {
+			return "", fmt.Errorf("handlePlaylists: smart playlist service not configured")
+		}
+		raw := string(req.Rule)
+		if strings.HasPrefix(strings.TrimSpace(raw), `"`) {
+			var unquoted string
+			if err := json.Unmarshal(req.Rule, &unquoted); err != nil {
+				return "", fmt.Errorf("handlePlaylists: setRule rule: %w", err)
+			}
+			raw = unquoted
+		}
+		autoRefresh := true
+		if req.AutoRefresh != nil {
+			autoRefresh = *req.AutoRefresh
+		}
+		if err := svc.SetRule(ctx, req.ID, raw, autoRefresh); err != nil {
+			return "", fmt.Errorf("handlePlaylists: setRule: %w", err)
+		}
+		result, err := json.Marshal(map[string]any{"id": req.ID, "rule": json.RawMessage(raw)})
+		if err != nil {
+			return "", fmt.Errorf("handlePlaylists: marshal setRule: %w", err)
+		}
+		return string(result), nil
+
+	case "playlists.refresh":
+		var req struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal([]byte(data), &req); err != nil {
+			return "", fmt.Errorf("handlePlaylists: parse refresh: %w", err)
+		}
+		svc := h.smartService()
+		if svc == nil {
+			return "", fmt.Errorf("handlePlaylists: smart playlist service not configured")
+		}
+		count, err := svc.Refresh(ctx, req.ID)
+		if err != nil {
+			return "", fmt.Errorf("handlePlaylists: refresh: %w", err)
+		}
+		result, err := json.Marshal(map[string]any{"refreshed": count})
+		if err != nil {
+			return "", fmt.Errorf("handlePlaylists: marshal refresh: %w", err)
 		}
 		return string(result), nil
 

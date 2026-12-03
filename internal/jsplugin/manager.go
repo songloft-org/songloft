@@ -39,33 +39,34 @@ var (
 
 // Manager 是 JS 插件系统的入口和协调器
 type Manager struct {
-	repo              Repository
-	packager          *PackageManager // 用于启动时从本地 zip 文件重建插件记录
-	scheduler         *ServiceScheduler
-	jsManager         *jsruntime.JSEnvManager
-	services          sync.Map // map[string]*JSService (entryPath -> service)
-	pluginsDir        string   // data/jsplugins/
-	pluginsDataDir    string   // data/jsplugins_data/
-	basePath          string   // URL 基础路径，用于反向代理子路径部署
-	webCoreFS         fs.FS    // 完整版内嵌的 Lynx Web 运行时，供 Flutter WebView 回退使用
-	router            chi.Router
-	db                database.DB                 // 数据库访问
-	authService       *services.AuthService       // 用于生成插件 JWT Token
-	songDownloader    *services.SongDownloader    // 歌曲下载服务（bridge songs.download 用）
-	songService       *services.SongService       // 歌曲服务（bridge songs.create/update/delete 用）
-	playlistService   *services.PlaylistService   // 歌单服务（bridge playlists.* 写操作用）
-	songTagService    *services.SongTagService    // 标签服务（bridge tags.* 用）
-	metadataRefresher *services.MetadataRefresher // 元数据刷新服务（bridge songs.refreshMetadata 用）
-	configService     *services.ConfigService     // 配置服务（keep-alive 白名单等）
-	cacheService      *services.CacheService      // 缓存服务（serveFile seek 流）
-	pluginToken       string                      // 插件专用的永久 JWT Token（启动时生成一次）
-	port              string                      // 服务器监听端口
-	portMu            sync.RWMutex
-	healthChecker     *HealthChecker
-	hotReloader       *HotReloader
-	autoUpdater       *AutoUpdater
-	cancelFunc        context.CancelFunc
-	mu                sync.RWMutex
+	repo                 Repository
+	packager             *PackageManager // 用于启动时从本地 zip 文件重建插件记录
+	scheduler            *ServiceScheduler
+	jsManager            *jsruntime.JSEnvManager
+	services             sync.Map // map[string]*JSService (entryPath -> service)
+	pluginsDir           string   // data/jsplugins/
+	pluginsDataDir       string   // data/jsplugins_data/
+	basePath             string   // URL 基础路径，用于反向代理子路径部署
+	webCoreFS            fs.FS    // 完整版内嵌的 Lynx Web 运行时，供 Flutter WebView 回退使用
+	router               chi.Router
+	db                   database.DB                    // 数据库访问
+	authService          *services.AuthService          // 用于生成插件 JWT Token
+	songDownloader       *services.SongDownloader       // 歌曲下载服务（bridge songs.download 用）
+	songService          *services.SongService          // 歌曲服务（bridge songs.create/update/delete 用）
+	playlistService      *services.PlaylistService      // 歌单服务（bridge playlists.* 写操作用）
+	smartPlaylistService *services.SmartPlaylistService // 智能歌单服务（bridge playlists.getRule/setRule/refresh）
+	songTagService       *services.SongTagService       // 标签服务（bridge tags.* 用）
+	metadataRefresher    *services.MetadataRefresher    // 元数据刷新服务（bridge songs.refreshMetadata 用）
+	configService        *services.ConfigService        // 配置服务（keep-alive 白名单等）
+	cacheService         *services.CacheService         // 缓存服务（serveFile seek 流）
+	pluginToken          string                         // 插件专用的永久 JWT Token（启动时生成一次）
+	port                 string                         // 服务器监听端口
+	portMu               sync.RWMutex
+	healthChecker        *HealthChecker
+	hotReloader          *HotReloader
+	autoUpdater          *AutoUpdater
+	cancelFunc           context.CancelFunc
+	mu                   sync.RWMutex
 	// loadGroup 对懒加载/恢复加载按 entryPath 去重并发，
 	// 避免同一插件因高并发请求被并行 LoadPlugin 多次（hash 反复校验、scheduler 重复注册等）。
 	loadGroup                singleflight.Group
@@ -201,6 +202,11 @@ func (m *Manager) SetServices(songService *services.SongService, playlistService
 	if playlistService != nil {
 		playlistService.SetOnSongsChange(m.BroadcastPlaylistSongsChange)
 	}
+}
+
+// SetSmartPlaylistService 注入智能歌单服务（bridge playlists.getRule/setRule/refresh）。
+func (m *Manager) SetSmartPlaylistService(s *services.SmartPlaylistService) {
+	m.smartPlaylistService = s
 }
 
 // SetConfigService 注入配置服务（keep-alive 白名单等）。
@@ -350,6 +356,7 @@ func (m *Manager) LoadPlugin(ctx context.Context, plugin *JSPlugin) error {
 
 	// 2. 创建并关联 BridgeHandler
 	bridgeHandler := NewBridgeHandler(service, dataDir, m.db, m.songDownloader, m.songService, m.playlistService, m.songTagService, m.metadataRefresher, m.pluginToken, m.getPort(), m.basePath)
+	bridgeHandler.SetSmartPlaylistService(m.smartPlaylistService)
 	bridgeHandler.lookupLyrics = m.SearchLyrics
 	bridgeHandler.lookupCover = m.SearchCover
 	bridgeHandler.onPlayEventRegister = m.RegisterPlayEvent

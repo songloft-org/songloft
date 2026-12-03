@@ -65,6 +65,10 @@ func (a *App) setupAPIV1Router() {
 	playlistHandler := handlers.NewPlaylistHandler(a.playlistService, a.songService)
 	playlistHandler.SetURLResolver(a.urlResolver)
 	playlistHandler.SetThumbCache(thumbCache)
+	playlistHandler.SetSmartPlaylistService(a.smartPlaylistService)
+	shareHandler := handlers.NewPlaylistShareHandler(
+		services.NewPlaylistShareService(a.db.PlaylistShareRepository(), a.playlistService),
+		a.playlistService)
 	playHistoryHandler := handlers.NewPlayHistoryHandler(a.playHistoryService)
 	progressHandler := handlers.NewPlaylistProgressHandler(services.NewPlaylistProgressService(a.db))
 	themePackHandler := handlers.NewThemePackHandler(a.themePackService, a.configService)
@@ -133,6 +137,10 @@ func (a *App) setupAPIV1Router() {
 		// 健康检查
 		r.Get("/health", healthHandler.CheckHealth)
 
+		// 歌单公开分享（无需登录，token 本身即凭证；始终 no-store）
+		r.Get("/public/playlists/{token}", shareHandler.PublicPlaylist)
+		r.Get("/public/playlists/{token}/songs", shareHandler.PublicSongs)
+
 		// 需要授权的路由组
 		r.Group(func(r chi.Router) {
 			r.Use(app_middleware.AuthMiddleware(a.authService))
@@ -200,6 +208,7 @@ func (a *App) setupAPIV1Router() {
 			r.Get("/playlists/export", backupHandler.ExportPlaylists)
 			r.Post("/playlists/import", backupHandler.ImportPlaylists)
 			r.Get("/playlists", playlistHandler.ListPlaylists)
+			r.Get("/playlists/tree", playlistHandler.GetPlaylistTree)
 			r.Get("/playlists/favorites/changes", playlistHandler.FavoriteChanges)
 			r.Post("/playlists", playlistHandler.CreatePlaylist)
 			r.Put("/playlists/reorder", playlistHandler.ReorderPlaylists)
@@ -225,6 +234,10 @@ func (a *App) setupAPIV1Router() {
 			r.Delete("/playlists/{id}/playback-progress", progressHandler.Handle)
 			r.Post("/playlists/{id}/cover", playlistHandler.UploadPlaylistCover)
 			r.Get("/playlists/{id}/cover", playlistHandler.GetPlaylistCover)
+			r.Post("/playlists/{id}/refresh", playlistHandler.RefreshSmartPlaylist)
+			r.Post("/playlists/{id}/shares", shareHandler.CreateShare)
+			r.Get("/playlists/{id}/shares", shareHandler.ListShares)
+			r.Delete("/shares/{id}", shareHandler.RevokeShare)
 
 			// 自定义标签管理
 			tagHandler := handlers.NewSongTagHandler(a.songTagService, a.songService, a.configService)

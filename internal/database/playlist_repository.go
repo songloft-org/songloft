@@ -26,11 +26,64 @@ import (
 type PlaylistRepository struct {
 	db      sqlc.DBTX
 	queries *sqlc.Queries
+	rules   *SmartPlaylistRuleRepository
 }
 
 // NewPlaylistRepository 用 *sql.DB 或 *sql.Tx 构造仓储。
 func NewPlaylistRepository(db sqlc.DBTX) *PlaylistRepository {
-	return &PlaylistRepository{db: db, queries: sqlc.New(db)}
+	return &PlaylistRepository{db: db, queries: sqlc.New(db), rules: NewSmartPlaylistRuleRepository(db)}
+}
+
+// 歌单父子链的最大深度（含直接父歌单）。
+const maxPlaylistParentDepth = 10
+
+// validatePlaylistParent 校验 parent_id 合法性：必须存在、不能自引用、
+// 不能让父链回到 playlistID（成环），且父链深度不能超过 maxPlaylistParentDepth。
+// 用递归 CTE 向上回溯，并把递归层数硬限制在 maxPlaylistParentDepth+1，
+// 这样即使库里已有历史坏数据也不会无限递归。
+func validatePlaylistParent(ctx context.Context, dbtx sqlc.DBTX, playlistID int64, parentID *int64) error {
+	if parentID == nil || *parentID == 0 {
+		return nil
+	}
+	if playlistID > 0 && *parentID == playlistID {
+		return models.ErrPlaylistCycle
+	}
+	var exists int
+	err := dbtx.QueryRowContext(ctx, `SELECT 1 FROM playlists WHERE id = ?`, *parentID).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("check playlist parent %d: %w", *parentID, err)
+	}
+
+	var maxDepth, reachesSelf int
+	err = dbtx.QueryRowContext(ctx, `
+		WITH RECURSIVE chain(id, parent_id, depth) AS (
+			SELECT id, parent_id, 1 FROM playlists WHERE id = ?
+			UNION ALL
+			SELECT p.id, p.parent_id, c.depth + 1 FROM playlists p
+			JOIN chain c ON p.id = c.parent_id
+			WHERE c.depth < ? + 1
+		)
+		SELECT COALESCE(MAX(depth), 0),
+		       COALESCE(MAX(CASE WHEN id = ? THEN 1 ELSE 0 END), 0)
+		FROM chain`, *parentID, maxPlaylistParentDepth, playlistID,
+	).Scan(&maxDepth, &reachesSelf)
+	if err != nil {
+		return fmt.Errorf("check playlist parent chain %d: %w", *parentID, err)
+	}
+	if reachesSelf != 0 || maxDepth > maxPlaylistParentDepth {
+		return models.ErrPlaylistCycle
+	}
+	return nil
+}
+
+func normalizeParentID(id *int64) *int64 {
+	if id == nil || *id == 0 {
+		return nil
+	}
+	return id
 }
 
 // Create 创建歌单。同名（不区分类型）已存在时返回 models.ErrPlaylistNameConflict。
@@ -68,6 +121,11 @@ func (r *PlaylistRepository) Create(ctx context.Context, playlist *models.Playli
 			return fmt.Errorf("get max position: %w", err)
 		}
 
+		parentID := normalizeParentID(playlist.ParentID)
+		if err := validatePlaylistParent(ctx, dbtx, 0, parentID); err != nil {
+			return err
+		}
+
 		id, err := q.CreatePlaylist(ctx, sqlc.CreatePlaylistParams{
 			Type:        playlist.Type,
 			Name:        playlist.Name,
@@ -79,6 +137,21 @@ func (r *PlaylistRepository) Create(ctx context.Context, playlist *models.Playli
 		})
 		if err != nil {
 			return fmt.Errorf("insert playlist: %w", err)
+		}
+
+		var parentValue any
+		if parentID != nil {
+			parentValue = *parentID
+		}
+		if _, err := dbtx.ExecContext(ctx, `UPDATE playlists SET parent_id = ? WHERE id = ?`, parentValue, id); err != nil {
+			return fmt.Errorf("set playlist parent %d: %w", id, err)
+		}
+		playlist.ParentID = parentID
+		if playlist.RuleJSON != "" {
+			if err := NewSmartPlaylistRuleRepository(dbtx).Set(ctx, id, playlist.RuleJSON, true); err != nil {
+				return err
+			}
+			playlist.Rule = json.RawMessage(playlist.RuleJSON)
 		}
 
 		now := time.Now()
@@ -101,7 +174,22 @@ func (r *PlaylistRepository) GetByID(ctx context.Context, id int64) (*models.Pla
 		}
 		return nil, fmt.Errorf("get playlist %d: %w", id, err)
 	}
-	return playlistRowToModel(row), nil
+	p := playlistRowToModel(row)
+
+	var parentID sql.NullInt64
+	if err := r.db.QueryRowContext(ctx, `SELECT parent_id FROM playlists WHERE id = ?`, id).Scan(&parentID); err != nil {
+		return nil, fmt.Errorf("get playlist parent %d: %w", id, err)
+	}
+	if parentID.Valid && parentID.Int64 > 0 {
+		p.ParentID = &parentID.Int64
+	}
+	if rule, err := r.rules.Get(ctx, id); err == nil {
+		p.RuleJSON = rule.RuleJSON
+		p.Rule = json.RawMessage(rule.RuleJSON)
+	} else if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	return p, nil
 }
 
 // FindByName 按名称精确查找歌单，找不到返回 ErrNotFound。
@@ -168,6 +256,52 @@ func (r *PlaylistRepository) Update(ctx context.Context, playlist *models.Playli
 		if rows == 0 {
 			return ErrNotFound
 		}
+
+		// 父歌单：nil 表示保留原值（很多调用方只改 name/cover），显式 0 表示移到根。
+		var existingParent sql.NullInt64
+		if err := dbtx.QueryRowContext(ctx, `SELECT parent_id FROM playlists WHERE id = ?`, playlist.ID).Scan(&existingParent); err != nil {
+			return fmt.Errorf("get playlist parent %d: %w", playlist.ID, err)
+		}
+		parentID := playlist.ParentID
+		if parentID == nil && existingParent.Valid {
+			parentID = &existingParent.Int64
+		}
+		if err := validatePlaylistParent(ctx, dbtx, playlist.ID, parentID); err != nil {
+			return err
+		}
+		var parentValue any
+		if parentID != nil && *parentID > 0 {
+			parentValue = *parentID
+		}
+		if _, err := dbtx.ExecContext(ctx, `UPDATE playlists SET parent_id = ? WHERE id = ?`, parentValue, playlist.ID); err != nil {
+			return fmt.Errorf("set playlist parent %d: %w", playlist.ID, err)
+		}
+		if parentValue != nil {
+			playlist.ParentID = parentID
+		} else {
+			playlist.ParentID = nil
+		}
+
+		// 智能规则：未携带规则字段时保留原值；Rule 为 JSON null 表示显式删除。
+		switch {
+		case playlist.RuleJSON != "":
+			if err := NewSmartPlaylistRuleRepository(dbtx).Set(ctx, playlist.ID, playlist.RuleJSON, true); err != nil {
+				return err
+			}
+			playlist.Rule = json.RawMessage(playlist.RuleJSON)
+		case playlist.Rule != nil && string(playlist.Rule) == "null":
+			if err := NewSmartPlaylistRuleRepository(dbtx).Delete(ctx, playlist.ID); err != nil {
+				return err
+			}
+			playlist.RuleJSON = ""
+			playlist.Rule = nil
+		case playlist.Rule != nil:
+			if err := NewSmartPlaylistRuleRepository(dbtx).Set(ctx, playlist.ID, string(playlist.Rule), true); err != nil {
+				return err
+			}
+			playlist.RuleJSON = string(playlist.Rule)
+		}
+
 		playlist.UpdatedAt = now
 		playlist.Labels = labels
 		return nil
@@ -805,7 +939,47 @@ func applyPlaylistFilter(sb sq.SelectBuilder, filter *PlaylistFilter, prefix str
 			"EXISTS (SELECT 1 FROM playlist_songs ps JOIN songs s ON s.id = ps.song_id "+
 				"WHERE ps.playlist_id = %sid AND s.type = ?)", outer), filter.SongSource)
 	}
+	if filter.ParentID != nil {
+		outer := prefix
+		if outer == "" {
+			outer = "playlists."
+		}
+		if *filter.ParentID == 0 {
+			sb = sb.Where(fmt.Sprintf("%sparent_id IS NULL", outer))
+		} else {
+			sb = sb.Where(sq.Eq{outer + "parent_id": *filter.ParentID})
+		}
+	}
 	return sb
+}
+
+// ListTreeNodes 返回构建歌单树所需的精简行（不过滤 hidden，树视图展示全部）。
+func (r *PlaylistRepository) ListTreeNodes(ctx context.Context) ([]models.PlaylistTreeNode, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, name, parent_id, position FROM playlists ORDER BY position ASC, id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("list playlist tree nodes: %w", err)
+	}
+	defer rows.Close()
+
+	nodes := []models.PlaylistTreeNode{}
+	for rows.Next() {
+		var n models.PlaylistTreeNode
+		var parentID sql.NullInt64
+		if err := rows.Scan(&n.ID, &n.Name, &parentID, &n.Position); err != nil {
+			return nil, fmt.Errorf("scan playlist tree node: %w", err)
+		}
+		if parentID.Valid && parentID.Int64 > 0 {
+			id := parentID.Int64
+			n.ParentID = &id
+		}
+		n.Children = []models.PlaylistTreeNode{}
+		nodes = append(nodes, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate playlist tree nodes: %w", err)
+	}
+	return nodes, nil
 }
 
 func scanPlaylistRow(scanner interface {

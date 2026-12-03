@@ -2,6 +2,7 @@ package database
 
 import (
 	"strings"
+	"time"
 
 	sq "github.com/Masterminds/squirrel"
 )
@@ -39,6 +40,12 @@ type SongFilter struct {
 	// ExactRating 评级精确匹配；nil 表示不过滤。指针语义避免与「0=未评级」
 	// 的合法取值冲突（Go 零值陷阱）——0 指针表示只要未评级歌曲。
 	ExactRating *int
+	// MinDuration/MaxDuration 时长区间（秒，与 songs.duration 单位一致）；nil 表示不限。
+	MinDuration *float64
+	MaxDuration *float64
+	// AddedAfter/AddedBefore 入库时间区间（含边界）；nil 表示不限。
+	AddedAfter  *time.Time
+	AddedBefore *time.Time
 	// ExcludePlaylistLabels 排除属于「带这些 label 的歌单」的歌曲。
 	// 典型用途：排除隐藏歌单（label=hidden）里的歌，让主歌曲列表不显示它们。
 	ExcludePlaylistLabels []string
@@ -59,10 +66,12 @@ type PlaylistFilter struct {
 	// 语义是 EXISTS 而非「全部是」：混合歌单两边都命中，空歌单两边都不命中
 	// （来源未知，归任何一边都是编的）。歌单本身没有来源字段，只能这样反推（songloft-org/songloft#445）。
 	SongSource string
-	Limit      int
-	Offset     int
-	OrderBy    string
-	Order      string
+	// ParentID 按父歌单过滤；nil 表示不过滤，指向 0 表示只取根歌单。
+	ParentID *int64
+	Limit    int
+	Offset   int
+	OrderBy  string
+	Order    string
 }
 
 // PlaylistSongFilter 歌单歌曲过滤/排序条件
