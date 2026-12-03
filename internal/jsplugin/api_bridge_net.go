@@ -59,12 +59,15 @@ func (h *BridgeHandler) netUDPBind(data string) (string, error) {
 		return "", fmt.Errorf("netUDPBind: %w", err)
 	}
 
+	// 检查与注册必须原子，否则并发绑定可同时通过检查突破每插件上限。
+	h.udpQuotaMu.Lock()
 	count := 0
 	h.udpSockets.Range(func(_, _ any) bool {
 		count++
 		return count < maxSocketsPerPlugin
 	})
 	if count >= maxSocketsPerPlugin {
+		h.udpQuotaMu.Unlock()
 		return "", fmt.Errorf("netUDPBind: max %d sockets per plugin", maxSocketsPerPlugin)
 	}
 
@@ -74,6 +77,7 @@ func (h *BridgeHandler) netUDPBind(data string) (string, error) {
 	}
 	udpAddr, err := net.ResolveUDPAddr("udp4", addr)
 	if err != nil {
+		h.udpQuotaMu.Unlock()
 		return "", fmt.Errorf("netUDPBind: resolve %q: %w", addr, err)
 	}
 
@@ -91,6 +95,7 @@ func (h *BridgeHandler) netUDPBind(data string) (string, error) {
 		conn, err = net.ListenUDP("udp4", udpAddr)
 	}
 	if err != nil {
+		h.udpQuotaMu.Unlock()
 		return "", fmt.Errorf("netUDPBind: listen: %w", err)
 	}
 
@@ -104,6 +109,7 @@ func (h *BridgeHandler) netUDPBind(data string) (string, error) {
 		done:   make(chan struct{}),
 	}
 	h.udpSockets.Store(socketID, sock)
+	h.udpQuotaMu.Unlock()
 
 	go h.udpReadLoop(ctx, sock)
 

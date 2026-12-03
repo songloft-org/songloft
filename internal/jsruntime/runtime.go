@@ -224,6 +224,10 @@ type JSEnv struct {
 	wsConns sync.Map
 	// wsConnSeq WebSocket 连接 ID 递增序号
 	wsConnSeq atomic.Uint64
+	// destroyCh 是单环境关闭信号：热重载/卸载单个插件时让该环境的
+	// ExecuteJSAndWaitEvents 轮询尽快释放 env.mu，不能关闭全局 shutdownCh。
+	destroyCh   chan struct{}
+	destroyOnce sync.Once
 }
 
 // JSEventResult 封装收集到的 JS 事件
@@ -312,6 +316,7 @@ func (m *JSEnvManager) CreateEnv(envID, initCode string, pluginID int64) error {
 		asyncResults: make(chan asyncResult, 256),
 		asyncSignal:  make(chan struct{}, 1),
 		hostEvents:   make(chan hostEvent, 512),
+		destroyCh:    make(chan struct{}),
 	}
 
 	// 注册 Go 桥接函数
@@ -373,6 +378,7 @@ func (m *JSEnvManager) CreateEnvWithBytecode(envID, bootstrapCode string, byteco
 		asyncResults: make(chan asyncResult, 256),
 		asyncSignal:  make(chan struct{}, 1),
 		hostEvents:   make(chan hostEvent, 512),
+		destroyCh:    make(chan struct{}),
 		// 字节码模式无源码可编译，sourceCode 留空
 	}
 
@@ -862,6 +868,9 @@ func (m *JSEnvManager) ExecuteJSAndWaitEvents(ctx context.Context, envID, code s
 		case <-m.shutdownCh:
 			slog.Info("ExecuteJSAndWaitEvents: 收到关闭信号，提前返回", "envID", envID)
 			return execResult, fmt.Errorf("jsenv manager shutting down")
+		case <-env.destroyCh:
+			slog.Info("ExecuteJSAndWaitEvents: 环境已销毁，提前返回", "envID", envID)
+			return execResult, fmt.Errorf("env %s destroyed", envID)
 		case <-ctx.Done():
 			slog.Info("ExecuteJSAndWaitEvents: ctx canceled", "envID", envID, "err", ctx.Err())
 			return execResult, ctx.Err()
@@ -897,6 +906,9 @@ func (m *JSEnvManager) ExecuteJSAndWaitEvents(ctx context.Context, envID, code s
 		case <-m.shutdownCh:
 			slog.Info("ExecuteJSAndWaitEvents: 收到关闭信号，提前返回", "envID", envID)
 			return execResult, fmt.Errorf("jsenv manager shutting down")
+		case <-env.destroyCh:
+			slog.Info("ExecuteJSAndWaitEvents: 环境已销毁，提前返回", "envID", envID)
+			return execResult, fmt.Errorf("env %s destroyed", envID)
 		case <-ctx.Done():
 			slog.Info("ExecuteJSAndWaitEvents: ctx canceled", "envID", envID, "err", ctx.Err())
 			return execResult, ctx.Err()
@@ -930,8 +942,17 @@ func (m *JSEnvManager) DestroyEnv(envID string) error {
 		return true
 	})
 
-	// 关闭 VM
-	env.mu.Lock()
+	// 只唤醒该环境的轮询，不能关闭全局 shutdownCh（会影响其他插件）。
+	// 否则下面的 env.mu.Lock 可能在 JS 长轮询时无限期阻塞，热重载/卸载请求挂死。
+	env.destroyOnce.Do(func() {
+		// 测试里可能直接构造 JSEnv 而未走 CreateEnv。
+		if env.destroyCh != nil {
+			close(env.destroyCh)
+		}
+	})
+	if !tryLockWithTimeout(&env.mu, 3*time.Second) {
+		return fmt.Errorf("destroy env %s: timeout waiting for env lock", envID)
+	}
 	if err := env.vm.Close(); err != nil {
 		slog.Warn("关闭 JS VM 失败", "envID", envID, "error", err)
 	}

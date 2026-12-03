@@ -20,6 +20,18 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
+// isPathInsideDir 判断 path 是否确实位于 dir 目录内。
+// 不能用字符串前缀：static/../static-evil/x.js 解压后会落到兄弟目录，
+// 但它的路径仍以 static 开头，前缀判断会误放行。
+func isPathInsideDir(path, dir string) bool {
+	base := filepath.Clean(dir)
+	rel, err := filepath.Rel(base, filepath.Clean(path))
+	if err != nil || rel == ".." {
+		return false
+	}
+	return !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
+}
+
 // readEntryFromZip 从 ZIP 字节中读取入口文件
 // 优先级：baseName.jsc > baseName.js
 // 返回：文件内容、实际文件名、错误
@@ -36,17 +48,16 @@ func readEntryFromZip(zipData []byte, mainField string) ([]byte, string, error) 
 		mainField, // 原始 .js 文件
 	}
 
+	var total uint64
 	for _, candidate := range candidates {
 		for _, f := range reader.File {
 			if f.Name == candidate {
-				rc, err := f.Open()
-				if err != nil {
-					return nil, "", fmt.Errorf("open entry %q in zip: %w", candidate, err)
+				if err := checkZipEntrySize(f, &total); err != nil {
+					return nil, "", err
 				}
-				defer rc.Close()
-				content, err := io.ReadAll(rc)
+				content, err := readLimitedZipEntry(f, maxPluginEntrySize)
 				if err != nil {
-					return nil, "", fmt.Errorf("read entry %q in zip: %w", candidate, err)
+					return nil, "", err
 				}
 				return content, candidate, nil
 			}
@@ -65,6 +76,7 @@ func extractStaticFromZip(zipData []byte, targetDir string) error {
 
 	const staticPrefix = "static/"
 	hasStatic := false
+	var total uint64
 
 	for _, f := range reader.File {
 		if !strings.HasPrefix(f.Name, staticPrefix) {
@@ -79,8 +91,8 @@ func extractStaticFromZip(zipData []byte, targetDir string) error {
 		}
 		destPath := filepath.Join(targetDir, relPath)
 
-		// 安全检查：防止路径遍历
-		if !strings.HasPrefix(filepath.Clean(destPath), filepath.Clean(targetDir)) {
+		// 安全检查：防止路径遍历（必须用相对路径判断，字符串前缀可被 ../ 绕过）
+		if !isPathInsideDir(destPath, targetDir) {
 			continue
 		}
 
@@ -96,7 +108,10 @@ func extractStaticFromZip(zipData []byte, targetDir string) error {
 			return fmt.Errorf("mkdir parent for %q: %w", destPath, err)
 		}
 
-		// 解压文件
+		// 解压文件（限制实际读取长度，防止 zip 头伪造大小）
+		if err := checkZipEntrySize(f, &total); err != nil {
+			return err
+		}
 		rc, err := f.Open()
 		if err != nil {
 			return fmt.Errorf("open %q in zip: %w", f.Name, err)
@@ -108,10 +123,16 @@ func extractStaticFromZip(zipData []byte, targetDir string) error {
 			return fmt.Errorf("create %q: %w", destPath, err)
 		}
 
-		if _, err := io.Copy(outFile, rc); err != nil {
+		n, err := io.Copy(outFile, io.LimitReader(rc, maxPluginEntrySize+1))
+		if err != nil {
 			outFile.Close()
 			rc.Close()
 			return fmt.Errorf("extract %q: %w", f.Name, err)
+		}
+		if n > maxPluginEntrySize {
+			outFile.Close()
+			rc.Close()
+			return fmt.Errorf("extract %q: exceeds size limit %d", f.Name, maxPluginEntrySize)
 		}
 
 		outFile.Close()
@@ -135,6 +156,7 @@ func extractBinFromZip(zipData []byte, targetDir string) error {
 
 	const binPrefix = "bin/"
 	hasBin := false
+	var total uint64
 
 	for _, f := range reader.File {
 		if !strings.HasPrefix(f.Name, binPrefix) {
@@ -148,7 +170,7 @@ func extractBinFromZip(zipData []byte, targetDir string) error {
 		}
 		destPath := filepath.Join(targetDir, relPath)
 
-		if !strings.HasPrefix(filepath.Clean(destPath), filepath.Clean(targetDir)) {
+		if !isPathInsideDir(destPath, targetDir) {
 			continue
 		}
 
@@ -163,6 +185,9 @@ func extractBinFromZip(zipData []byte, targetDir string) error {
 			return fmt.Errorf("mkdir parent for %q: %w", destPath, err)
 		}
 
+		if err := checkZipEntrySize(f, &total); err != nil {
+			return err
+		}
 		rc, err := f.Open()
 		if err != nil {
 			return fmt.Errorf("open %q in zip: %w", f.Name, err)
@@ -174,10 +199,16 @@ func extractBinFromZip(zipData []byte, targetDir string) error {
 			return fmt.Errorf("create %q: %w", destPath, err)
 		}
 
-		if _, err := io.Copy(outFile, rc); err != nil {
+		n, err := io.Copy(outFile, io.LimitReader(rc, maxPluginEntrySize+1))
+		if err != nil {
 			outFile.Close()
 			rc.Close()
 			return fmt.Errorf("extract %q: %w", f.Name, err)
+		}
+		if n > maxPluginEntrySize {
+			outFile.Close()
+			rc.Close()
+			return fmt.Errorf("extract %q: exceeds size limit %d", f.Name, maxPluginEntrySize)
 		}
 
 		outFile.Close()
@@ -272,17 +303,16 @@ func readPluginManifestFromZip(zipData []byte) (*PluginManifest, error) {
 		return nil, fmt.Errorf("open zip: %w", err)
 	}
 
+	var total uint64
 	for _, f := range reader.File {
 		if f.Name == "plugin.json" {
-			rc, err := f.Open()
-			if err != nil {
-				return nil, fmt.Errorf("open plugin.json in zip: %w", err)
+			if err := checkZipEntrySize(f, &total); err != nil {
+				return nil, err
 			}
-			defer rc.Close()
-
-			data, err := io.ReadAll(rc)
+			const maxManifestSize = 1 << 20 // 清单文件不该超过 1 MiB
+			data, err := readLimitedZipEntry(f, maxManifestSize)
 			if err != nil {
-				return nil, fmt.Errorf("read plugin.json: %w", err)
+				return nil, err
 			}
 
 			var manifest PluginManifest

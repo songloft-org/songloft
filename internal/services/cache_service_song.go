@@ -147,6 +147,7 @@ func (c *CacheService) findCachedFileBySong(song *models.Song) (string, bool) {
 	// 优先：DB 中记录的结构化缓存路径
 	if song.CachePath != "" {
 		if _, err := os.Stat(song.CachePath); err == nil {
+			c.touchLRUCache(song.CachePath)
 			return song.CachePath, true
 		}
 		// 文件不存在，惰性清理
@@ -179,6 +180,7 @@ func (c *CacheService) findCachedFileBySong(song *models.Song) (string, bool) {
 		}
 		if name == base || (len(name) > len(base) && name[len(base)] == '.') {
 			p := filepath.Join(dir, name)
+			c.touchLRUCache(p)
 			return p, true
 		}
 	}
@@ -442,6 +444,8 @@ func (c *CacheService) FinalizeCache(ctx context.Context, song *models.Song, tmp
 
 	// 按配置的缓存转码格式统一落盘格式（如 mp3），失败时保留原码。
 	finalPath = c.EnsureCachedFormat(ctx, song, finalPath)
+	// 新写入的缓存也要进 LRU 索引，否则本轮淘汰会把它当成未知文件按 mtime 处理。
+	c.touchLRUCache(finalPath)
 
 	if c.updateCachePath != nil {
 		if err := c.updateCachePath(ctx, song.ID, finalPath); err != nil {

@@ -32,6 +32,26 @@ import (
 //go:embed assets/*
 var pluginAssets embed.FS
 
+// allowedPluginResponseHeaders 是允许插件覆盖的响应头白名单。
+// 不能原样转发插件返回的所有头：Set-Cookie 可篡改会话，Location 可开放重定向，
+// Content-Length / Transfer-Encoding 可造成响应截断或客户端挂起。
+var allowedPluginResponseHeaders = map[string]bool{
+	"Content-Type":           true,
+	"Content-Language":       true,
+	"Cache-Control":          true,
+	"Content-Disposition":    true,
+	"X-Content-Type-Options": true,
+	"X-Frame-Options":        true,
+}
+
+func applyPluginResponseHeaders(w http.ResponseWriter, headers map[string]string) {
+	for k, v := range headers {
+		if allowedPluginResponseHeaders[http.CanonicalHeaderKey(k)] {
+			w.Header().Set(k, v)
+		}
+	}
+}
+
 const maxPluginBodySize = 50 << 20 // 50MB，对齐 multipart 上传需求
 
 // Compress complete Lynx bundles without changing media or range responses.
@@ -803,9 +823,7 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 		return
 	}
 
-	for k, v := range respData.Headers {
-		w.Header().Set(k, v)
-	}
+	applyPluginResponseHeaders(w, respData.Headers)
 	if respData.StatusCode > 0 {
 		w.WriteHeader(respData.StatusCode)
 	} else {
@@ -866,9 +884,7 @@ func (m *Manager) handlePluginFileServe(w http.ResponseWriter, r *http.Request) 
 
 // handleServeFileDirective 处理 JS 返回的 serveFile 指令，由 Go 层直接 serve 文件。
 func (m *Manager) handleServeFileDirective(w http.ResponseWriter, r *http.Request, entryPath string, resp *HTTPResponseData) {
-	for k, v := range resp.Headers {
-		w.Header().Set(k, v)
-	}
+	applyPluginResponseHeaders(w, resp.Headers)
 
 	directive := resp.ServeFile
 
@@ -911,27 +927,29 @@ func (m *Manager) handleServeFileDirective(w http.ResponseWriter, r *http.Reques
 		}
 
 		if directive.SeekSeconds > 0 && m.cacheService != nil {
-			if directive.DurationSeconds <= 0 || directive.SeekSeconds < directive.DurationSeconds-3 {
-				remaining := float64(0)
-				if directive.DurationSeconds > directive.SeekSeconds {
-					remaining = directive.DurationSeconds - directive.SeekSeconds
-				}
-				w.Header().Set("Content-Type", "audio/mpeg")
-				w.Header().Set("Cache-Control", "no-store")
-				sErr := m.cacheService.StreamSeekedMP3(r.Context(), r.Context(), w, services.SeekStreamOptions{
-					SourcePath:      absPath,
-					StartSecond:     directive.SeekSeconds,
-					RemainingSecond: remaining,
-				})
-				if sErr == nil {
-					return
-				}
-				if !errors.Is(sErr, services.ErrSeekStreamUnavailable) {
-					return
-				}
-				w.Header().Del("Content-Type")
-				w.Header().Del("Cache-Control")
+			// 只要请求了续播就执行 seek。旧实现把"接近结尾"排除在 seek 分支外，
+			// 却落到 ServeFile 从头返回，用户会听到"播着播着回到开头"。
+			remaining := float64(0)
+			if directive.DurationSeconds > directive.SeekSeconds {
+				remaining = directive.DurationSeconds - directive.SeekSeconds
 			}
+			w.Header().Set("Content-Type", "audio/mpeg")
+			w.Header().Set("Cache-Control", "no-store")
+			sErr := m.cacheService.StreamSeekedMP3(r.Context(), r.Context(), w, services.SeekStreamOptions{
+				SourcePath:      absPath,
+				StartSecond:     directive.SeekSeconds,
+				RemainingSecond: remaining,
+			})
+			if sErr == nil {
+				return
+			}
+			if !errors.Is(sErr, services.ErrSeekStreamUnavailable) {
+				return
+			}
+			w.Header().Del("Content-Type")
+			w.Header().Del("Cache-Control")
+			slog.Warn("jsplugin: seek stream unavailable, falling back to full file",
+				"plugin", entryPath, "seekSeconds", directive.SeekSeconds)
 		}
 
 		http.ServeFile(w, r, absPath)

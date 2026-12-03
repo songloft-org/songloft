@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,13 +21,25 @@ const (
 	webSocketOpenTimeout  = 10 * time.Second
 	webSocketCloseTimeout = 1 * time.Second
 	maxCloseReasonBytes   = 123
+	// maxInboundWebSocketMessage 限制单条入站消息大小，避免一个超大帧把服务内存打爆。
+	maxInboundWebSocketMessage = 1 << 20 // 1 MiB
 )
 
 var inboundWebSocketUpgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
+	// 只放行同源浏览器页面和无 Origin 的非浏览器客户端（如设备端 SDK）。
+	// 全放行会让任意网站在用户浏览器里连上本机插件 WebSocket（CSWSH）。
 	CheckOrigin: func(r *http.Request) bool {
-		return true
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			return true
+		}
+		u, err := url.Parse(origin)
+		if err != nil || u.Host == "" {
+			return false
+		}
+		return strings.EqualFold(u.Host, r.Host)
 	},
 }
 
@@ -63,6 +77,7 @@ func (m *Manager) handlePluginWebSocket(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
+	conn.SetReadLimit(maxInboundWebSocketMessage)
 	connID := service.bridgeHandler.registerInboundWebSocket(conn)
 	openData := &WebSocketOpenData{
 		ConnID: connID,

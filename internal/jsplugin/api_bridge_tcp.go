@@ -55,17 +55,23 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 	}
 
 	// 安全约束：仅允许连接私有 / 回环地址，避免成为开放代理（SSRF）。
-	if !isPrivateHostAllowed(params.Host) {
-		return "", fmt.Errorf("netTCPConnect: only private/loopback addresses are allowed, refused %q", params.Host)
+	// 必须只解析一次并直接连解析出的 IP：先校验域名再让 Dial 重新解析，
+	// 遇到 TTL=0 的域名就能在两次解析之间换 IP，绕过内网限制。
+	ips, err := resolvePrivateHost(params.Host)
+	if err != nil {
+		return "", fmt.Errorf("netTCPConnect: %w", err)
 	}
 
 	// 配额：复用 UDP 的每插件 socket 上限（TCP 独立计数）。
+	// 检查与注册必须原子，否则并发调用可同时通过检查突破上限。
+	h.tcpQuotaMu.Lock()
 	count := 0
 	h.tcpSockets.Range(func(_, _ any) bool {
 		count++
 		return count < maxSocketsPerPlugin
 	})
 	if count >= maxSocketsPerPlugin {
+		h.tcpQuotaMu.Unlock()
 		return "", fmt.Errorf("netTCPConnect: max %d sockets per plugin", maxSocketsPerPlugin)
 	}
 
@@ -74,9 +80,10 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 		timeout = min(time.Duration(params.Timeout)*time.Millisecond, tcpDialTimeoutMax)
 	}
 
-	addr := net.JoinHostPort(params.Host, fmt.Sprintf("%d", params.Port))
+	addr := net.JoinHostPort(ips[0].String(), fmt.Sprintf("%d", params.Port))
 	conn, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
+		h.tcpQuotaMu.Unlock()
 		return "", fmt.Errorf("netTCPConnect: dial %q: %w", addr, err)
 	}
 
@@ -90,6 +97,7 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 		done:   make(chan struct{}),
 	}
 	h.tcpSockets.Store(socketID, sock)
+	h.tcpQuotaMu.Unlock()
 
 	go h.tcpReadLoop(ctx, sock)
 
@@ -237,23 +245,34 @@ func (h *BridgeHandler) cleanupTCPSockets() {
 	})
 }
 
-// isPrivateHostAllowed 解析 host 并要求其所有地址均为私有 / 回环 / 链路本地地址。
-// 仅当全部解析结果都是内网地址时才放行，防止插件把 TCP 能力用作公网 SSRF 代理。
-func isPrivateHostAllowed(host string) bool {
-	// host 直接是 IP 字面量时无需 DNS 解析。
+// resolvePrivateHost 只解析一次 host 并校验全部结果，返回可直接拨号的具体 IP。
+// 调用方必须使用返回的 IP 而不是原始域名，否则会留下 DNS 重绑定（TOCTOU）缺口。
+func resolvePrivateHost(host string) ([]net.IP, error) {
 	if ip := net.ParseIP(host); ip != nil {
-		return isPrivateIP(ip)
+		if !isPrivateIP(ip) {
+			return nil, fmt.Errorf("only private/loopback addresses are allowed, refused %q", host)
+		}
+		return []net.IP{ip}, nil
 	}
 	ips, err := net.LookupIP(host)
-	if err != nil || len(ips) == 0 {
-		return false
+	if err != nil {
+		return nil, fmt.Errorf("resolve %q: %w", host, err)
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("resolve %q: no addresses", host)
 	}
 	for _, ip := range ips {
 		if !isPrivateIP(ip) {
-			return false
+			return nil, fmt.Errorf("only private/loopback addresses are allowed, refused %q", host)
 		}
 	}
-	return true
+	return ips, nil
+}
+
+// isPrivateHostAllowed 保留给只做判断的调用方使用。
+func isPrivateHostAllowed(host string) bool {
+	_, err := resolvePrivateHost(host)
+	return err == nil
 }
 
 // isPrivateIP 判断 IP 是否为内网 / 保留地址（与 services.whitelist 中的判定保持一致）。

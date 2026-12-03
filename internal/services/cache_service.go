@@ -210,6 +210,23 @@ func GetExtFromContentType(contentType string) string {
 	}
 }
 
+// touchLRUCache 记录一次缓存命中/写入。
+// 缺少这一步时索引只在启动时从 mtime 生成，EvictLRU 实际退化成按创建时间淘汰，
+// 经常播放的老文件反而先被删。
+func (c *CacheService) touchLRUCache(path string) {
+	if path == "" {
+		return
+	}
+	name := filepath.Base(path)
+	hash := strings.TrimSuffix(name, filepath.Ext(name))
+	if hash == "" {
+		return
+	}
+	c.lruMu.Lock()
+	c.lruIndex[hash] = time.Now()
+	c.lruMu.Unlock()
+}
+
 // loadLRUIndex 启动时从文件系统 mtime 加载 LRU 索引
 func (c *CacheService) loadLRUIndex() {
 	c.lruMu.Lock()
@@ -396,6 +413,21 @@ func (c *CacheService) EvictLRU() {
 
 	if totalSize <= maxSize {
 		return // 未超限，无需淘汰
+	}
+
+	// 索引很小时 indexSize/4 会让候选集只有一两个文件，一次淘汰不掉多少，
+	// 超限时得等下一轮。按平均文件大小估算本次需要淘汰的数量并留出余量。
+	if len(files) > 0 {
+		avgSize := totalSize / int64(len(files))
+		if avgSize > 0 {
+			needed := int((totalSize-maxSize)/avgSize) + 2
+			if needed > heapCap {
+				heapCap = needed
+			}
+			if heapCap > len(files) {
+				heapCap = len(files)
+			}
+		}
 	}
 
 	// 第二阶段：持读锁查询 lruIndex 获取访问时间，构建最大堆

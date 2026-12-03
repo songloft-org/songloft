@@ -69,6 +69,47 @@ func ComputeEntryHash(zipData []byte, mainPath string) (string, error) {
 	return "", fmt.Errorf("entry %q not found in zip", mainPath)
 }
 
+const (
+	// maxPluginEntrySize 是插件压缩包内单个文件的解压上限。
+	maxPluginEntrySize = 128 << 20 // 128 MiB
+	// maxPluginTotalUncompressed 是单个插件包所有文件的解压总量上限。
+	// 下载端只限制压缩后尺寸（100MB），不限制解压后尺寸，缺少这层保护可被 zip bomb 打爆内存。
+	maxPluginTotalUncompressed = 512 << 20 // 512 MiB
+)
+
+// checkZipEntrySize 在读取条目前校验声明大小并累计总量。
+func checkZipEntrySize(f *zip.File, total *uint64) error {
+	if f.FileInfo().IsDir() {
+		return nil
+	}
+	if f.UncompressedSize64 > maxPluginEntrySize {
+		return fmt.Errorf("zip entry %q too large: %d bytes", f.Name, f.UncompressedSize64)
+	}
+	*total += f.UncompressedSize64
+	if *total > maxPluginTotalUncompressed {
+		return fmt.Errorf("zip total uncompressed size exceeds %d bytes", maxPluginTotalUncompressed)
+	}
+	return nil
+}
+
+// readLimitedZipEntry 按上限读取条目，并按实际读取长度二次校验，
+// 防止 zip 头里的 UncompressedSize64 被伪造后仍然分配超大内存。
+func readLimitedZipEntry(f *zip.File, limit int64) ([]byte, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return nil, fmt.Errorf("open %q: %w", f.Name, err)
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("read %q: %w", f.Name, err)
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("zip entry %q exceeds size limit %d", f.Name, limit)
+	}
+	return data, nil
+}
+
 // ComputeCanonicalZipHash 按规范化算法计算 zip 的 hash（64 位小写 hex）。
 //
 // 算法（与 @songloft/plugin-builder 保持一致）：
@@ -91,6 +132,7 @@ func ComputeCanonicalZipHash(zipData []byte) (string, error) {
 		hash string
 	}
 	entries := make([]entry, 0, len(reader.File))
+	var total uint64
 
 	for _, f := range reader.File {
 		// 跳过目录条目。
@@ -101,14 +143,12 @@ func ComputeCanonicalZipHash(zipData []byte) (string, error) {
 		if f.Name == "plugin.json" {
 			continue
 		}
-		rc, err := f.Open()
-		if err != nil {
-			return "", fmt.Errorf("open %q: %w", f.Name, err)
+		if err := checkZipEntrySize(f, &total); err != nil {
+			return "", err
 		}
-		data, err := io.ReadAll(rc)
-		_ = rc.Close()
+		data, err := readLimitedZipEntry(f, maxPluginEntrySize)
 		if err != nil {
-			return "", fmt.Errorf("read %q: %w", f.Name, err)
+			return "", err
 		}
 		entries = append(entries, entry{path: f.Name, hash: sha256HexSum(data)})
 	}
