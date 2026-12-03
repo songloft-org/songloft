@@ -16,10 +16,11 @@
 - 先将子模块提交推送到其远端，再推送主仓库。在主仓库设置 `git config --local push.recurseSubmodules check`，让普通 `git push` 检查待推送的子模块引用。临时 Git 仓库验证了先拦截、补推后放行。需要核对 CI 所用远端时，从空 Git 仓库直接 fetch 对应 SHA。
 - 补推 `b4b2bac3` 后，[Release 的两个 Lynx 检出作业](https://github.com/songloft-org/songloft/actions/runs/46838205746/attempts/2)通过，[Pages](https://github.com/songloft-org/songloft/actions/runs/46838205659/attempts/2)重新部署成功。Seen 1× (2026-12-02)。
 
-### Lynx Android Bundle 要复用 Gradle 依赖缓存
+### Android Bundle 要复用 Gradle 依赖缓存
 
 - 主仓库 `6655258` 的 [Android Bundle 作业](https://github.com/songloft-org/songloft/actions/runs/46838205746/job/143345378899)解析 Gradle classpath 时，Maven Central 对多项依赖返回 HTTP 429。使用同一 Lynx 提交 `b4b2bac3` 的[独立客户端作业](https://github.com/songloft-org/songloft-player-lynx/actions/runs/46847852029/job/143346297743)恢复了默认分支的 Gradle 依赖缓存，并完成 APK 构建和原生单测。
-- 在主仓库 Android 矩阵中同样使用 `gradle/actions/setup-gradle`，减少每次构建重新下载依赖的请求。`138c886` 的[首次构建](https://github.com/songloft-org/songloft/actions/runs/46849806339/job/143366679739)从空缓存开始，完成 APK 上传并保存了 Gradle 依赖。[整轮 Release](https://github.com/songloft-org/songloft/actions/runs/46849806339/attempts/2)在单独重跑因 runner 容量取消的 iOS 作业后通过，已发布的 `version.json` 也指向 `138c886`。Seen 1× (2026-12-02)。
+- 在主仓库 Android 矩阵中同样使用 `gradle/actions/setup-gradle`，减少每次构建重新下载依赖的请求。`138c886` 的[首次构建](https://github.com/songloft-org/songloft/actions/runs/46849806339/job/143366679739)从空缓存开始，完成 APK 上传并保存了 Gradle 依赖。[整轮 Release](https://github.com/songloft-org/songloft/actions/runs/46849806339/attempts/2)在单独重跑因 runner 容量取消的 iOS 作业后通过，已发布的 `version.json` 也指向 `138c886`。
+- `b2ed5d7` 的 [Flutter Android Bundle](https://github.com/songloft-org/songloft/actions/runs/47016702684/job/143951952899)已正常加载 Java 17，但两次解析 Gradle classpath 都因 Maven Central 返回 HTTP 429 失败。Flutter 作业也使用 `gradle/actions/setup-gradle`，在清理 Go 编译缓存后、APK 构建前恢复依赖缓存。Flutter 作业的远端缓存保存和恢复待验证。Seen 2× (2026-12-02、2026-12-03)。
 
 ### 插件商店代理要覆盖默认继承和显式直连
 

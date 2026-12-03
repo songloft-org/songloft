@@ -858,6 +858,9 @@ jobs:
           go clean -cache -testcache
           df -h /
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
