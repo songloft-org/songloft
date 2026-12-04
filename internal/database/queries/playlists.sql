@@ -1,9 +1,17 @@
 -- name: GetPlaylistByID :one
 SELECT p.id, p.type, p.name, p.description, p.cover_path, p.cover_url, p.labels,
     p.position, p.sort_by, p.sort_order, p.pinned_at, p.created_at, p.updated_at,
-    COALESCE(cnt.song_count, 0) as song_count
+    COALESCE(cnt.song_count, 0) as song_count,
+    CAST(COALESCE(cnt.total_duration, 0) AS REAL) as total_duration
 FROM playlists p
-LEFT JOIN (SELECT playlist_id, COUNT(*) as song_count FROM playlist_songs WHERE playlist_id = ? GROUP BY playlist_id) cnt
+LEFT JOIN (
+    SELECT ps.playlist_id, COUNT(*) as song_count,
+        SUM(CASE WHEN s.duration > 0 THEN s.duration ELSE 0 END) as total_duration
+    FROM playlist_songs ps
+    JOIN songs s ON s.id = ps.song_id
+    WHERE ps.playlist_id = ?
+    GROUP BY ps.playlist_id
+) cnt
 ON p.id = cnt.playlist_id
 WHERE p.id = ?;
 

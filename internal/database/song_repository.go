@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -597,6 +598,28 @@ func (r *SongRepository) ListByIDs(ctx context.Context, ids []int64) ([]*models.
 	if len(ids) == 0 {
 		return []*models.Song{}, nil
 	}
+	if len(ids) <= sqlBatchSize {
+		return r.listSongsByIDBatch(ctx, ids)
+	}
+
+	songs := make([]*models.Song, 0, len(ids))
+	seen := make(map[int64]struct{})
+	for batch := range slices.Chunk(ids, sqlBatchSize) {
+		matches, err := r.listSongsByIDBatch(ctx, batch)
+		if err != nil {
+			return nil, err
+		}
+		for _, song := range matches {
+			if _, exists := seen[song.ID]; !exists {
+				seen[song.ID] = struct{}{}
+				songs = append(songs, song)
+			}
+		}
+	}
+	return songs, nil
+}
+
+func (r *SongRepository) listSongsByIDBatch(ctx context.Context, ids []int64) ([]*models.Song, error) {
 	sb := songSelectBuilder().Where(sq.Eq{"id": ids})
 	query, args, err := sb.ToSql()
 	if err != nil {

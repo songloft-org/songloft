@@ -3374,7 +3374,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "根据歌单ID获取详细信息",
+                "description": "根据歌单ID获取详细信息。total_duration 是整份歌单内已知曲目时长之和（秒），无已知时长时省略该字段。",
                 "consumes": [
                     "application/json"
                 ],
@@ -14053,6 +14053,11 @@
                     "description": "视图排序方向：asc/desc",
                     "type": "string",
                     "example": "asc"
+                },
+                "total_duration": {
+                    "description": "详情接口中已知歌曲时长之和（秒）",
+                    "type": "number",
+                    "example": 240.5
                 },
                 "type": {
                     "description": "歌单类型：normal/radio",

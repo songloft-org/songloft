@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Batch ID lookups before bulk writes
+
+- The playlist add endpoint at baseline `6297cdb` batched inserts but passed every ID to SQLite in one validation query. `TestAddLargeQueueToPlaylist` sends 32,767 IDs through the HTTP handler and real in-memory SQLite, covering the parameter limit and duplicates across batches.
+- Use the existing batch size for both lookups and inserts. Deduplicate lookup results by ID and preserve request order when appending. The regression checks the final playlist members and their order. Seen 1× (2026-12-04).
+
 ### Preserve the request deadline in a custom HTTP dialer
 
 - Scope is [songloft-org/songloft#609](https://github.com/songloft-org/songloft/issues/609) at baseline `8e76236`. Go 1.26.0's `http.Transport` detaches pooled connection dialing from request cancellation, which removes the deadline from the dial context. With deadline forwarding removed, the local HTTP regression test reproduced a zero deadline at the dialer.

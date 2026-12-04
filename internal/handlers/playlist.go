@@ -135,7 +135,7 @@ func (h *PlaylistHandler) ListPlaylists(w http.ResponseWriter, r *http.Request) 
 
 // GetPlaylist 获取单个歌单
 // @Summary 获取单个歌单详情
-// @Description 根据歌单ID获取详细信息
+// @Description 根据歌单ID获取详细信息。total_duration 是整份歌单内已知曲目时长之和（秒），无已知时长时省略该字段。
 // @Tags 歌单管理
 // @Accept json
 // @Produce json

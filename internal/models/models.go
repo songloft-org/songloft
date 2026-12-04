@@ -416,20 +416,21 @@ func (p *Playlist) MarshalJSON() ([]byte, error) {
 
 // Playlist 歌单结构体
 type Playlist struct {
-	ID          int64      `json:"id" example:"1"`                                       // 歌单 ID
-	Type        string     `json:"type" example:"normal" enums:"normal,radio"`           // 歌单类型：normal/radio
-	Name        string     `json:"name" example:"我的最爱"`                                  // 歌单名称
-	Description string     `json:"description" example:"收藏的经典歌曲"`                        // 歌单描述
-	CoverPath   string     `json:"-"`                                                    // 封面图片本地路径(内部使用,不暴露给客户端)
-	CoverURL    string     `json:"cover_url" example:"https://example.com/playlist.jpg"` // 封面图片 URL
-	Labels      []string   `json:"labels" example:"[\"built_in\"]"`                      // 歌单标签，如 ["built_in"]
-	SortBy      string     `json:"sort_by" example:"position"`                           // 视图排序字段：position/added_at/file_modified_at/title/artist/duration
-	SortOrder   string     `json:"sort_order" example:"asc"`                             // 视图排序方向：asc/desc
-	SongCount   int        `json:"song_count" example:"10"`                              // 歌曲数量
-	RemoteCount int        `json:"remote_count" example:"3"`                             // 歌单内网络歌曲（songs.type=remote）数量，>0 即为「网络歌单」；仅列表接口填充，详情接口恒为 0
-	PinnedAt    *time.Time `json:"pinned_at,omitempty" example:"2024-01-01T12:00:00Z"`   // 置顶时间，nil 表示未置顶；多个置顶歌单按此字段倒序排列
-	CreatedAt   time.Time  `json:"created_at" example:"2024-01-01T12:00:00Z"`            // 创建时间
-	UpdatedAt   time.Time  `json:"updated_at" example:"2024-01-01T12:00:00Z"`            // 最后更新时间
+	ID            int64      `json:"id" example:"1"`                                       // 歌单 ID
+	Type          string     `json:"type" example:"normal" enums:"normal,radio"`           // 歌单类型：normal/radio
+	Name          string     `json:"name" example:"我的最爱"`                                  // 歌单名称
+	Description   string     `json:"description" example:"收藏的经典歌曲"`                        // 歌单描述
+	CoverPath     string     `json:"-"`                                                    // 封面图片本地路径(内部使用,不暴露给客户端)
+	CoverURL      string     `json:"cover_url" example:"https://example.com/playlist.jpg"` // 封面图片 URL
+	Labels        []string   `json:"labels" example:"[\"built_in\"]"`                      // 歌单标签，如 ["built_in"]
+	SortBy        string     `json:"sort_by" example:"position"`                           // 视图排序字段：position/added_at/file_modified_at/title/artist/duration
+	SortOrder     string     `json:"sort_order" example:"asc"`                             // 视图排序方向：asc/desc
+	SongCount     int        `json:"song_count" example:"10"`                              // 歌曲数量
+	TotalDuration float64    `json:"total_duration,omitempty" example:"240.5"`             // 详情接口中已知歌曲时长之和（秒）
+	RemoteCount   int        `json:"remote_count" example:"3"`                             // 歌单内网络歌曲（songs.type=remote）数量，>0 即为「网络歌单」；仅列表接口填充，详情接口恒为 0
+	PinnedAt      *time.Time `json:"pinned_at,omitempty" example:"2024-01-01T12:00:00Z"`   // 置顶时间，nil 表示未置顶；多个置顶歌单按此字段倒序排列
+	CreatedAt     time.Time  `json:"created_at" example:"2024-01-01T12:00:00Z"`            // 创建时间
+	UpdatedAt     time.Time  `json:"updated_at" example:"2024-01-01T12:00:00Z"`            // 最后更新时间
 }
 
 // 播放上下文的类型标识。合法取值为「歌单」「自定义标签」或歌曲分面维度

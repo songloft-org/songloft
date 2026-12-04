@@ -10,6 +10,11 @@
 
 ## 条目
 
+### 批量写入前也要分批查询 ID
+
+- 歌单添加接口在 `6297cdb` 基线的写入路径已分批插入，但校验歌曲时一次给 SQLite 传入所有 ID。`TestAddLargeQueueToPlaylist` 用 32,767 个 ID 走实际 HTTP handler 和内存 SQLite，覆盖超出参数上限以及跨批重复的情况。
+- 查询和插入都使用现有的批次大小。查询合并时按 ID 去重，追加仍遵循请求顺序。回归验证了最终成员及其顺序。Seen 1× (2026-12-04)。
+
 ### 自定义 HTTP 拨号要保留请求的截止时间
 
 - 范围为 [songloft-org/songloft#609](https://github.com/songloft-org/songloft/issues/609)，基线 `8e76236`。Go 1.26.0 的 `http.Transport` 将连接池拨号与请求取消分离，拨号上下文失去请求的截止时间。移除截止时间传递后，用本地 HTTP 测试复现了拨号收到零值。

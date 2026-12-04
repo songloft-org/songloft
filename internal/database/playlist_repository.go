@@ -835,18 +835,19 @@ func scanPlaylistRow(scanner interface {
 
 func playlistRowToModel(row sqlc.GetPlaylistByIDRow) *models.Playlist {
 	p := &models.Playlist{
-		ID:          row.ID,
-		Type:        row.Type,
-		Name:        row.Name,
-		Description: row.Description,
-		CoverPath:   row.CoverPath,
-		CoverURL:    row.CoverUrl,
-		Labels:      parseLabelsJSON(sql.NullString{String: row.Labels, Valid: row.Labels != ""}),
-		SortBy:      row.SortBy,
-		SortOrder:   row.SortOrder,
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
-		SongCount:   int(row.SongCount),
+		ID:            row.ID,
+		Type:          row.Type,
+		Name:          row.Name,
+		Description:   row.Description,
+		CoverPath:     row.CoverPath,
+		CoverURL:      row.CoverUrl,
+		Labels:        parseLabelsJSON(sql.NullString{String: row.Labels, Valid: row.Labels != ""}),
+		SortBy:        row.SortBy,
+		SortOrder:     row.SortOrder,
+		CreatedAt:     row.CreatedAt,
+		UpdatedAt:     row.UpdatedAt,
+		SongCount:     int(row.SongCount),
+		TotalDuration: row.TotalDuration,
 	}
 	if row.PinnedAt.Valid {
 		p.PinnedAt = &row.PinnedAt.Time
