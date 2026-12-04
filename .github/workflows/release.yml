@@ -1115,7 +1115,13 @@ jobs:
     name: Flutter Bundle macOS + iOS
     needs: [prepare, quality, resolve-ffmpeg-assets]
     if: needs.prepare.outputs.should_run == 'true'
-    runs-on: macos-latest
+    runs-on: >-
+      ${{ github.repository == 'songloft-org/songloft'
+          && (github.ref == 'refs/heads/main'
+              || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
+          && vars.SONGLOFT_USE_SELF_HOSTED_MACOS == 'true'
+          && 'songloft-release-mac-arm64'
+          || 'macos-latest' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
