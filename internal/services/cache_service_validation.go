@@ -123,6 +123,7 @@ func (c *CacheService) findValidatedCache(ctx context.Context, song *models.Song
 	}
 	err := c.validateAudioFile(ctx, song, path, true)
 	if err == nil {
+		c.touchLRUCache(path)
 		return path, true
 	}
 	var invalid *source.InvalidAudioError

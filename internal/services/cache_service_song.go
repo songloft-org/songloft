@@ -190,7 +190,7 @@ func (c *CacheService) findCachedFileBySong(song *models.Song) (string, bool) {
 func (c *CacheService) EvictSong(songID int64, cachePath string) error {
 	// 新格式：从 DB cache_path 删除
 	if cachePath != "" {
-		if err := os.Remove(cachePath); err != nil && !os.IsNotExist(err) {
+		if err := c.removeCachedFile(cachePath); err != nil && !os.IsNotExist(err) {
 			slog.Warn("cache: remove structured file failed", "path", cachePath, "error", err)
 		}
 		cleanEmptyParentDirs(filepath.Dir(cachePath), c.getCacheDir())
@@ -218,7 +218,7 @@ func (c *CacheService) EvictSong(songID int64, cachePath string) error {
 			continue
 		}
 		if name == idStr || (len(name) > len(idStr) && name[len(idStr)] == '.') {
-			if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+			if err := c.removeCachedFile(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
 				slog.Warn("cache: remove file failed", "path", name, "error", err)
 			}
 		}
@@ -355,6 +355,7 @@ func (c *CacheService) moveToCache(ctx context.Context, song *models.Song, tmpPa
 	if err := fileutil.MoveFile(tmpPath, finalPath); err != nil {
 		return "", fmt.Errorf("move to cache: %w", err)
 	}
+	c.touchLRUCache(finalPath)
 	return finalPath, nil
 }
 
@@ -414,7 +415,7 @@ func (c *CacheService) EnsureCachedFormat(ctx context.Context, song *models.Song
 	}
 	// 删除原码基础缓存（newPath 与 cachedPath 扩展名不同则为两个文件；相同则 moveToCache 已覆盖）
 	if newPath != cachedPath {
-		if err := os.Remove(cachedPath); err != nil && !os.IsNotExist(err) {
+		if err := c.removeCachedFile(cachedPath); err != nil && !os.IsNotExist(err) {
 			slog.Warn("cache transcode: remove original failed", "songId", song.ID, "path", cachedPath, "error", err)
 		}
 	}

@@ -51,6 +51,80 @@ func newValidationCache(t *testing.T) (*CacheService, *database.SongRepository) 
 	return c, repo
 }
 
+func TestLRUEvictionKeepsRecentlyUsedTranscodedVariant(t *testing.T) {
+	cache, _ := newValidationCache(t)
+	if err := cache.configService.SetJSON(cacheConfigKey, CacheConfig{MaxSize: 1}); err != nil {
+		t.Fatal(err)
+	}
+	song := &models.Song{ID: 42}
+	dir, _ := cache.getCachePath(song.ID, "")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mp3 := filepath.Join(dir, cache.transcodedFileName(song, "mp3", 0, -1, false))
+	flac := filepath.Join(dir, cache.transcodedFileName(song, "flac", 0, -1, false))
+	for i, path := range []string{flac, mp3} {
+		if err := os.WriteFile(path, []byte{1}, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stamp := time.Unix(int64(i+1)*60, 0)
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cache.loadLRUIndex()
+	if path, ok := cache.FindTranscodedFile(song, "flac", 0, -1, false); !ok || path != flac {
+		t.Fatalf("transcoded cache lookup = %q, %v", path, ok)
+	}
+	cache.EvictLRU()
+	if _, err := os.Stat(flac); err != nil {
+		t.Fatalf("recently accessed FLAC should remain: %v", err)
+	}
+	if _, err := os.Stat(mp3); !os.IsNotExist(err) {
+		t.Fatalf("unused MP3 should be evicted: %v", err)
+	}
+}
+
+func TestLRUEvictionRecognizesAbsoluteStoredCachePath(t *testing.T) {
+	cache, _ := newValidationCache(t)
+	absoluteDir := cache.getCacheDir()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relativeDir, err := filepath.Rel(wd, absoluteDir)
+	if err != nil {
+		t.Skipf("cache directory cannot be expressed relative to working directory: %v", err)
+	}
+	cache.cacheDir.Store(relativeDir)
+	audio := validationWAV(40, 8000)
+	if err := cache.configService.SetJSON(cacheConfigKey, CacheConfig{MaxSize: int64(len(audio))}); err != nil {
+		t.Fatal(err)
+	}
+	played := filepath.Join(absoluteDir, "played.wav")
+	unplayed := filepath.Join(absoluteDir, "unplayed.wav")
+	for i, path := range []string{played, unplayed} {
+		if err := os.WriteFile(path, audio, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stamp := time.Unix(int64(i+1)*60, 0)
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cache.loadLRUIndex()
+	if _, ok := cache.FindCachedFileBySong(&models.Song{ID: 42, Duration: 40, CachePath: played}); !ok {
+		t.Fatal("absolute cache path should be found")
+	}
+	cache.EvictLRU()
+	if _, err := os.Stat(played); err != nil {
+		t.Fatalf("recently played file should remain: %v", err)
+	}
+	if _, err := os.Stat(unplayed); !os.IsNotExist(err) {
+		t.Fatalf("unplayed file should be evicted: %v", err)
+	}
+}
+
 func validationTempFile(t *testing.T, data []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "audio.wav")

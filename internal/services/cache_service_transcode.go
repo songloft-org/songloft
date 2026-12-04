@@ -232,6 +232,7 @@ func (c *CacheService) FindTranscodedFile(song *models.Song, targetFormat string
 	dir, _ := c.getCachePath(song.ID, "")
 	path := filepath.Join(dir, name)
 	if _, err := os.Stat(path); err == nil {
+		c.touchLRUCache(path)
 		return path, true
 	}
 	return "", false
@@ -267,6 +268,7 @@ func (c *CacheService) doTranscode(ctx context.Context, srcPath string, song *mo
 		return "", fmt.Errorf("rename transcoded file: %w", err)
 	}
 
+	c.touchLRUCache(finalPath)
 	slog.Info("transcode completed", "songId", song.ID, "format", targetFormat, "bitrate", bitrate, "trackIndex", trackIndex, "normalize", normalize, "path", finalPath)
 	return finalPath, nil
 }

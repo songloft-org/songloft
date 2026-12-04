@@ -55,18 +55,67 @@ func ComputeEntryHash(zipData []byte, mainPath string) (string, error) {
 		if f.Name != mainPath {
 			continue
 		}
-		rc, err := f.Open()
-		if err != nil {
-			return "", fmt.Errorf("open entry %q: %w", mainPath, err)
-		}
-		data, err := io.ReadAll(rc)
-		_ = rc.Close()
-		if err != nil {
-			return "", fmt.Errorf("read entry %q: %w", mainPath, err)
-		}
-		return sha256HexSum(data), nil
+		return hashZipEntry(f)
 	}
 	return "", fmt.Errorf("entry %q not found in zip", mainPath)
+}
+
+const (
+	// maxPluginEntrySize 是插件压缩包内单个文件的解压上限。
+	maxPluginEntrySize = 128 << 20 // 128 MiB
+	// maxPluginTotalUncompressed 是单个插件包所有文件的解压总量上限。
+	// 下载端只限制压缩后尺寸（100MB），不限制解压后尺寸，缺少这层保护可被 zip bomb 打爆内存。
+	maxPluginTotalUncompressed = 512 << 20 // 512 MiB
+)
+
+// checkZipEntrySize 在读取条目前校验声明大小并累计总量。
+func checkZipEntrySize(f *zip.File, total *uint64) error {
+	if f.FileInfo().IsDir() {
+		return nil
+	}
+	if f.UncompressedSize64 > maxPluginEntrySize {
+		return fmt.Errorf("zip entry %q too large: %d bytes", f.Name, f.UncompressedSize64)
+	}
+	*total += f.UncompressedSize64
+	if *total > maxPluginTotalUncompressed {
+		return fmt.Errorf("zip total uncompressed size exceeds %d bytes", maxPluginTotalUncompressed)
+	}
+	return nil
+}
+
+func copyLimitedZipEntry(dst io.Writer, f *zip.File, limit int64) error {
+	if f.UncompressedSize64 > uint64(limit) {
+		return fmt.Errorf("zip entry %q exceeds size limit %d", f.Name, limit)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return fmt.Errorf("open %q: %w", f.Name, err)
+	}
+	defer rc.Close()
+	n, err := io.Copy(dst, io.LimitReader(rc, limit+1))
+	if err != nil {
+		return fmt.Errorf("read %q: %w", f.Name, err)
+	}
+	if n > limit {
+		return fmt.Errorf("zip entry %q exceeds size limit %d", f.Name, limit)
+	}
+	return nil
+}
+
+func readLimitedZipEntry(f *zip.File, limit int64) ([]byte, error) {
+	var data bytes.Buffer
+	if err := copyLimitedZipEntry(&data, f, limit); err != nil {
+		return nil, err
+	}
+	return data.Bytes(), nil
+}
+
+func hashZipEntry(f *zip.File) (string, error) {
+	hasher := sha256.New()
+	if err := copyLimitedZipEntry(hasher, f, maxPluginEntrySize); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
 // ComputeCanonicalZipHash 按规范化算法计算 zip 的 hash（64 位小写 hex）。
@@ -91,26 +140,25 @@ func ComputeCanonicalZipHash(zipData []byte) (string, error) {
 		hash string
 	}
 	entries := make([]entry, 0, len(reader.File))
+	var total uint64
 
 	for _, f := range reader.File {
 		// 跳过目录条目。
 		if f.FileInfo().IsDir() {
 			continue
 		}
-		// 规范化算法的核心：排除 plugin.json 自身，避免循环依赖。
+		if err := checkZipEntrySize(f, &total); err != nil {
+			return "", err
+		}
+		// 清单参与体积校验，其内容不参与规范化哈希。
 		if f.Name == "plugin.json" {
 			continue
 		}
-		rc, err := f.Open()
+		hash, err := hashZipEntry(f)
 		if err != nil {
-			return "", fmt.Errorf("open %q: %w", f.Name, err)
+			return "", err
 		}
-		data, err := io.ReadAll(rc)
-		_ = rc.Close()
-		if err != nil {
-			return "", fmt.Errorf("read %q: %w", f.Name, err)
-		}
-		entries = append(entries, entry{path: f.Name, hash: sha256HexSum(data)})
+		entries = append(entries, entry{path: f.Name, hash: hash})
 	}
 
 	sort.Slice(entries, func(i, j int) bool { return entries[i].path < entries[j].path })

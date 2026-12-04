@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,13 +21,41 @@ const (
 	webSocketOpenTimeout  = 10 * time.Second
 	webSocketCloseTimeout = 1 * time.Second
 	maxCloseReasonBytes   = 123
+	// maxInboundWebSocketMessage 限制单条入站消息大小，避免一个超大帧把服务内存打爆。
+	maxInboundWebSocketMessage = 1 << 20 // 1 MiB
 )
 
 var inboundWebSocketUpgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
+	// 比较浏览器 Origin 的主机与端口，保留 TLS 终止代理和无 Origin 的原生客户端。
 	CheckOrigin: func(r *http.Request) bool {
-		return true
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			return true
+		}
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+			u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			return false
+		}
+		requestHost := url.URL{Host: r.Host}
+		if !strings.EqualFold(u.Hostname(), requestHost.Hostname()) {
+			return false
+		}
+		defaultPort := "80"
+		if u.Scheme == "https" {
+			defaultPort = "443"
+		}
+		originPort := u.Port()
+		if originPort == "" {
+			originPort = defaultPort
+		}
+		requestPort := requestHost.Port()
+		if requestPort == "" {
+			requestPort = defaultPort
+		}
+		return originPort == requestPort
 	},
 }
 
@@ -63,6 +93,7 @@ func (m *Manager) handlePluginWebSocket(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
+	conn.SetReadLimit(maxInboundWebSocketMessage)
 	connID := service.bridgeHandler.registerInboundWebSocket(conn)
 	openData := &WebSocketOpenData{
 		ConnID: connID,

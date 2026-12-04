@@ -242,6 +242,8 @@ static/              # Static assets directory (optional)
 
 > Common assets (CSS variables/reset/MD3 component styles, fonts, the API utility library) are injected automatically by the main program; plugins do not need to bundle them. See [§8. Static Assets](#8-static-assets) for details.
 
+The uncompressed limits are 128 MiB per file and 512 MiB per package. The `plugin.json` manifest has a 1 MiB limit.
+
 ### plugin.json Field Reference
 
 | Field | Type | Required | Description |
@@ -401,6 +403,8 @@ Outbound TCP connections use `songloft.net.tcpConnect(host, port, options?)`, re
 }
 ```
 
+Plugins can return redirects using `Location`. The host manages session cookies, CORS, and HTTP connection and message framing headers and filters them out of plugin responses.
+
 **Example: Route Dispatch**
 
 ```javascript
@@ -423,6 +427,8 @@ function onHTTPRequest(req) {
 ### onWebSocket(req, socket)
 
 Called when a client connects to `/api/v1/jsplugin/{entryPath}/...` and initiates a WebSocket upgrade. The plugin must declare the `websocket` permission. `onWebSocket` should register message/close/error callbacks and then return; the connection lifecycle is managed by the host.
+
+The browser's `Origin` must match the request host and port. Reverse proxies need to preserve the browser's `Host` header, including any non-default port. Native clients can omit `Origin`. The limit for each incoming message is 1 MiB.
 
 **Structure of the `req` parameter:**
 

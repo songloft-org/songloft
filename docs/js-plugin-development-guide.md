@@ -242,6 +242,8 @@ static/              # 静态资源目录（可选）
 
 > 公共资源（CSS 变量/reset/MD3 组件样式、字体、API 工具库）由主程序自动注入，插件无需打包。详见 [§8. 静态资源](#8-静态资源)。
 
+解压上限为单个文件 128 MiB、整个插件包 512 MiB。清单 `plugin.json` 的上限为 1 MiB。
+
 ### plugin.json 字段说明
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -401,6 +403,8 @@ function onDeinit() {
 }
 ```
 
+插件可以通过 `Location` 返回跳转。宿主管理会话 Cookie、CORS 和 HTTP 连接与消息分帧，插件响应中的这些头会被过滤。
+
 **示例：路由分发**
 
 ```javascript
@@ -423,6 +427,8 @@ function onHTTPRequest(req) {
 ### onWebSocket(req, socket)
 
 客户端连接 `/api/v1/jsplugin/{entryPath}/...` 并发起 WebSocket upgrade 时调用。插件必须声明 `websocket` 权限。`onWebSocket` 应注册消息/关闭/错误回调后返回，连接生命周期由宿主托管。
+
+浏览器的 `Origin` 必须与请求的主机和端口一致。反向代理需要保留浏览器发送的 `Host`，包括非默认端口。原生客户端可以省略 `Origin`。单条入站消息上限为 1 MiB。
 
 **参数 `req` 结构：**
 

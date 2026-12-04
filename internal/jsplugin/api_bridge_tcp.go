@@ -54,33 +54,49 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 		return "", fmt.Errorf("netTCPConnect: invalid host/port %q:%d", params.Host, params.Port)
 	}
 
-	// 安全约束：仅允许连接私有 / 回环地址，避免成为开放代理（SSRF）。
-	if !isPrivateHostAllowed(params.Host) {
-		return "", fmt.Errorf("netTCPConnect: only private/loopback addresses are allowed, refused %q", params.Host)
+	timeout := tcpDialTimeoutDefault
+	if params.Timeout > 0 {
+		timeout = time.Duration(min(params.Timeout, int(tcpDialTimeoutMax/time.Millisecond))) * time.Millisecond
 	}
 
-	// 配额：复用 UDP 的每插件 socket 上限（TCP 独立计数）。
-	count := 0
+	// 先占用独立的 TCP 配额，DNS 与拨号期间不阻塞其他连接或清理。
+	h.tcpQuotaMu.Lock()
+	if h.tcpClosed {
+		h.tcpQuotaMu.Unlock()
+		return "", fmt.Errorf("netTCPConnect: bridge closed")
+	}
+	count := len(h.tcpDials)
 	h.tcpSockets.Range(func(_, _ any) bool {
 		count++
 		return count < maxSocketsPerPlugin
 	})
 	if count >= maxSocketsPerPlugin {
+		h.tcpQuotaMu.Unlock()
 		return "", fmt.Errorf("netTCPConnect: max %d sockets per plugin", maxSocketsPerPlugin)
 	}
-
-	timeout := tcpDialTimeoutDefault
-	if params.Timeout > 0 {
-		timeout = min(time.Duration(params.Timeout)*time.Millisecond, tcpDialTimeoutMax)
+	dialCtx, cancelDial := context.WithTimeout(context.Background(), timeout)
+	defer cancelDial()
+	id := h.socketIDSeq.Add(1)
+	if h.tcpDials == nil {
+		h.tcpDials = make(map[uint64]context.CancelFunc)
 	}
+	h.tcpDials[id] = cancelDial
+	h.tcpQuotaMu.Unlock()
 
-	addr := net.JoinHostPort(params.Host, fmt.Sprintf("%d", params.Port))
-	conn, err := net.DialTimeout("tcp", addr, timeout)
+	conn, err := dialPrivateTCP(dialCtx, params.Host, params.Port)
+	h.tcpQuotaMu.Lock()
+	delete(h.tcpDials, id)
 	if err != nil {
-		return "", fmt.Errorf("netTCPConnect: dial %q: %w", addr, err)
+		h.tcpQuotaMu.Unlock()
+		return "", fmt.Errorf("netTCPConnect: %w", err)
+	}
+	if h.tcpClosed {
+		h.tcpQuotaMu.Unlock()
+		_ = conn.Close()
+		return "", fmt.Errorf("netTCPConnect: bridge closed")
 	}
 
-	socketID := fmt.Sprintf("tcp-%d", h.socketIDSeq.Add(1))
+	socketID := fmt.Sprintf("tcp-%d", id)
 	ctx, cancel := context.WithCancel(context.Background())
 
 	sock := &managedTCPSocket{
@@ -90,6 +106,7 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 		done:   make(chan struct{}),
 	}
 	h.tcpSockets.Store(socketID, sock)
+	h.tcpQuotaMu.Unlock()
 
 	go h.tcpReadLoop(ctx, sock)
 
@@ -223,6 +240,13 @@ func (h *BridgeHandler) netTCPClose(data string) (string, error) {
 }
 
 func (h *BridgeHandler) cleanupTCPSockets() {
+	h.tcpQuotaMu.Lock()
+	h.tcpClosed = true
+	for _, cancel := range h.tcpDials {
+		cancel()
+	}
+	h.tcpQuotaMu.Unlock()
+
 	h.tcpSockets.Range(func(key, value any) bool {
 		sock := value.(*managedTCPSocket)
 		sock.closeMu.Do(func() {})
@@ -237,23 +261,55 @@ func (h *BridgeHandler) cleanupTCPSockets() {
 	})
 }
 
-// isPrivateHostAllowed 解析 host 并要求其所有地址均为私有 / 回环 / 链路本地地址。
-// 仅当全部解析结果都是内网地址时才放行，防止插件把 TCP 能力用作公网 SSRF 代理。
-func isPrivateHostAllowed(host string) bool {
-	// host 直接是 IP 字面量时无需 DNS 解析。
-	if ip := net.ParseIP(host); ip != nil {
-		return isPrivateIP(ip)
+func dialPrivateTCP(ctx context.Context, host string, port int) (net.Conn, error) {
+	ips, err := resolvePrivateHost(ctx, host)
+	if err != nil {
+		return nil, err
 	}
-	ips, err := net.LookupIP(host)
-	if err != nil || len(ips) == 0 {
-		return false
+
+	// Share the deadline across validated addresses so an unresponsive first
+	// address cannot consume the entire timeout.
+	deadline, bounded := ctx.Deadline()
+	for i, ip := range ips {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		dialer := net.Dialer{}
+		if bounded {
+			dialer.Timeout = time.Until(deadline) / time.Duration(len(ips)-i)
+		}
+		addr := net.JoinHostPort(ip.String(), fmt.Sprintf("%d", port))
+		conn, dialErr := dialer.DialContext(ctx, "tcp", addr)
+		if dialErr == nil {
+			return conn, nil
+		}
+		err = dialErr
+	}
+	return nil, fmt.Errorf("dial %q: %w", host, err)
+}
+
+// resolvePrivateHost 只解析一次 host 并校验全部结果，返回可直接拨号的具体 IP。
+// 调用方必须使用返回的 IP 而不是原始域名，否则会留下 DNS 重绑定（TOCTOU）缺口。
+func resolvePrivateHost(ctx context.Context, host string) ([]net.IP, error) {
+	if ip := net.ParseIP(host); ip != nil {
+		if !isPrivateIP(ip) {
+			return nil, fmt.Errorf("only private/loopback addresses are allowed, refused %q", host)
+		}
+		return []net.IP{ip}, nil
+	}
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %q: %w", host, err)
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("resolve %q: no addresses", host)
 	}
 	for _, ip := range ips {
 		if !isPrivateIP(ip) {
-			return false
+			return nil, fmt.Errorf("only private/loopback addresses are allowed, refused %q", host)
 		}
 	}
-	return true
+	return ips, nil
 }
 
 // isPrivateIP 判断 IP 是否为内网 / 保留地址（与 services.whitelist 中的判定保持一致）。

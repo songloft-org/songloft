@@ -1,6 +1,7 @@
 package jsplugin
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"testing"
@@ -100,6 +101,21 @@ func TestNetTCPConnectRejectsPublicAddress(t *testing.T) {
 	}
 }
 
+func TestNetTCPConnectFallsBackToIPv4(t *testing.T) {
+	port, stop := startEchoServer(t)
+	defer stop()
+	h := newTestTCPHandler()
+	t.Cleanup(h.cleanupTCPSockets)
+
+	req, err := json.Marshal(map[string]any{"host": "localhost", "port": port, "timeout": 2000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.netTCPConnect(string(req)); err != nil {
+		t.Fatalf("connect via localhost to an IPv4-only listener: %v", err)
+	}
+}
+
 func TestNetTCPSocketQuota(t *testing.T) {
 	port, stop := startEchoServer(t)
 	defer stop()
@@ -131,7 +147,7 @@ func TestNetTCPSocketQuota(t *testing.T) {
 	}
 }
 
-func TestIsPrivateHostAllowed(t *testing.T) {
+func TestResolvePrivateHost(t *testing.T) {
 	cases := []struct {
 		host string
 		want bool
@@ -144,8 +160,13 @@ func TestIsPrivateHostAllowed(t *testing.T) {
 		{"1.1.1.1", false},
 	}
 	for _, c := range cases {
-		if got := isPrivateHostAllowed(c.host); got != c.want {
-			t.Errorf("isPrivateHostAllowed(%q) = %v, want %v", c.host, got, c.want)
+		ips, err := resolvePrivateHost(context.Background(), c.host)
+		if c.want {
+			if err != nil || len(ips) != 1 || !ips[0].Equal(net.ParseIP(c.host)) {
+				t.Errorf("resolve %q: addresses=%v, error=%v", c.host, ips, err)
+			}
+		} else if err == nil || len(ips) != 0 {
+			t.Errorf("resolve %q: want rejection, got addresses=%v, error=%v", c.host, ips, err)
 		}
 	}
 }

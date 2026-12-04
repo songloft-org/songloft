@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -39,14 +38,9 @@ func readEntryFromZip(zipData []byte, mainField string) ([]byte, string, error) 
 	for _, candidate := range candidates {
 		for _, f := range reader.File {
 			if f.Name == candidate {
-				rc, err := f.Open()
+				content, err := readLimitedZipEntry(f, maxPluginEntrySize)
 				if err != nil {
-					return nil, "", fmt.Errorf("open entry %q in zip: %w", candidate, err)
-				}
-				defer rc.Close()
-				content, err := io.ReadAll(rc)
-				if err != nil {
-					return nil, "", fmt.Errorf("read entry %q in zip: %w", candidate, err)
+					return nil, "", err
 				}
 				return content, candidate, nil
 			}
@@ -56,138 +50,64 @@ func readEntryFromZip(zipData []byte, mainField string) ([]byte, string, error) 
 	return nil, "", fmt.Errorf("entry file not found in zip (tried: %v)", candidates)
 }
 
-// extractStaticFromZip 从 ZIP 中解压 static/ 目录到指定路径
 func extractStaticFromZip(zipData []byte, targetDir string) error {
-	reader, err := zip.NewReader(bytes.NewReader(zipData), int64(len(zipData)))
-	if err != nil {
-		return fmt.Errorf("open zip: %w", err)
-	}
-
-	const staticPrefix = "static/"
-	hasStatic := false
-
-	for _, f := range reader.File {
-		if !strings.HasPrefix(f.Name, staticPrefix) {
-			continue
-		}
-		hasStatic = true
-
-		// 计算目标路径
-		relPath := strings.TrimPrefix(f.Name, staticPrefix)
-		if relPath == "" {
-			continue
-		}
-		destPath := filepath.Join(targetDir, relPath)
-
-		// 安全检查：防止路径遍历
-		if !strings.HasPrefix(filepath.Clean(destPath), filepath.Clean(targetDir)) {
-			continue
-		}
-
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(destPath, 0o755); err != nil {
-				return fmt.Errorf("mkdir %q: %w", destPath, err)
-			}
-			continue
-		}
-
-		// 确保父目录存在
-		if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-			return fmt.Errorf("mkdir parent for %q: %w", destPath, err)
-		}
-
-		// 解压文件
-		rc, err := f.Open()
-		if err != nil {
-			return fmt.Errorf("open %q in zip: %w", f.Name, err)
-		}
-
-		outFile, err := os.Create(destPath)
-		if err != nil {
-			rc.Close()
-			return fmt.Errorf("create %q: %w", destPath, err)
-		}
-
-		if _, err := io.Copy(outFile, rc); err != nil {
-			outFile.Close()
-			rc.Close()
-			return fmt.Errorf("extract %q: %w", f.Name, err)
-		}
-
-		outFile.Close()
-		rc.Close()
-	}
-
-	if !hasStatic {
-		// 没有 static/ 目录，不算错误
-		return nil
-	}
-
-	return nil
+	return extractPluginDir(zipData, targetDir, "static/", 0o666)
 }
 
-// extractBinFromZip 从 ZIP 中解压 bin/ 目录到指定路径，文件权限设为 0755（可执行）
 func extractBinFromZip(zipData []byte, targetDir string) error {
+	return extractPluginDir(zipData, targetDir, "bin/", 0o755)
+}
+
+func extractPluginDir(zipData []byte, targetDir, prefix string, mode os.FileMode) error {
 	reader, err := zip.NewReader(bytes.NewReader(zipData), int64(len(zipData)))
 	if err != nil {
 		return fmt.Errorf("open zip: %w", err)
 	}
 
-	const binPrefix = "bin/"
-	hasBin := false
-
+	var root *os.Root
+	var total uint64
 	for _, f := range reader.File {
-		if !strings.HasPrefix(f.Name, binPrefix) {
+		rel, ok := strings.CutPrefix(f.Name, prefix)
+		rel = filepath.FromSlash(rel)
+		if !ok || !filepath.IsLocal(rel) {
 			continue
 		}
-		hasBin = true
-
-		relPath := strings.TrimPrefix(f.Name, binPrefix)
-		if relPath == "" {
-			continue
+		rel = filepath.Clean(rel)
+		if err := checkZipEntrySize(f, &total); err != nil {
+			return err
 		}
-		destPath := filepath.Join(targetDir, relPath)
-
-		if !strings.HasPrefix(filepath.Clean(destPath), filepath.Clean(targetDir)) {
-			continue
+		if root == nil {
+			if err := os.MkdirAll(targetDir, 0o755); err != nil {
+				return err
+			}
+			root, err = os.OpenRoot(targetDir)
+			if err != nil {
+				return err
+			}
+			defer root.Close()
 		}
-
 		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(destPath, 0o755); err != nil {
-				return fmt.Errorf("mkdir %q: %w", destPath, err)
+			if err := root.MkdirAll(rel, 0o755); err != nil {
+				return err
 			}
 			continue
 		}
-
-		if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-			return fmt.Errorf("mkdir parent for %q: %w", destPath, err)
+		if err := root.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
+			return err
 		}
-
-		rc, err := f.Open()
+		file, err := root.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 		if err != nil {
-			return fmt.Errorf("open %q in zip: %w", f.Name, err)
+			return err
 		}
-
-		outFile, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-		if err != nil {
-			rc.Close()
-			return fmt.Errorf("create %q: %w", destPath, err)
+		copyErr := copyLimitedZipEntry(file, f, maxPluginEntrySize)
+		closeErr := file.Close()
+		if copyErr != nil {
+			return copyErr
 		}
-
-		if _, err := io.Copy(outFile, rc); err != nil {
-			outFile.Close()
-			rc.Close()
-			return fmt.Errorf("extract %q: %w", f.Name, err)
+		if closeErr != nil {
+			return closeErr
 		}
-
-		outFile.Close()
-		rc.Close()
 	}
-
-	if !hasBin {
-		return nil
-	}
-
 	return nil
 }
 
@@ -274,15 +194,10 @@ func readPluginManifestFromZip(zipData []byte) (*PluginManifest, error) {
 
 	for _, f := range reader.File {
 		if f.Name == "plugin.json" {
-			rc, err := f.Open()
+			const maxManifestSize = 1 << 20 // 清单文件不该超过 1 MiB
+			data, err := readLimitedZipEntry(f, maxManifestSize)
 			if err != nil {
-				return nil, fmt.Errorf("open plugin.json in zip: %w", err)
-			}
-			defer rc.Close()
-
-			data, err := io.ReadAll(rc)
-			if err != nil {
-				return nil, fmt.Errorf("read plugin.json: %w", err)
+				return nil, err
 			}
 
 			var manifest PluginManifest

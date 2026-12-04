@@ -10,6 +10,12 @@
 
 ## 条目
 
+### 插件运行时加固要验证现有调用行为
+
+- 范围为 [songloft-org/songloft#611](https://github.com/songloft-org/songloft/pull/611)，基线 `dbe9b219`。候选提交 `be668458` 的现有 Go 测试通过。额外回归发现，插件动态路由返回缺少 `Location` 的 302，双栈主机名无法回退到可用的 IPv4 地址，繁忙 VM 的销毁超时则留下了原环境 ID。
+- 正确做法是通过插件 HTTP 路由断言普通跳转仍有效，让 TCP 只拨已校验的地址并保留回退，销毁 VM 时唤醒目标环境并在等待期间释放全局注册表锁。查到仓库内插件没有为 `serveFile` 设置续播参数后，保留既有尾部保护。
+- 同轮复审补测 WebSocket 的显式默认端口，以及相对缓存目录配合绝对 `cache_path` 的淘汰。比较来源前补齐默认端口，缓存索引统一使用绝对路径。Seen 1× (2026-12-04)。
+
 ### 推送主仓库前验证子模块提交可从远端检出
 
 - 主仓库 `6655258` 引用了只存在于本地的 Lynx 提交 `b4b2bac3`。[Release](https://github.com/songloft-org/songloft/actions/runs/46838205746/attempts/1) 和 [Pages](https://github.com/songloft-org/songloft/actions/runs/46838205659/attempts/1) 都在检出子模块时收到 `upload-pack: not our ref`。

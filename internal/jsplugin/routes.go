@@ -25,12 +25,29 @@ import (
 	"github.com/go-chi/chi/v5"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 	nethtml "golang.org/x/net/html"
+	"golang.org/x/net/http/httpguts"
 
 	"songloft/internal/services"
 )
 
 //go:embed assets/*
 var pluginAssets embed.FS
+
+// The host owns session cookies, CORS, and HTTP connection framing.
+func applyPluginResponseHeaders(w http.ResponseWriter, headers map[string]string) {
+	for name, value := range headers {
+		key := http.CanonicalHeaderKey(name)
+		if !httpguts.ValidHeaderFieldName(key) || strings.HasPrefix(key, "Access-Control-") {
+			continue
+		}
+		switch key {
+		case "Set-Cookie", "Set-Cookie2", "Content-Length", "Transfer-Encoding", "Connection",
+			"Keep-Alive", "Proxy-Connection", "Te", "Trailer", "Upgrade":
+			continue
+		}
+		w.Header().Set(key, value)
+	}
+}
 
 const maxPluginBodySize = 50 << 20 // 50MB，对齐 multipart 上传需求
 
@@ -803,9 +820,7 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 		return
 	}
 
-	for k, v := range respData.Headers {
-		w.Header().Set(k, v)
-	}
+	applyPluginResponseHeaders(w, respData.Headers)
 	if respData.StatusCode > 0 {
 		w.WriteHeader(respData.StatusCode)
 	} else {
@@ -866,9 +881,7 @@ func (m *Manager) handlePluginFileServe(w http.ResponseWriter, r *http.Request) 
 
 // handleServeFileDirective 处理 JS 返回的 serveFile 指令，由 Go 层直接 serve 文件。
 func (m *Manager) handleServeFileDirective(w http.ResponseWriter, r *http.Request, entryPath string, resp *HTTPResponseData) {
-	for k, v := range resp.Headers {
-		w.Header().Set(k, v)
-	}
+	applyPluginResponseHeaders(w, resp.Headers)
 
 	directive := resp.ServeFile
 

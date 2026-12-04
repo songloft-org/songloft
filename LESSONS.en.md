@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Check existing plugin behavior when hardening the runtime
+
+- Scope is [songloft-org/songloft#611](https://github.com/songloft-org/songloft/pull/611) at baseline `dbe9b219`. The existing Go suite passed at candidate commit `be668458`. Additional checks found a plugin route returning 302 without `Location`, a dual-stack hostname failing to reach its IPv4 listener, and a busy VM keeping its environment ID after a destroy timeout.
+- Exercise a regular redirect through the plugin HTTP router, retain TCP fallback across validated addresses, and signal the target VM during destruction while releasing the registry lock before waiting. The repository's plugins supply no resume position to `serveFile`, so the existing end-of-track guard stays in place.
+- The same review added cases for explicit default WebSocket ports and cache eviction with a relative directory and an absolute `cache_path`. Normalize default ports before comparing origins and use absolute cache index keys. Seen 1× (2026-12-04).
+
 ### Verify submodule commits can be checked out from their remotes before pushing the parent
 
 - Parent commit `6655258` referenced Lynx commit `b4b2bac3`, which existed only locally. Both [Release](https://github.com/songloft-org/songloft/actions/runs/46838205746/attempts/1) and [Pages](https://github.com/songloft-org/songloft/actions/runs/46838205659/attempts/1) reported `upload-pack: not our ref` when checking out the submodule.

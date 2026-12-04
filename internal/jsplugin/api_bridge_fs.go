@@ -217,6 +217,10 @@ func (h *BridgeHandler) fsAppendFile(data string) (string, error) {
 
 	var content []byte
 	if req.Encoding == "base64" {
+		// 与 fs.writeFile 一致，在分配解码缓冲区前限制 base64 输入长度。
+		if len(req.Data) > maxFSFileSize*4/3+4 {
+			return "", fmt.Errorf("fs.appendFile: data exceeds %dMB limit", maxFSFileSize>>20)
+		}
 		content, err = base64.StdEncoding.DecodeString(req.Data)
 		if err != nil {
 			return "", fmt.Errorf("fs.appendFile: invalid base64: %w", err)
