@@ -12006,7 +12006,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "检查是否有可用的新版本",
+                "description": "检查后端当前通道是否有更新。省略 GitHub 代理时使用保存值，传空字符串时直连。非 Docker 环境也可检查。",
                 "consumes": [
                     "application/json"
                 ],
@@ -12017,18 +12017,20 @@ const docTemplate = `{
                     "系统升级"
                 ],
                 "summary": "检查更新",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "覆盖 GitHub 代理设置",
+                        "name": "github_proxy",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "成功返回更新检查结果",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
-                        }
-                    },
-                    "403": {
-                        "description": "非 Docker 环境不支持升级",
-                        "schema": {
-                            "$ref": "#/definitions/models.ErrorResponse"
                         }
                     },
                     "500": {
@@ -12115,7 +12117,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "开始升级到指定版本",
+                "description": "开始升级到指定版本。省略 github_proxy 时使用保存值，传空字符串时直连。",
                 "consumes": [
                     "application/json"
                 ],
@@ -12128,7 +12130,7 @@ const docTemplate = `{
                 "summary": "开始升级",
                 "parameters": [
                     {
-                        "description": "升级请求 {version_type: stable|dev}",
+                        "description": "升级请求，含 version_type（stable 或 dev）和可选 github_proxy",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -12267,7 +12269,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "获取正式版和测试版的版本信息",
+                "description": "获取正式版和测试版的版本信息。省略 GitHub 代理时使用保存值，传空字符串时直连。",
                 "consumes": [
                     "application/json"
                 ],
@@ -12278,6 +12280,14 @@ const docTemplate = `{
                     "系统升级"
                 ],
                 "summary": "获取可用版本信息",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "覆盖 GitHub 代理设置",
+                        "name": "github_proxy",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "成功返回版本信息",
@@ -12294,6 +12304,63 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "获取版本信息失败",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/upgrade/web-client": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "从固定的 Lynx 发布仓库读取指定通道的 version.json。使用已保存的 GitHub 代理，代理请求失败时重试直连。返回原始清单对象，含版本、通道、标签及资产列表。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统升级"
+                ],
+                "summary": "获取内嵌 Web 客户端发布清单",
+                "parameters": [
+                    {
+                        "enum": [
+                            "stable",
+                            "dev"
+                        ],
+                        "type": "string",
+                        "description": "客户端更新通道",
+                        "name": "channel",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lynx 发布清单",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "无效的更新通道",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "发布清单不存在",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "读取发布清单失败",
                         "schema": {
                             "$ref": "#/definitions/models.ErrorResponse"
                         }

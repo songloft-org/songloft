@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -45,12 +46,61 @@ func (h *UpgradeHandler) binaryTempPath() string {
 	return filepath.Join(h.dataDir, binaryTempName)
 }
 
+func (h *UpgradeHandler) savedGithubProxy() string {
+	var cfg githubProxySetting
+	if h.configService != nil && h.configService.GetJSON(githubProxyConfigKey, &cfg) == nil {
+		return cfg.Proxy
+	}
+	return ""
+}
+
+func (h *UpgradeHandler) checkGithubProxy(r *http.Request) string {
+	query := r.URL.Query()
+	if query.Has("github_proxy") {
+		return query.Get("github_proxy")
+	}
+	return h.savedGithubProxy()
+}
+
+// CheckWebUpdate 获取内嵌 Lynx Web 的发布清单
+// @Summary 获取内嵌 Web 客户端发布清单
+// @Description 从固定的 Lynx 发布仓库读取指定通道的 version.json。使用已保存的 GitHub 代理，代理请求失败时重试直连。返回原始清单对象，含版本、通道、标签及资产列表。
+// @Tags 系统升级
+// @Produce json
+// @Param channel query string true "客户端更新通道" Enums(stable, dev)
+// @Success 200 {object} map[string]interface{} "Lynx 发布清单"
+// @Failure 400 {object} models.ErrorResponse "无效的更新通道"
+// @Failure 404 {object} models.ErrorResponse "发布清单不存在"
+// @Failure 502 {object} models.ErrorResponse "读取发布清单失败"
+// @Security BearerAuth
+// @Router /upgrade/web-client [get]
+func (h *UpgradeHandler) CheckWebUpdate(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	channel := r.URL.Query().Get("channel")
+	if channel != "stable" && channel != "dev" {
+		respondError(w, http.StatusBadRequest, "无效的客户端更新通道", nil)
+		return
+	}
+	manifest, err := h.upgradeService.FetchWebVersionManifest(r.Context(), channel, h.savedGithubProxy())
+	if errors.Is(err, services.ErrVersionManifestUnavailable) {
+		respondError(w, http.StatusNotFound, "客户端发布源暂无版本清单", nil)
+		return
+	}
+	if err != nil {
+		slog.Warn("failed to fetch Web client update manifest", "channel", channel, "error", err)
+		respondError(w, http.StatusBadGateway, "无法读取客户端发布清单", nil)
+		return
+	}
+	respondJSON(w, http.StatusOK, manifest)
+}
+
 // GetVersions 获取可用版本信息
 // @Summary 获取可用版本信息
-// @Description 获取正式版和测试版的版本信息
+// @Description 获取正式版和测试版的版本信息。省略 GitHub 代理时使用保存值，传空字符串时直连。
 // @Tags 系统升级
 // @Accept json
 // @Produce json
+// @Param github_proxy query string false "覆盖 GitHub 代理设置"
 // @Success 200 {object} map[string]interface{} "成功返回版本信息"
 // @Failure 403 {object} models.ErrorResponse "非 Docker 环境不支持升级"
 // @Failure 500 {object} models.ErrorResponse "获取版本信息失败"
@@ -64,7 +114,7 @@ func (h *UpgradeHandler) GetVersions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 从查询参数获取 GitHub 代理前缀
-	githubProxy := r.URL.Query().Get("github_proxy")
+	githubProxy := h.checkGithubProxy(r)
 
 	// 获取正式版信息
 	stableInfo, stableErr := h.upgradeService.FetchVersionInfo("stable", githubProxy)
@@ -106,23 +156,23 @@ func (h *UpgradeHandler) GetVersions(w http.ResponseWriter, r *http.Request) {
 
 // CheckUpdate 检查是否有新版本
 // @Summary 检查更新
-// @Description 检查是否有可用的新版本
+// @Description 检查后端当前通道是否有更新。省略 GitHub 代理时使用保存值，传空字符串时直连。非 Docker 环境也可检查。
 // @Tags 系统升级
 // @Accept json
 // @Produce json
+// @Param github_proxy query string false "覆盖 GitHub 代理设置"
 // @Success 200 {object} map[string]interface{} "成功返回更新检查结果"
-// @Failure 403 {object} models.ErrorResponse "非 Docker 环境不支持升级"
 // @Failure 500 {object} models.ErrorResponse "检查更新失败"
 // @Security BearerAuth
 // @Router /upgrade/check [get]
 func (h *UpgradeHandler) CheckUpdate(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	isDocker := h.upgradeService.IsDockerEnvironment()
 
-	// 从查询参数获取 GitHub 代理前缀
-	githubProxy := r.URL.Query().Get("github_proxy")
+	githubProxy := h.checkGithubProxy(r)
 
 	// 检查更新
-	updates, err := h.upgradeService.CheckForUpdates(githubProxy)
+	updates, err := h.upgradeService.CheckForUpdates(r.Context(), githubProxy)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "检查更新失败", err)
 		return
@@ -163,11 +213,11 @@ func (h *UpgradeHandler) CheckUpdate(w http.ResponseWriter, r *http.Request) {
 
 // StartUpgrade 开始升级
 // @Summary 开始升级
-// @Description 开始升级到指定版本
+// @Description 开始升级到指定版本。省略 github_proxy 时使用保存值，传空字符串时直连。
 // @Tags 系统升级
 // @Accept json
 // @Produce json
-// @Param request body map[string]string true "升级请求 {version_type: stable|dev}"
+// @Param request body map[string]string true "升级请求，含 version_type（stable 或 dev）和可选 github_proxy"
 // @Success 200 {object} models.SuccessResponse "升级已开始"
 // @Failure 400 {object} models.ErrorResponse "请求参数错误"
 // @Failure 403 {object} models.ErrorResponse "非 Docker 环境不支持升级"
@@ -183,8 +233,8 @@ func (h *UpgradeHandler) StartUpgrade(w http.ResponseWriter, r *http.Request) {
 
 	// 解析请求
 	var req struct {
-		VersionType string `json:"version_type"`
-		GithubProxy string `json:"github_proxy"`
+		VersionType string  `json:"version_type"`
+		GithubProxy *string `json:"github_proxy"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "无效的请求参数", err)
@@ -203,8 +253,14 @@ func (h *UpgradeHandler) StartUpgrade(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 在后台执行升级
+	githubProxy := ""
+	if req.GithubProxy == nil {
+		githubProxy = h.savedGithubProxy()
+	} else {
+		githubProxy = *req.GithubProxy
+	}
 	go func() {
-		if err := h.upgradeService.UpgradeBinary(req.VersionType, req.GithubProxy); err != nil {
+		if err := h.upgradeService.UpgradeBinary(req.VersionType, githubProxy); err != nil {
 			// 升级失败，错误信息已在 UpgradeProgress 中记录
 		}
 	}()
@@ -273,12 +329,7 @@ func (h *UpgradeHandler) GetUpgradeProgress(w http.ResponseWriter, r *http.Reque
 // @Security BearerAuth
 // @Router /settings/github-proxy [get]
 func (h *UpgradeHandler) GetGithubProxySetting(w http.ResponseWriter, r *http.Request) {
-	var cfg githubProxySetting
-	if err := h.configService.GetJSON(githubProxyConfigKey, &cfg); err != nil {
-		respondJSON(w, http.StatusOK, githubProxySetting{Proxy: ""})
-		return
-	}
-	respondJSON(w, http.StatusOK, cfg)
+	respondJSON(w, http.StatusOK, githubProxySetting{Proxy: h.savedGithubProxy()})
 }
 
 // UpdateGithubProxySetting 保存 GitHub 更新代理配置

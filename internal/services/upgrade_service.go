@@ -1,9 +1,11 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"debug/elf"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -22,8 +24,11 @@ import (
 
 const (
 	// GitHub Release 版本文件 URL
-	stableVersionURL = "https://github.com/songloft-org/songloft/releases/latest/download/version.json"
-	devVersionURL    = "https://github.com/songloft-org/songloft/releases/download/dev/version.json"
+	stableVersionURL        = "https://github.com/songloft-org/songloft/releases/latest/download/version.json"
+	devVersionURL           = "https://github.com/songloft-org/songloft/releases/download/dev/version.json"
+	stableWebVersionURL     = "https://github.com/songloft-org/songloft-player-lynx/releases/latest/download/version.json"
+	devWebVersionURL        = "https://github.com/songloft-org/songloft-player-lynx/releases/download/dev/version.json"
+	maxVersionManifestBytes = 128 * 1024
 
 	versionTypeStable = "stable"
 	versionTypeDev    = "dev"
@@ -36,6 +41,8 @@ const (
 	binaryBackup = "/app/data/songloft.backup"
 	binaryTemp   = "/app/data/songloft.new"
 )
+
+var ErrVersionManifestUnavailable = errors.New("version manifest unavailable")
 
 // UpgradeService 升级服务
 type UpgradeService struct {
@@ -65,6 +72,10 @@ func (s *UpgradeService) IsDockerEnvironment() bool {
 // FetchVersionInfo 获取指定版本的信息
 // proxyPrefix 为 GitHub 代理前缀，为空则直连；代理请求失败时自动降级直连重试一次
 func (s *UpgradeService) FetchVersionInfo(versionType string, proxyPrefix string) (*models.RemoteVersionInfo, error) {
+	return s.fetchVersionInfo(context.Background(), versionType, proxyPrefix)
+}
+
+func (s *UpgradeService) fetchVersionInfo(ctx context.Context, versionType, proxyPrefix string) (*models.RemoteVersionInfo, error) {
 	var rawURL string
 	switch versionType {
 	case versionTypeStable:
@@ -75,25 +86,59 @@ func (s *UpgradeService) FetchVersionInfo(versionType string, proxyPrefix string
 		return nil, fmt.Errorf("invalid version type: %s", versionType)
 	}
 
-	// 检查更新只拉取很小的 version.json，用独立的短超时避免网络不通时长时间转圈
-	// （下载二进制的 DownloadBinary 仍复用 httpClient 的 10 分钟超时）
-	resp, err := httputil.GetWithGithubProxyFallback(context.Background(), s.httpClient, rawURL, proxyPrefix,
+	raw, err := s.fetchVersionManifest(ctx, rawURL, proxyPrefix)
+	if err != nil {
+		return nil, err
+	}
+	var versionInfo models.RemoteVersionInfo
+	if err := json.Unmarshal(raw, &versionInfo); err != nil {
+		return nil, fmt.Errorf("failed to decode version info: %w", err)
+	}
+	if strings.TrimSpace(versionInfo.Version) == "" {
+		return nil, errors.New("version manifest is missing the version")
+	}
+	return &versionInfo, nil
+}
+
+// FetchWebVersionManifest reads the Lynx Web release attachment for a fixed channel.
+func (s *UpgradeService) FetchWebVersionManifest(ctx context.Context, channel, proxyPrefix string) (json.RawMessage, error) {
+	switch channel {
+	case versionTypeStable:
+		return s.fetchVersionManifest(ctx, stableWebVersionURL, proxyPrefix)
+	case versionTypeDev:
+		return s.fetchVersionManifest(ctx, devWebVersionURL, proxyPrefix)
+	default:
+		return nil, fmt.Errorf("invalid version type: %s", channel)
+	}
+}
+
+func (s *UpgradeService) fetchVersionManifest(ctx context.Context, rawURL, proxyPrefix string) (json.RawMessage, error) {
+	resp, err := httputil.GetWithGithubProxyFallback(ctx, s.httpClient, rawURL, proxyPrefix,
 		httputil.GithubGetOptions{AttemptTimeout: 12 * time.Second})
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch version info: %w", err)
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, ErrVersionManifestUnavailable
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("failed to fetch version info: status code %d", resp.StatusCode)
 	}
 
-	var versionInfo models.RemoteVersionInfo
-	if err := json.NewDecoder(resp.Body).Decode(&versionInfo); err != nil {
-		return nil, fmt.Errorf("failed to decode version info: %w", err)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxVersionManifestBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read version info: %w", err)
 	}
-
-	return &versionInfo, nil
+	if len(raw) > maxVersionManifestBytes {
+		return nil, errors.New("version manifest is too large")
+	}
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '{' || !json.Valid(raw) {
+		return nil, errors.New("version manifest is not a JSON object")
+	}
+	return raw, nil
 }
 
 // normalizeVersion 去掉版本号前缀 "v"，方便比较
@@ -255,11 +300,11 @@ func (s *UpgradeService) isNewerVersion(versionType string, remoteInfo *models.R
 // CheckForUpdates 检查是否有可用更新
 // proxyPrefix 为 GitHub 代理前缀，为空则直连
 // 拉取失败（网络不通 / 超时 / 非 200）会返回错误，避免上层把失败误判为「已是最新」
-func (s *UpgradeService) CheckForUpdates(proxyPrefix string) (map[string]*models.RemoteVersionInfo, error) {
+func (s *UpgradeService) CheckForUpdates(ctx context.Context, proxyPrefix string) (map[string]*models.RemoteVersionInfo, error) {
 	result := make(map[string]*models.RemoteVersionInfo)
 	versionType := s.CurrentVersionType()
 
-	versionInfo, err := s.FetchVersionInfo(versionType, proxyPrefix)
+	versionInfo, err := s.fetchVersionInfo(ctx, versionType, proxyPrefix)
 	if err != nil {
 		return nil, err
 	}

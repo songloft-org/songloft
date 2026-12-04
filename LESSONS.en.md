@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Report a failed backend update check when the version is missing
+
+- Scope is [songloft-org/songloft#613](https://github.com/songloft-org/songloft/issues/613), baseline `b8cb2e43`. An upstream HTTP 200 can carry no version, which may be compared as up to date. Check the response size, JSON type, and version field before comparing versions. Return an explicit error so the client can retry.
+- The embedded Web manifest endpoint reads the stable or dev attachment from the fixed Lynx repository. Go regression tests use an HTTP fixture to verify both fixed paths, missing attachments, non-success statuses, invalid JSON, and the size limit. Seen 1× (2026-12-04).
+
 ### Rotate refresh tokens in one database transaction
 
 - Scope is [songloft-org/songloft#610](https://github.com/songloft-org/songloft/pull/610), baseline `128ff41`. Conditionally consume the old token and insert the new pair in the same transaction, preserving the session ID from the verified JWT. A real SQLite trigger fails the second insert to check that the first insert rolls back and the old token remains usable. A file-backed test checks that only one concurrent refresh succeeds. Return 5xx for temporary storage errors so clients can keep their credentials. Seen 1× (2026-12-04).

@@ -418,6 +418,7 @@ func (a *App) setupAPIV1Router() {
 			// 升级管理模块
 			r.Get("/upgrade/versions", upgradeHandler.GetVersions)
 			r.Get("/upgrade/check", upgradeHandler.CheckUpdate)
+			r.Get("/upgrade/web-client", upgradeHandler.CheckWebUpdate)
 			r.Post("/upgrade/start", upgradeHandler.StartUpgrade)
 			r.Post("/upgrade/upload", upgradeHandler.UploadBinary)
 			r.Post("/upgrade/upload/confirm", upgradeHandler.ConfirmUploadUpgrade)

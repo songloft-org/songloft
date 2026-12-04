@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/binary"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,86 @@ import (
 	"songloft/internal/models"
 	"songloft/internal/version"
 )
+
+func TestFetchWebVersionManifest(t *testing.T) {
+	const github = "/https://github.com/songloft-org/songloft-player-lynx/releases/"
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case github + "latest/download/version.json":
+			_, _ = w.Write([]byte(`{"version":"2.13.14","channel":"stable","assets":[]}`))
+		case github + "download/dev/version.json":
+			_, _ = w.Write([]byte(`{"version":"dev","channel":"dev","assets":[]}`))
+		default:
+			t.Errorf("did not request a fixed Lynx release attachment: %s", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer proxy.Close()
+
+	service := NewUpgradeService()
+	for _, channel := range []string{"stable", "dev"} {
+		t.Run(channel, func(t *testing.T) {
+			raw, err := service.FetchWebVersionManifest(t.Context(), channel, proxy.URL)
+			if err != nil || !strings.Contains(string(raw), `"channel":"`+channel+`"`) {
+				t.Fatalf("manifest = %s, err = %v", raw, err)
+			}
+		})
+	}
+	if _, err := service.FetchWebVersionManifest(t.Context(), "preview", proxy.URL); err == nil {
+		t.Fatal("unsupported channel was accepted")
+	}
+}
+
+func TestVersionManifestRejectsBadResponses(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+	}{
+		{name: "unpublished", status: http.StatusNotFound},
+		{name: "rate limited", status: http.StatusTooManyRequests},
+		{name: "invalid JSON", status: http.StatusOK, body: `{"version":`},
+		{name: "unexpected type", status: http.StatusOK, body: `null`},
+		{name: "oversized", status: http.StatusOK, body: `{"data":"` + strings.Repeat("x", maxVersionManifestBytes) + `"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer upstream.Close()
+
+			raw, err := NewUpgradeService().fetchVersionManifest(t.Context(), upstream.URL, "")
+			if raw != nil || err == nil || errors.Is(err, ErrVersionManifestUnavailable) != (tc.status == http.StatusNotFound) {
+				t.Fatalf("manifest = %q, err = %v", raw, err)
+			}
+		})
+	}
+}
+
+func TestCheckForUpdatesRejectsMissingVersionAndCanRetry(t *testing.T) {
+	withVersionInfo(t, "2.13.14", "abc123", "2026-12-04_00:00:00", "")
+	calls := 0
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/"+stableVersionURL {
+			t.Errorf("unexpected backend release path: %s", r.URL.Path)
+		}
+		calls++
+		if calls == 1 {
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"version":"2.13.14"}`))
+	}))
+	defer proxy.Close()
+
+	service := NewUpgradeService()
+	if updates, err := service.CheckForUpdates(t.Context(), proxy.URL); updates != nil || err == nil {
+		t.Fatalf("missing version: updates = %+v, err = %v", updates, err)
+	}
+	if updates, err := service.CheckForUpdates(t.Context(), proxy.URL); len(updates) != 0 || err != nil {
+		t.Fatalf("retry: updates = %+v, err = %v", updates, err)
+	}
+}
 
 func TestUpgradePlatformSuffix(t *testing.T) {
 	for arch, suffix := range map[string]string{"amd64": "amd64", "arm64": "arm64", "arm": "armv7"} {
