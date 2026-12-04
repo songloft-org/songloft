@@ -294,6 +294,8 @@ static/              # 静态资源目录（可选）
 - 插件列表 API 以 snake_case 的 `render_engine` 字段返回该值
 - 该字段可随版本改：不想再用 Lynx 就发一个把它改回 `webview`（或删掉）的新版本
 
+普通网页插件应提供自己的 `static/index.html`，可用 `@songloft/client-sdk` 与宿主通信。Flutter Web 主界面可通过同源 iframe 打开这类已安装插件，也可将插件加入导航栏。渲染方式取决于插件的清单和入口页；已有 Lynx 插件要提供普通网页界面时，需要随插件分发实际的 HTML 和 JavaScript。
+
 #### 什么时候该声明 `lynx`
 
 **只有使用 ReactLynx 开发并经过实测的插件才声明。** Lynx 是完全不同于 WebView 的渲染路径——插件 UI 使用 ReactLynx 编写，编译产物为 `.lynx.bundle`，宿主通过 Lynx `<frame>` 元素原生加载。
@@ -317,7 +319,7 @@ static/
 
 **与宿主通信**：Lynx 插件不使用 `window.SongloftPlugin` / `@songloft/client-sdk`（那些是 WebView 专用），而是通过 `@songloft/lynx-plugin-sdk` 提供的 `invokeHost` / `onPlayerState` / `onThemeChange` 等 API，底层走 `NativeModules.SongloftPluginBridge` 原生桥。
 
-**回退机制**：不支持 Lynx 的客户端（如 Flutter 版本）会打开 `index.html`，由 web-core 加载 `.web.bundle` 在 WebView 中渲染——功能等价，只是失去原生性能优势。
+Flutter 等客户端回退时会打开 `index.html`，由 Lynx Web Core 在系统 WebView 或 Flutter Web 的 iframe 中加载并渲染 `.web.bundle`。Web Core 会探测 WebAssembly 能力并选择解码器，Songloft 发布包提供其中的非 SIMD 路径。页面启动还取决于宿主 WebView 的 JavaScript、Worker 和 iframe 支持，当前没有单独发布的 Lynx legacy 包，也没有在启动失败时自动切换至普通 HTML 的机制。
 
 服务端按内嵌内容为 Lynx 回退页引用的宿主桥接脚本和模块生成版本 URL。插件可在回退页的桥接脚本标签上通过 `data-songloft-lynx-bundle` 声明自己的 Web bundle 地址，例如 `static/main.web.bundle?v=<内容哈希>`。相对地址以插件页面的 `<base>` 为基准，未声明时使用原有固定地址。
 

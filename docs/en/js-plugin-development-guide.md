@@ -294,6 +294,8 @@ Native clients have two paths for rendering a plugin UI: the system WebView, and
 - The plugin list API returns the value in the snake_case field `render_engine`
 - The field can change between versions: to stop using Lynx, publish a new version that sets it back to `webview` (or drops it)
 
+An HTML plugin ships its own `static/index.html` and can use `@songloft/client-sdk` to communicate with the host. Flutter Web can open these installed plugins in a same-origin iframe and add them to its navigation bar. The plugin's manifest and entry page determine how it renders. An existing Lynx plugin needs to ship the HTML and JavaScript for any plain web interface it provides.
+
 #### When to declare `lynx`
 
 **Only declare it for plugins built with ReactLynx that have been tested end-to-end.** Lynx is a completely different rendering path from WebView — the plugin UI is authored in ReactLynx, compiled to a `.lynx.bundle`, and loaded natively by the host via the Lynx `<frame>` element.
@@ -317,7 +319,7 @@ static/
 
 **Host communication**: Lynx plugins do NOT use `window.SongloftPlugin` / `@songloft/client-sdk` (those are WebView-only). Instead, use `@songloft/lynx-plugin-sdk`'s `invokeHost` / `onPlayerState` / `onThemeChange` APIs, which communicate via the `NativeModules.SongloftPluginBridge` native bridge.
 
-**Fallback mechanism**: Clients that don't support Lynx (e.g. Flutter-based builds) open `index.html`, which bootstraps web-core to load `.web.bundle` in a WebView — functionally equivalent, just without native performance benefits.
+Flutter and similar clients open `index.html` as a fallback. Lynx Web Core loads and renders the `.web.bundle` inside the system WebView or Flutter Web iframe. Web Core detects WebAssembly capabilities to select a decoder, and Songloft releases include the non-SIMD path. Startup also depends on the host WebView's JavaScript, Worker, and iframe support. Songloft currently ships no separate legacy Lynx build and has no automatic switch to plain HTML when Lynx startup fails.
 
 The server versions the bridge script and module URLs by embedded content. Plugins can declare their own Web bundle URL on the fallback page’s bridge script tag with `data-songloft-lynx-bundle`, for example `static/main.web.bundle?v=<content-hash>`. Relative URLs resolve against the plugin page’s `<base>`. When omitted, the shim uses the original fixed URL.
 

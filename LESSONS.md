@@ -10,6 +10,10 @@
 
 ## 条目
 
+### 用运行时实际选择的 WASM 判断 Lynx 兼容性
+
+- 在 [songloft-org/songloft#616](https://github.com/songloft-org/songloft/issues/616) 中，v2.13.14 预加载了多种 WASM。定位启动问题时，核对运行时选择的解码器、首屏渲染和失败阶段。用 Docker Chrome 121 令 SIMD 探测返回 false 后，发布镜像加载 `legacy-wasm-js.js` 和 `8585c2144c.module.wasm`，主页面显示登录框，MIoT 的 HTML 回退页也渲染出内容。飞牛 App 的 iOS 16.3 真机待复测。Seen 1× (2026-12-04)。
+
 ### 后端更新检查在版本缺失时要返回失败
 
 - 范围为 [songloft-org/songloft#613](https://github.com/songloft-org/songloft/issues/613)，基线 `b8cb2e43`。上游可返回 HTTP 200 但缺少版本号，空版本可能被比较成「已是最新」。先检查响应大小、JSON 类型与版本字段，再比较版本。检查失败时保留明确的错误响应，让客户端能直接重试。

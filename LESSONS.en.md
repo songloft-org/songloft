@@ -10,6 +10,10 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Check which WASM module Lynx actually selects
+
+- In [songloft-org/songloft#616](https://github.com/songloft-org/songloft/issues/616), v2.13.14 preloaded several WASM modules. When diagnosing startup, check the decoder that the runtime selects, the first rendered content, and the startup stage. With the SIMD probe forced to return false in Docker Chrome 121, the release image loaded `legacy-wasm-js.js` and `8585c2144c.module.wasm`. The main page showed the sign-in fields, and the MIoT HTML fallback rendered content. The FN App on a physical iOS 16.3 device still needs a retest. Seen 1× (2026-12-04).
+
 ### Report a failed backend update check when the version is missing
 
 - Scope is [songloft-org/songloft#613](https://github.com/songloft-org/songloft/issues/613), baseline `b8cb2e43`. An upstream HTTP 200 can carry no version, which may be compared as up to date. Check the response size, JSON type, and version field before comparing versions. Return an explicit error so the client can retry.
