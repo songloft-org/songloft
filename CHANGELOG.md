@@ -6,6 +6,70 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.13.15] - 2026-12-04
+### :sparkles: New Features
+- [`3829f98`](https://github.com/songloft-org/songloft/commit/3829f9899548f0ff3f7ea21f025689136904e63f) - **download**: 自动下载应用插件格式转换规则 *(commit by [@edwinhuish](https://github.com/edwinhuish))*
+- [`32d5a71`](https://github.com/songloft-org/songloft/commit/32d5a71be08326196eeec0ecda187baf54606cd6) - **client**: 同步移动端 HTML 插件标签页状态保留 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`b74038c`](https://github.com/songloft-org/songloft/commit/b74038c50bae139d709b38f121bb5b826e3189c4) - **plugin**: 统一 TCP 与 HTTP 的插件出站限制 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`4cbbc4e`](https://github.com/songloft-org/songloft/commit/4cbbc4e25d78768f38a63773a7aa1b290895392e) - **playlist**: 汇总歌单时长并同步播放器改动 *(commit by [@hanxi](https://github.com/hanxi))*
+
+### :bug: Bug Fixes
+- [`c8601e4`](https://github.com/songloft-org/songloft/commit/c8601e403e34e7116ec2a72a4794a0dc679034c7) - **web**: 同步 Lynx 旧版 WebKit 启动修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`48c3c44`](https://github.com/songloft-org/songloft/commit/48c3c4454c1bdbdc4671bc9defdaa1c09b031e8f) - **web**: 同步 Lynx 登录页交互诊断 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`32105a6`](https://github.com/songloft-org/songloft/commit/32105a67f75c8e5ba2d9a258599b83c0b5464007) - **web**: 同步 Lynx Worker 异常诊断 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`d8917e0`](https://github.com/songloft-org/songloft/commit/d8917e0a57d04d4ced5155bca1b854b4a1d38d23) - **web**: 同步 Lynx Worker 属性代理诊断 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`6299df8`](https://github.com/songloft-org/songloft/commit/6299df8104e98a1885f4731dff9e88eaab9d6997) - **metadata**: 修正 ISO-BMFF 容器被误判为 mov *(commit by [@edwinhuish](https://github.com/edwinhuish))*
+- [`7b5e8c7`](https://github.com/songloft-org/songloft/commit/7b5e8c75e0f5548255714e75153876177369b0a6) - **web**: 同步旧版 WebKit 登录控件修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`ce83f41`](https://github.com/songloft-org/songloft/commit/ce83f41f52abaf23240056fca55a9ce6c076f945) - **download**: 校正自动下载格式匹配与转码落库一致性 *(commit by [@edwinhuish](https://github.com/edwinhuish))*
+- [`ce84f81`](https://github.com/songloft-org/songloft/commit/ce84f8168ab68b920f3401652569ca3e486a22da) - **metadata**: 修正显式音频下载与 ISO-BMFF 容器扩展名 *(commit by [@edwinhuish](https://github.com/edwinhuish))*
+- [`2cb05c4`](https://github.com/songloft-org/songloft/commit/2cb05c4086823fea3ed5624d03b8a45fbfb9c752) - **download**: 修正自动下载格式与并发落盘，更新 SDK 至 v2.27.0 ([#605](https://github.com/songloft-org/songloft/pull/605), [#606](https://github.com/songloft-org/songloft/pull/606)) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`dcfd28b`](https://github.com/songloft-org/songloft/commit/dcfd28b5bc1a9305d9720e392d66168fb4ff5e0b) - **client**: 同步歌词页返回时保留插件状态的修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`079f30c`](https://github.com/songloft-org/songloft/commit/079f30c27ee795f9a79d2b72cef4d8323e3a41a7) - **web**: 同步旧版 WebKit 首页布局修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`9471356`](https://github.com/songloft-org/songloft/commit/9471356cf1721dc45d5593aed874a4ad7557051e) - **web**: 同步 Lynx 旧版 WebKit 触摸修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`6655258`](https://github.com/songloft-org/songloft/commit/66552585dde02d386949727f6e6201ad47b4ec7a) - **jsplugin**: 商店刷新默认继承 GitHub 代理 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`138c886`](https://github.com/songloft-org/songloft/commit/138c8862a2156798d32f5cc9d186affad3090f1d) - **ci**: 为 Lynx Android Bundle 启用 Gradle 缓存 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`9fa3c23`](https://github.com/songloft-org/songloft/commit/9fa3c23a36ad37d7c61dbe6d542df966e9e3391e) - **web**: 同步 Lynx 插件升级缓存修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`b2ed5d7`](https://github.com/songloft-org/songloft/commit/b2ed5d719c5b2ea81e088bc854ce2ca0ec68a0a0) - **web**: 同步 Lynx 曲库滚动兼容修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`52b8b95`](https://github.com/songloft-org/songloft/commit/52b8b952382d07c8fc35c83d2efc96d3b8fe224e) - **ci**: 缓存 Flutter Android Bundle 的 Gradle 依赖 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`3c9c5ea`](https://github.com/songloft-org/songloft/commit/3c9c5eadb83549c494bbd1c7cd13780b2bdf41ec) - **client**: 同步 Lynx 插件音效与播放菜单修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`dbe9b21`](https://github.com/songloft-org/songloft/commit/dbe9b219060c01732066823699469923977f572c) - **client**: 同步 Lynx 歌词与播放器回归修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`8e76236`](https://github.com/songloft-org/songloft/commit/8e76236b5473663ddec610b23d6cdef03716a68d) - **plugin**: 加固插件运行时并修正缓存淘汰 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`6297cdb`](https://github.com/songloft-org/songloft/commit/6297cdb8874a1dfebb8d7497a79c785ba53b10ae) - **bundle**: 同步 Flutter 首页收藏开关修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`d0165cd`](https://github.com/songloft-org/songloft/commit/d0165cdae4ba77c83e59b6834e69af1f281e1fb8) - **auth**: 修复会话轮换并加固歌单备份 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`8484153`](https://github.com/songloft-org/songloft/commit/848415358b44a7fa0341ed55a7cec0ac09f4da7a) - **web**: 同步 Lynx 主线程启动修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`9438eb0`](https://github.com/songloft-org/songloft/commit/9438eb043e1c1322227afffc95ae894ddf48a419) - **upgrade**: 为内嵌网页提供同源客户端发布清单 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`04ef32b`](https://github.com/songloft-org/songloft/commit/04ef32be04c2ceef8e06b6ef2fb08e1d1f841664) - **radio**: 批量探测完成后原子保存电台模式 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`83db3f3`](https://github.com/songloft-org/songloft/commit/83db3f3616e97d1835ee3ec3b896fc3280802a57) - **playback**: 修复电台重新识别和歌单保存重试 *(commit by [@hanxi](https://github.com/hanxi))*
+
+### :white_check_mark: Tests
+- [`20fb572`](https://github.com/songloft-org/songloft/commit/20fb572f1078e8803300af1e30f9fcfcaf7801a8) - **metadata**: 覆盖 ISO-BMFF 容器格式识别 *(commit by [@edwinhuish](https://github.com/edwinhuish))*
+
+### :construction_worker: Build System
+- [`45ebac1`](https://github.com/songloft-org/songloft/commit/45ebac18b5ac85392023fa2ec274b0d09b9ad449) - **release**: 支持自托管 Mac 构建 Flutter Apple Bundle *(commit by [@hanxi](https://github.com/hanxi))*
+
+### :memo: Documentation Changes
+- [`0420b7e`](https://github.com/songloft-org/songloft/commit/0420b7e2d3994ad75fc82e9c4c4dfc2f8fc81d5b) - update CHANGELOG for v2.13.14 *(commit by [@github-actions[bot]](https://github.com/apps/github-actions))*
+- [`a313ac9`](https://github.com/songloft-org/songloft/commit/a313ac9b5283c29fe571cd98157a0ed378075d00) - **api**: 明确目录整理请求与预览的路径格式 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`2cd19a9`](https://github.com/songloft-org/songloft/commit/2cd19a99ec22bfcc0b5bb3bf867dd57e7542c83a) - **screenshots**: 更新 Lynx Web 多分辨率截图 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`159899a`](https://github.com/songloft-org/songloft/commit/159899a23cbf680cc6cf545fc11586bdeacf5fa4) - **ci**: 记录 Flutter Windows 依赖下载排查 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`7bfcd38`](https://github.com/songloft-org/songloft/commit/7bfcd38c62e706429eae16ad970f90a1d430be76) - **lessons**: 记录自动下载格式匹配与转码超时经验 *(commit by [@edwinhuish](https://github.com/edwinhuish))*
+- [`e00f919`](https://github.com/songloft-org/songloft/commit/e00f9195ee8c30f0b098655eddeb68b5670b5317) - **ci**: 记录子模块推送检查和 Gradle 缓存经验 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`d22cb6f`](https://github.com/songloft-org/songloft/commit/d22cb6fa750b9cba1429034912c95a3d8723e850) - **miot**: 同步旧版 WebKit 歌单加载排查记录 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`3d751d1`](https://github.com/songloft-org/songloft/commit/3d751d1c864516f2fe6b935aceb3e0b0a37f8352) - **plugin**: 说明 Lynx 非 SIMD 路径与 HTML 插件兼容 *(commit by [@hanxi](https://github.com/hanxi))*
+
+### :wrench: Chores
+- [`ce34ec3`](https://github.com/songloft-org/songloft/commit/ce34ec32a39cc437f964257c61f3673682374759) - **plugins**: 同步智能音箱 v2026.12.1.0 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`6da6359`](https://github.com/songloft-org/songloft/commit/6da6359f4b36b989b75a95707425c735b60cf07d) - **web**: 同步 Lynx 曲库滚动诊断 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`0948628`](https://github.com/songloft-org/songloft/commit/0948628b7a3d295a9ab03b49d8d0585de5ed36f0) - **plugins**: 同步智能音箱 v2026.12.2.3 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`dd0bfa3`](https://github.com/songloft-org/songloft/commit/dd0bfa3cc17e8ecdc4934ccd7631ed41d8c66f56) - **plugins**: 同步智能音箱 v2026.12.3.0 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`128ff41`](https://github.com/songloft-org/songloft/commit/128ff415927007473d08d9bc70324f0df1b860cd) - **bundle**: 同步 Lynx HarmonyOS 发布契约测试 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`cf2d9fd`](https://github.com/songloft-org/songloft/commit/cf2d9fdbba369aa813d677e8180cb408281ff8e8) - **plugins**: 同步智能音箱 v2026.12.4.0 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`a56232d`](https://github.com/songloft-org/songloft/commit/a56232d5f20adf14a2ae007d686386efb0b02b23) - **frontend**: 同步 Lynx 长列表滚动修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`b8cb2e4`](https://github.com/songloft-org/songloft/commit/b8cb2e43f8df5dc4751498adea84d7d939c807a8) - **frontend**: 同步 Lynx 安卓插件文件选择修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`31daa47`](https://github.com/songloft-org/songloft/commit/31daa4732ea1dae4f0476484eb390e0e32d67625) - **clients**: 同步 Flutter 与 Lynx 客户端发布版本 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`0b30a75`](https://github.com/songloft-org/songloft/commit/0b30a7561237e11daf73892d9265427335bef7fc) - release version 2.13.15 *(commit by [@hanxi](https://github.com/hanxi))*
+
+
 ## [v2.13.14] - 2026-11-30
 ### :sparkles: New Features
 - [`0128495`](https://github.com/songloft-org/songloft/commit/01284955a6e1272b2dfb0fb03b2dcadca5f2c831) - **clients**: 同步 GitHub 发现插件图标 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -2597,3 +2661,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [v2.13.12]: https://github.com/songloft-org/songloft/compare/v2.13.11...v2.13.12
 [v2.13.13]: https://github.com/songloft-org/songloft/compare/v2.13.12...v2.13.13
 [v2.13.14]: https://github.com/songloft-org/songloft/compare/v2.13.13...v2.13.14
+[v2.13.15]: https://github.com/songloft-org/songloft/compare/v2.13.14...v2.13.15
