@@ -10,6 +10,11 @@
 
 ## 条目
 
+### 自托管 Apple Bundle 要验证 Xcode 与部署目标
+
+- `45ebac1` 的 Flutter Apple Bundle 在自托管 Mac 使用 Flutter 3.44.6 和 Xcode 27.1 时，`lipo -verify_arch` 同时校验两个架构失败，逐一校验都通过。换用 Xcode 26.6 命令行工具的 `lipo` 后，Xcode 27.1 仍因 macOS 10.15 部署目标低于其支持的 12.0 拒绝编译。 [自托管构建](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145224824336) · [Flutter 上游修复](https://github.com/flutter/flutter/pull/188625)
+- 保留当前部署目标时，选择带 Xcode 26.6 的构建环境。同一 SHA 改用 GitHub 托管 `macos-latest` 重跑后，macOS 与 iOS Bundle 均通过。Seen 1× (2026-12-05)。 [托管重跑](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145242553605)
+
 ### 保存队列要能重试第一次创建请求
 
 - Flutter `328ce50` 和 Lynx `07178b26` 在创建歌单已提交、响应丢失时留下空歌单，同名重试返回 409。客户端在首次发送前保存队列和 `request_id`。后端在同一事务内绑定请求参数和歌单 ID，重试返回原歌单，避免按名称误接其他歌单。

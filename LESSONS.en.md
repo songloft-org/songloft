@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Verify Xcode and deployment targets on self-hosted Apple Bundle runners
+
+- The Flutter Apple Bundle at `45ebac1` used Flutter 3.44.6 and Xcode 27.1 on a self-hosted Mac. Running `lipo -verify_arch` on both architectures together failed, while checking each separately passed. The `lipo` from Xcode 26.6 Command Line Tools cleared that check, after which Xcode 27.1 rejected the macOS 10.15 deployment target because it requires 12.0 or later. [Self-hosted build](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145224824336) · [Upstream Flutter fix](https://github.com/flutter/flutter/pull/188625)
+- Use a build environment with Xcode 26.6 to keep the current deployment target. Both Apple Bundles passed on GitHub-hosted `macos-latest` when retried at the same SHA. Seen 1× (2026-12-05). [Hosted retry](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145242553605)
+
 ### Retry the first creation request when saving a queue
 
 - Flutter `328ce50` and Lynx `07178b26` left an empty playlist when the creation committed but its response was lost. Retrying the same name returned 409. Save the queue and `request_id` before sending the first request. Bind the creation parameters and playlist ID in one backend transaction so a retry returns the original playlist and cannot attach to a different playlist by name.
