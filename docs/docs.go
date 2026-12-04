@@ -6587,6 +6587,95 @@ const docTemplate = `{
                 }
             }
         },
+        "/settings/plugin-network-restriction": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "获取后端插件 TCP、fetch 和 httpStream 共用的出站限制开关，默认关闭。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "JS插件管理"
+                ],
+                "summary": "获取插件出站限制",
+                "responses": {
+                    "200": {
+                        "description": "当前开关",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.pluginNetworkRestrictionSetting"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "启用后，插件 TCP、fetch 和 httpStream 只有在命中私网代理白名单时才可访问私网等非公网地址。新连接和新请求即时生效，已有连接和请求可以继续。启用时拒绝无法确认目标地址的代理请求。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "JS插件管理"
+                ],
+                "summary": "更新插件出站限制",
+                "parameters": [
+                    {
+                        "description": "启用或关闭限制",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.pluginNetworkRestrictionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "保存后的开关",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.pluginNetworkRestrictionSetting"
+                        }
+                    },
+                    "400": {
+                        "description": "请求格式错误或缺少 enabled",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "插件凭证无权修改设置",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "保存配置失败",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/settings/plugin-order": {
             "get": {
                 "security": [
@@ -6742,7 +6831,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "获取「允许 /proxy 代理的私网地址」白名单。默认空数组：私网 / 回环 / 链路本地地址一律拒绝（SSRF 防护）。每条为单个 IP（如 192.168.1.100）或 CIDR 网段（如 192.168.1.0/24）。仅影响通用 /proxy 端点，不影响 HLS 反代。",
+                "description": "获取通用资源代理与插件出站限制共用的私网白名单。默认为空数组。每条为单个 IP 或 CIDR 网段。插件仅在启用出站限制时使用此名单。",
                 "produces": [
                     "application/json"
                 ],
@@ -6765,7 +6854,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "覆盖式更新私网代理白名单。每条须为单个 IP（IPv4/IPv6）或 CIDR 网段；空白条目自动忽略。任一条目非法返回 400。设置后，目标解析到的私网地址若被白名单覆盖，/proxy 即放行（用于「公网 Songloft 代理内网 WebDAV」等场景）。",
+                "description": "覆盖式更新私网代理白名单。每条须为单个 IP（IPv4/IPv6）或 CIDR 网段，空白条目自动忽略，非法条目返回 400。插件出站限制启用时，新连接和请求也使用更新后的名单。",
                 "consumes": [
                     "application/json"
                 ],
@@ -6796,6 +6885,15 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "请求格式错误或含非法条目",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "插件凭证无权修改白名单",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -12664,6 +12762,25 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "handlers.pluginNetworkRestrictionRequest": {
+            "type": "object",
+            "required": [
+                "enabled"
+            ],
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "handlers.pluginNetworkRestrictionSetting": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
                 }
             }
         },

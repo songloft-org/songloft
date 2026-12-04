@@ -220,6 +220,7 @@ type JSEnv struct {
 	// 用 atomic 是因为 fetch 在后台 goroutine 里读它，而 SetAllowInsecureTLS 在
 	// 加载流程的 goroutine 里写。
 	allowInsecureTLS atomic.Bool
+	network          *PluginNetwork
 	// wsConns 管理该 env 下的所有 WebSocket 连接（connId → *wsConn）
 	wsConns sync.Map
 	// wsConnSeq WebSocket 连接 ID 递增序号
@@ -265,6 +266,7 @@ type JSEnvManager struct {
 	pluginEnvs   map[int64]map[string]bool // plugin_id -> set of env_ids
 	shutdownCh   chan struct{}             // 关闭信号：让 ExecuteJSAndWaitEvents 等阻塞操作提前返回
 	shutdownOnce sync.Once
+	network      PluginNetwork
 }
 
 // NewJSEnvManager 创建 JS 运行时管理器（进程内，无需外部二进制）
@@ -276,6 +278,13 @@ func NewJSEnvManager() *JSEnvManager {
 	}
 	slog.Info("JSEnvManager 已启动（进程内 quickjs）")
 	return mgr
+}
+
+func (m *JSEnvManager) PluginNetwork() *PluginNetwork {
+	if m == nil {
+		return nil
+	}
+	return &m.network
 }
 
 // SignalShutdown 通知所有正在阻塞的 JS 操作尽快退出。
@@ -317,6 +326,7 @@ func (m *JSEnvManager) CreateEnv(envID, initCode string, pluginID int64) error {
 		asyncSignal:  make(chan struct{}, 1),
 		hostEvents:   make(chan hostEvent, 512),
 		destroyCh:    make(chan struct{}),
+		network:      &m.network,
 	}
 
 	// 注册 Go 桥接函数
@@ -379,6 +389,7 @@ func (m *JSEnvManager) CreateEnvWithBytecode(envID, bootstrapCode string, byteco
 		asyncSignal:  make(chan struct{}, 1),
 		hostEvents:   make(chan hostEvent, 512),
 		destroyCh:    make(chan struct{}),
+		network:      &m.network,
 		// 字节码模式无源码可编译，sourceCode 留空
 	}
 
@@ -1017,6 +1028,10 @@ func (m *JSEnvManager) Close() error {
 	// 先广播关闭信号，让 ExecuteJSAndWaitEvents 等 polling 操作尽快释放 env 锁，
 	// 否则下面的 env.mu.Lock 会无限期阻塞。
 	m.SignalShutdown()
+	if policy := m.network.currentPolicy(); policy != nil {
+		policy.verified.CloseIdleConnections()
+		policy.insecure.CloseIdleConnections()
+	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1649,7 +1664,7 @@ func registerBridgeFunctions(vm *quickjs.VM, env *JSEnv) error {
 		env.asyncInflight.Add(1)
 		go func() {
 			defer env.asyncInflight.Add(-1)
-			payload := doHTTPRequest(url, method, headersJSON, bodyHex, env.allowInsecureTLS.Load())
+			payload := doHTTPRequest(env.network, url, method, headersJSON, bodyHex, env.allowInsecureTLS.Load())
 			result := asyncResult{
 				ID:   id,
 				Type: "fetch",
@@ -2111,7 +2126,7 @@ func redactHeadersForLog(h map[string]string) map[string]string {
 	return out
 }
 
-func startHTTPRequest(parent context.Context, url, method, headersJSON, bodyHex string, allowInsecure bool) (*http.Response, context.CancelFunc, error) {
+func startHTTPRequest(parent context.Context, network *PluginNetwork, url, method, headersJSON, bodyHex string, allowInsecure bool) (*http.Response, context.CancelFunc, error) {
 	slog.Debug("doHTTPRequest", "url", url, "method", method, "headers", logging.Redact(headersJSON))
 
 	// 解析并设置请求头
@@ -2214,7 +2229,7 @@ func startHTTPRequest(parent context.Context, url, method, headersJSON, bodyHex 
 		client = insecureHTTPClient
 	}
 
-	resp, err := client.Do(req)
+	resp, err := network.doHTTP(client, req, insecure)
 	if err != nil {
 		cancel()
 		return nil, nil, err
@@ -2222,8 +2237,8 @@ func startHTTPRequest(parent context.Context, url, method, headersJSON, bodyHex 
 	return resp, cancel, nil
 }
 
-func doHTTPRequest(url, method, headersJSON, bodyHex string, allowInsecure bool) string {
-	resp, cancel, err := startHTTPRequest(context.Background(), url, method, headersJSON, bodyHex, allowInsecure)
+func doHTTPRequest(network *PluginNetwork, url, method, headersJSON, bodyHex string, allowInsecure bool) string {
+	resp, cancel, err := startHTTPRequest(context.Background(), network, url, method, headersJSON, bodyHex, allowInsecure)
 	if err != nil {
 		return marshalFetchError(err.Error())
 	}

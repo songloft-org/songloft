@@ -10,6 +10,11 @@
 
 ## 条目
 
+### 自定义 HTTP 拨号要保留请求的截止时间
+
+- 范围为 [songloft-org/songloft#609](https://github.com/songloft-org/songloft/issues/609)，基线 `8e76236`。Go 1.26.0 的 `http.Transport` 将连接池拨号与请求取消分离，拨号上下文失去请求的截止时间。移除截止时间传递后，用本地 HTTP 测试复现了拨号收到零值。
+- 在受限请求的上下文值中保存截止时间，再由自定义 `DialContext` 恢复，让 DNS 和逐地址拨号使用同一剩余时间。用 `TestPluginNetworkRestrictionKeepsDialDeadline` 走实际 HTTP 传输，检查拨号收到原请求的截止时间。Seen 1× (2026-12-04)。
+
 ### 插件运行时加固要验证现有调用行为
 
 - 范围为 [songloft-org/songloft#611](https://github.com/songloft-org/songloft/pull/611)，基线 `dbe9b219`。候选提交 `be668458` 的现有 Go 测试通过。额外回归发现，插件动态路由返回缺少 `Location` 的 302，双栈主机名无法回退到可用的 IPv4 地址，繁忙 VM 的销毁超时则留下了原环境 ID。

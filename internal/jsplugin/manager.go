@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -57,9 +58,10 @@ type Manager struct {
 	songTagService    *services.SongTagService    // 标签服务（bridge tags.* 用）
 	metadataRefresher *services.MetadataRefresher // 元数据刷新服务（bridge songs.refreshMetadata 用）
 	configService     *services.ConfigService     // 配置服务（keep-alive 白名单等）
-	cacheService      *services.CacheService      // 缓存服务（serveFile seek 流）
-	pluginToken       string                      // 插件专用的永久 JWT Token（启动时生成一次）
-	port              string                      // 服务器监听端口
+	networkSettingsMu sync.Mutex
+	cacheService      *services.CacheService // 缓存服务（serveFile seek 流）
+	pluginToken       string                 // 插件专用的永久 JWT Token（启动时生成一次）
+	port              string                 // 服务器监听端口
 	portMu            sync.RWMutex
 	healthChecker     *HealthChecker
 	hotReloader       *HotReloader
@@ -206,6 +208,32 @@ func (m *Manager) SetServices(songService *services.SongService, playlistService
 // SetConfigService 注入配置服务（keep-alive 白名单等）。
 func (m *Manager) SetConfigService(cs *services.ConfigService) {
 	m.configService = cs
+	m.RefreshNetworkRestriction()
+}
+
+// RefreshNetworkRestriction applies the persisted shared settings to new plugin connections.
+func (m *Manager) RefreshNetworkRestriction() {
+	if m == nil || m.configService == nil {
+		return
+	}
+	m.networkSettingsMu.Lock()
+	defer m.networkSettingsMu.Unlock()
+
+	enabled := m.configService.IsPluginNetworkRestricted()
+	var allowlist []*net.IPNet
+	if enabled {
+		config, err := m.configService.GetConfig(context.Background(), services.ProxyPrivateAllowlistConfigKey)
+		if err == nil {
+			var entries []string
+			if err = json.Unmarshal([]byte(config.Value), &entries); err == nil {
+				allowlist, err = services.ParseAllowlist(entries)
+			}
+		}
+		if err != nil && !errors.Is(err, database.ErrNotFound) {
+			slog.Warn("加载插件私网白名单失败，拒绝私网目标", "error", err)
+		}
+	}
+	m.jsManager.PluginNetwork().SetRestriction(enabled, allowlist)
 }
 
 // SetCacheService 注入缓存服务（serveFile seek 流）。

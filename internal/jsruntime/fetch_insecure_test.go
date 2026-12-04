@@ -66,7 +66,7 @@ func TestSelfSignedGatewayIsActuallyUnverifiable(t *testing.T) {
 func TestFetchInsecure_DeniedWithoutPermission(t *testing.T) {
 	srv, upstreamSaw := newSelfSignedGateway(t)
 
-	raw := doHTTPRequest(srv.URL+"/access_code_verify", http.MethodGet,
+	raw := doHTTPRequest(nil, srv.URL+"/access_code_verify", http.MethodGet,
 		`{"X-Fetch-Insecure":"1","x-access-code":"YWJj"}`, "", false)
 
 	if !strings.Contains(raw, `"error"`) {
@@ -86,7 +86,7 @@ func TestFetchInsecure_DeniedWithoutPermission(t *testing.T) {
 func TestFetchInsecure_AllowedWithPermission(t *testing.T) {
 	srv, _ := newSelfSignedGateway(t)
 
-	raw := doHTTPRequest(srv.URL+"/access_code_verify", http.MethodGet,
+	raw := doHTTPRequest(nil, srv.URL+"/access_code_verify", http.MethodGet,
 		`{"X-Fetch-Insecure":"1","x-access-code":"YWJj"}`, "", true)
 
 	var got struct {
@@ -116,7 +116,7 @@ func TestFetchInsecure_AllowedWithPermission(t *testing.T) {
 func TestFetchInsecure_ControlHeaderNotForwarded(t *testing.T) {
 	srv, upstreamSaw := newSelfSignedGateway(t)
 
-	raw := doHTTPRequest(srv.URL+"/access_code_verify", http.MethodGet,
+	raw := doHTTPRequest(nil, srv.URL+"/access_code_verify", http.MethodGet,
 		`{"X-Fetch-Insecure":"1","X-Custom":"kept"}`, "", true)
 	if strings.Contains(raw, `"error"`) {
 		t.Fatalf("有权限时应连通: %s", raw)
@@ -135,7 +135,7 @@ func TestFetchInsecure_ControlHeaderNotForwarded(t *testing.T) {
 func TestFetchInsecure_NoHeaderStillVerifies(t *testing.T) {
 	srv, _ := newSelfSignedGateway(t)
 
-	raw := doHTTPRequest(srv.URL+"/access_code_verify", http.MethodGet, `{}`, "", true)
+	raw := doHTTPRequest(nil, srv.URL+"/access_code_verify", http.MethodGet, `{}`, "", true)
 	if !strings.Contains(raw, "certificate") {
 		t.Errorf("未带 X-Fetch-Insecure 时应仍校验证书，实际: %s", raw)
 	}
@@ -152,7 +152,7 @@ func TestFetchInsecure_PlainHTTPUnaffected(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	for _, allow := range []bool{false, true} {
-		raw := doHTTPRequest(srv.URL, http.MethodGet, `{"X-Fetch-Insecure":"1"}`, "", allow)
+		raw := doHTTPRequest(nil, srv.URL, http.MethodGet, `{"X-Fetch-Insecure":"1"}`, "", allow)
 		if strings.Contains(raw, `"error"`) {
 			t.Errorf("allowInsecure=%v: 明文 HTTP 应始终连通，实际: %s", allow, raw)
 		}
@@ -180,7 +180,7 @@ func TestFetchInsecure_NoRedirectCombination(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	raw := doHTTPRequest(srv.URL+"/access_code_verify", http.MethodGet,
+	raw := doHTTPRequest(nil, srv.URL+"/access_code_verify", http.MethodGet,
 		`{"X-Fetch-Insecure":"1","X-Fetch-No-Redirect":"1"}`, "", true)
 
 	var got struct {

@@ -31,6 +31,17 @@ func (h *ConfigHandler) SetOnConfigChanged(callback func(key string)) {
 	h.onConfigChanged = callback
 }
 
+func (h *ConfigHandler) notifyConfigChanged(key string, update bool) {
+	if h.onConfigChanged == nil {
+		return
+	}
+	if services.IsPluginNetworkSettingKey(key) {
+		h.onConfigChanged(key)
+	} else if update {
+		go h.onConfigChanged(key)
+	}
+}
+
 // ListConfigs 获取配置列表
 // @Summary 获取配置列表
 // @Description 获取配置列表，支持关键词搜索和分页
@@ -141,6 +152,9 @@ func (h *ConfigHandler) CreateConfig(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "配置值不能为空", nil)
 		return
 	}
+	if services.IsPluginNetworkSettingKey(req.Key) && rejectPluginNetworkSettingWrite(w, r) {
+		return
+	}
 
 	// 创建配置
 	config := &models.Config{
@@ -153,6 +167,7 @@ func (h *ConfigHandler) CreateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.notifyConfigChanged(req.Key, false)
 	respondJSON(w, http.StatusCreated, config)
 }
 
@@ -175,6 +190,9 @@ func (h *ConfigHandler) UpdateConfig(w http.ResponseWriter, r *http.Request) {
 
 	if key == "" {
 		respondError(w, http.StatusBadRequest, "配置键不能为空", nil)
+		return
+	}
+	if services.IsPluginNetworkSettingKey(key) && rejectPluginNetworkSettingWrite(w, r) {
 		return
 	}
 
@@ -208,11 +226,7 @@ func (h *ConfigHandler) UpdateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 触发配置变更回调
-	if h.onConfigChanged != nil {
-		go h.onConfigChanged(key)
-	}
-
+	h.notifyConfigChanged(key, true)
 	respondJSON(w, http.StatusOK, config)
 }
 
@@ -236,12 +250,16 @@ func (h *ConfigHandler) DeleteConfig(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "配置键不能为空", nil)
 		return
 	}
+	if services.IsPluginNetworkSettingKey(key) && rejectPluginNetworkSettingWrite(w, r) {
+		return
+	}
 
 	if err := h.configService.DeleteConfig(ctx, key); err != nil {
 		respondError(w, http.StatusInternalServerError, "删除配置失败", err)
 		return
 	}
 
+	h.notifyConfigChanged(key, false)
 	respondJSON(w, http.StatusOK, map[string]string{
 		"message": "配置已删除",
 	})

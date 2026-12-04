@@ -16,6 +16,11 @@ type contextKey string
 
 const credentialTypeKey contextKey = "credential_type"
 
+// IsPluginCredential reports whether AuthMiddleware authenticated a plugin token.
+func IsPluginCredential(ctx context.Context) bool {
+	return ctx.Value(credentialTypeKey) == "plugin"
+}
+
 // RequireLoginSession 限制凭证管理仅由正常登录的访问令牌操作。
 func RequireLoginSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

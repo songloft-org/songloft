@@ -111,7 +111,7 @@ func (h *BridgeHandler) createHTTPStream(data string) (string, error) {
 	}
 	id := fmt.Sprintf("http-%d", h.socketIDSeq.Add(1))
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(params.TimeoutMS)*time.Millisecond)
-	stream := jsruntime.NewHTTPStream(ctx, params.URL, params.Method, string(headers), hex.EncodeToString([]byte(params.Body)), CheckPermission(h.permissions, PermNetInsecureTLS))
+	stream := jsruntime.NewHTTPStream(ctx, h.service.jsManager.PluginNetwork(), params.URL, params.Method, string(headers), hex.EncodeToString([]byte(params.Body)), CheckPermission(h.permissions, PermNetInsecureTLS))
 	h.httpStreams[id] = &managedHTTPStream{stream: stream, cancel: cancel}
 	context.AfterFunc(ctx, func() { h.removeHTTPStream(id) })
 	encoded, _ := json.Marshal(map[string]string{"id": id})

@@ -294,6 +294,7 @@ manager/scheduler 的内存 map 键，以及 `plugin_storage.plugin_entry_path` 
 - 每条为单个 IP（`192.168.1.100`）或 CIDR 网段（`192.168.1.0/24`），PUT 时 `services.ParseAllowlist` 校验，非法条目返回 400
 - 判定：`services.IsHostnameAllowedWithAllowlist(hostname, allowlist)`——外网恒放行，私网 IP 仅当命中白名单某条网段才放行；`localhost`/`.local`/空主机名仍字符串级封禁（白名单只按 IP/CIDR 匹配）
 - **影响通用 `/proxy` 与 `/proxy/transcode`**；HLS 反代（`hls.go`）仍走不带白名单的 `IsHostnameAllowed(hostname)`，不放宽其私网限制。
+- 插件出站限制（`/settings/plugin-network-restriction`）默认关闭。启用后，插件 TCP、`fetch` 和 `httpStream` 共用此名单，并在实际拨号时校验目标地址。需要代理且宿主无法确认目标地址的插件 HTTP 请求会在受限模式下被拒绝。插件凭证不可修改开关或名单。
 - 实现：`internal/services/whitelist.go`（`ParseAllowlist` / `IsHostnameAllowedWithAllowlist`）+ `internal/handlers/proxy.go`（`ProxyHandler` 持有 `*ConfigService`，config key `proxy_private_allowlist`）
 
 <a id="url-transcode"></a>

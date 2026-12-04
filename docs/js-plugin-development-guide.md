@@ -389,7 +389,7 @@ function onDeinit() {
 
 需要监听 SSDP 多播时，可使用 `songloft.net.udpBind({address: "0.0.0.0:1900", reuseAddress: true})` 后调用 `udpJoinMulticast(socketId, "239.255.255.250")`。`reuseAddress` 默认关闭，只设置 `SO_REUSEADDR`；同端口其他 socket 也须允许复用，否则仍会失败。旧宿主会忽略该选项。声明 `net` 权限，停用时关闭 socket；活跃 UDP socket 会阻止插件被空闲驱逐。
 
-出站 TCP 连接使用 `songloft.net.tcpConnect(host, port, options?)`，返回带 `send()/onData()/onClose()/close()` 的 socket 句柄，同样需要 `net` 权限。数据接收复用 UDP 的 host event 推送模型；**`data` 是 base64 编码的原始字节**（send 侧 `btoa`、onData 侧 `atob`）：TCP 是字节流，一次读取可能截断在多字节 UTF-8 字符中间，raw string 会被 `json.Marshal` 替换为 U+FFFD 而永久损坏，插件需跨 chunk 累积字节后再解码。仅允许连接私有 / 回环 / 链路本地地址（防 SSRF）；与 UDP 各自独立计每插件 8 个 socket 配额，有活跃 TCP 连接的插件不会被空闲驱逐。典型用途：控制本机 MPD（6600 端口 idle 事件推送）。
+出站 TCP 连接使用 `songloft.net.tcpConnect(host, port, options?)`，返回带 `send()/onData()/onClose()/close()` 的 socket 句柄，同样需要 `net` 权限。数据接收复用 UDP 的 host event 推送模型；**`data` 是 base64 编码的原始字节**（send 侧 `btoa`、onData 侧 `atob`）：TCP 是字节流，一次读取可能截断在多字节 UTF-8 字符中间，raw string 会被 `json.Marshal` 替换为 U+FFFD 而永久损坏，插件需跨 chunk 累积字节后再解码。TCP 与 UDP 各自独立计每插件 8 个 socket 配额，有活跃 TCP 连接的插件不会被空闲驱逐。典型用途：控制本机 MPD（6600 端口 idle 事件推送）。TCP 和插件 HTTP 共用[出站限制](#plugin-network-restriction)。
 
 **返回值结构：**
 
@@ -472,6 +472,10 @@ globalThis.onWebSocket = async function(req, socket) {
 使用标准全局 `fetch` 函数发起 HTTP 请求（由运行时 polyfill 提供，返回 Promise）。**无需声明权限**。
 
 宿主运行时的 `fetch` 和 `songloft.net.httpStream` 优先使用 Songloft 的全局 HTTP 代理设置（`/settings/http-proxy`），修改后对后续请求即时生效，无需重启或重载插件。设置为空时，按进程的 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY`（也支持小写）处理。回环目标自动直连。此规则适用于插件后端的请求，浏览器页面中的 `fetch` 由浏览器处理。
+
+<a id="plugin-network-restriction"></a>
+
+**插件出站限制**可在 Flutter 的「设置 → 网络」和 Lynx 的「设置 → 网络代理」中管理，对应接口是 `GET/PUT /api/v1/settings/plugin-network-restriction`。默认关闭，插件 TCP 和 HTTP 均允许访问公网及私网目标。开启后，访问私网、回环、链路本地、运营商共享地址及基准测试地址须命中现有的 `/api/v1/settings/proxy-private-allowlist` IP/CIDR 白名单。宿主在连接时校验实际目标地址，HTTP 重定向沿用同一规则。受限模式会拒绝需经代理、无法确认实际目标地址的 HTTP 请求。新设置影响后续连接和请求，已经建立的 TCP 连接和正在读取的 HTTP 流可继续。插件凭证无权修改开关和共用白名单。
 
 ```javascript
 // GET

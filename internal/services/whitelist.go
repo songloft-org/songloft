@@ -1,10 +1,44 @@
 package services
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net"
+	"strconv"
 	"strings"
+
+	"songloft/internal/database"
 )
+
+const (
+	ProxyPrivateAllowlistConfigKey = "proxy_private_allowlist"
+	PluginNetworkRestrictionKey    = "plugin_network_restriction"
+)
+
+// IsPluginNetworkSettingKey covers both settings that affect plugin egress.
+func IsPluginNetworkSettingKey(key string) bool {
+	return key == ProxyPrivateAllowlistConfigKey || key == PluginNetworkRestrictionKey
+}
+
+// IsPluginNetworkRestricted defaults to unrestricted when the setting is absent.
+// Invalid or unreadable persisted settings fail closed.
+func (s *ConfigService) IsPluginNetworkRestricted() bool {
+	config, err := s.GetConfig(context.Background(), PluginNetworkRestrictionKey)
+	if errors.Is(err, database.ErrNotFound) {
+		return false
+	}
+	if err == nil {
+		var enabled bool
+		enabled, err = strconv.ParseBool(config.Value)
+		if err == nil {
+			return enabled
+		}
+	}
+	slog.Warn("加载插件出站设置失败，启用限制", "error", err)
+	return true
+}
 
 // IsHostnameAllowed 检查域名是否允许代理
 // 采用内网封禁策略：阻止访问内网地址以防止 SSRF，允许所有外网域名。

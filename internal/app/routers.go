@@ -82,6 +82,10 @@ func (a *App) setupAPIV1Router() {
 		a.autoScanner.ApplyConfig(cfg)
 	})
 	configHandler.SetOnConfigChanged(func(key string) {
+		if services.IsPluginNetworkSettingKey(key) {
+			a.jsPluginManager.RefreshNetworkRestriction()
+			return
+		}
 		switch key {
 		case "music_path":
 			musicPathChanged()
@@ -95,6 +99,7 @@ func (a *App) setupAPIV1Router() {
 	upgradeHandler := handlers.NewUpgradeHandler(a.upgradeService, a.configService, filepath.Dir(a.config.DBPath))
 	proxyHandler := handlers.NewProxyHandler(a.configService)
 	proxyHandler.SetCacheService(a.cacheService)
+	proxyHandler.SetOnPrivateAllowlistChanged(a.jsPluginManager.RefreshNetworkRestriction)
 	hlsTranscodeHandler := handlers.NewHLSTranscodeHandler(a.hlsTranscodeService, a.config.BasePath)
 
 	// 创建缓存处理器（使用 App 的 cacheService 和 configService）
@@ -288,6 +293,8 @@ func (a *App) setupAPIV1Router() {
 			r.Put("/settings/github-discovery-token", jsPluginHandler.UpdateGithubDiscoveryTokenSetting)
 			r.Get("/settings/http-proxy", jsPluginHandler.GetHttpProxySetting)
 			r.Put("/settings/http-proxy", jsPluginHandler.UpdateHttpProxySetting)
+			r.Get("/settings/plugin-network-restriction", jsPluginHandler.GetPluginNetworkRestrictionSetting)
+			r.Put("/settings/plugin-network-restriction", jsPluginHandler.UpdatePluginNetworkRestrictionSetting)
 			r.Get("/settings/github-proxy", upgradeHandler.GetGithubProxySetting)
 			r.Put("/settings/github-proxy", upgradeHandler.UpdateGithubProxySetting)
 			r.Get("/settings/plugin-keep-alive", jsPluginHandler.GetPluginKeepAliveSetting)

@@ -353,6 +353,7 @@ Read all of the following before touching this area.
 - Each entry is a single IP (`192.168.1.100`) or CIDR range (`192.168.1.0/24`); PUT validates via `services.ParseAllowlist`, returning 400 on invalid entries
 - Decision: `services.IsHostnameAllowedWithAllowlist(hostname, allowlist)` — public addresses always pass, private IPs pass only when covered by an allowlist range; `localhost`/`.local`/empty hostnames are still string-blocked (the allowlist matches by IP/CIDR only)
 - **Affects both `/proxy` and `/proxy/transcode`**; HLS reverse proxy (`hls.go`) still calls `IsHostnameAllowed(hostname)` without an allowlist, leaving its private-network restriction unchanged.
+- The plugin outbound restriction (`/settings/plugin-network-restriction`) defaults to off. When enabled, plugin TCP, `fetch`, and `httpStream` use this same allowlist and check the destination at dial time. Restricted mode rejects plugin HTTP requests that require a proxy whose actual destination the host cannot verify. Plugin credentials cannot change the switch or the allowlist.
 - Implementation: `internal/services/whitelist.go` (`ParseAllowlist` / `IsHostnameAllowedWithAllowlist`) + `internal/handlers/proxy.go` (`ProxyHandler` holds a `*ConfigService`, config key `proxy_private_allowlist`)
 
 <a id="url-transcode"></a>

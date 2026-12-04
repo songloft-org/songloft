@@ -83,7 +83,8 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 	h.tcpDials[id] = cancelDial
 	h.tcpQuotaMu.Unlock()
 
-	conn, err := dialPrivateTCP(dialCtx, params.Host, params.Port)
+	addr := net.JoinHostPort(params.Host, fmt.Sprintf("%d", params.Port))
+	conn, err := h.service.jsManager.PluginNetwork().DialContext(dialCtx, "tcp", addr)
 	h.tcpQuotaMu.Lock()
 	delete(h.tcpDials, id)
 	if err != nil {
@@ -259,64 +260,4 @@ func (h *BridgeHandler) cleanupTCPSockets() {
 			"socketId", key)
 		return true
 	})
-}
-
-func dialPrivateTCP(ctx context.Context, host string, port int) (net.Conn, error) {
-	ips, err := resolvePrivateHost(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-
-	// Share the deadline across validated addresses so an unresponsive first
-	// address cannot consume the entire timeout.
-	deadline, bounded := ctx.Deadline()
-	for i, ip := range ips {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		dialer := net.Dialer{}
-		if bounded {
-			dialer.Timeout = time.Until(deadline) / time.Duration(len(ips)-i)
-		}
-		addr := net.JoinHostPort(ip.String(), fmt.Sprintf("%d", port))
-		conn, dialErr := dialer.DialContext(ctx, "tcp", addr)
-		if dialErr == nil {
-			return conn, nil
-		}
-		err = dialErr
-	}
-	return nil, fmt.Errorf("dial %q: %w", host, err)
-}
-
-// resolvePrivateHost 只解析一次 host 并校验全部结果，返回可直接拨号的具体 IP。
-// 调用方必须使用返回的 IP 而不是原始域名，否则会留下 DNS 重绑定（TOCTOU）缺口。
-func resolvePrivateHost(ctx context.Context, host string) ([]net.IP, error) {
-	if ip := net.ParseIP(host); ip != nil {
-		if !isPrivateIP(ip) {
-			return nil, fmt.Errorf("only private/loopback addresses are allowed, refused %q", host)
-		}
-		return []net.IP{ip}, nil
-	}
-	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
-	if err != nil {
-		return nil, fmt.Errorf("resolve %q: %w", host, err)
-	}
-	if len(ips) == 0 {
-		return nil, fmt.Errorf("resolve %q: no addresses", host)
-	}
-	for _, ip := range ips {
-		if !isPrivateIP(ip) {
-			return nil, fmt.Errorf("only private/loopback addresses are allowed, refused %q", host)
-		}
-	}
-	return ips, nil
-}
-
-// isPrivateIP 判断 IP 是否为内网 / 保留地址（与 services.whitelist 中的判定保持一致）。
-func isPrivateIP(ip net.IP) bool {
-	return ip.IsLoopback() ||
-		ip.IsPrivate() ||
-		ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() ||
-		ip.IsUnspecified()
 }

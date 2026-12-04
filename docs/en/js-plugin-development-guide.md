@@ -389,7 +389,7 @@ The host supports the UPnP event subscription extension methods `SUBSCRIBE` and 
 
 To listen for SSDP multicast, use `songloft.net.udpBind({address: "0.0.0.0:1900", reuseAddress: true})`, followed by `udpJoinMulticast(socketId, "239.255.255.250")`. `reuseAddress` defaults to false and sets only `SO_REUSEADDR`; other sockets on that port must also allow reuse, or binding still fails. Older hosts ignore this option. Declare the `net` permission and close the socket when disabled. Active UDP sockets prevent idle eviction of the plugin.
 
-Outbound TCP connections use `songloft.net.tcpConnect(host, port, options?)`, returning a socket handle with `send()/onData()/onClose()/close()`, also requiring the `net` permission. Data reception reuses UDP's host-event push model. **`data` is base64-encoded raw bytes** (`btoa` on send, `atob` on onData): TCP is a byte stream, and a single read may split a multi-byte UTF-8 character; a raw string would be replaced with U+FFFD by `json.Marshal` and permanently corrupted, so plugins must accumulate bytes across chunks before decoding. Only private / loopback / link-local addresses are allowed (anti-SSRF); the 8-sockets-per-plugin quota is counted independently from UDP, and a plugin with active TCP connections is not idle-evicted. Typical use: controlling a local MPD (idle event push on port 6600).
+Outbound TCP connections use `songloft.net.tcpConnect(host, port, options?)`, returning a socket handle with `send()/onData()/onClose()/close()`, also requiring the `net` permission. Data reception reuses UDP's host-event push model. **`data` is base64-encoded raw bytes** (`btoa` on send, `atob` on onData): TCP is a byte stream, and a single read may split a multi-byte UTF-8 character; a raw string would be replaced with U+FFFD by `json.Marshal` and permanently corrupted, so plugins must accumulate bytes across chunks before decoding. The 8-sockets-per-plugin quota is counted independently from UDP, and a plugin with active TCP connections is not idle-evicted. Typical use: controlling a local MPD (idle event push on port 6600). TCP and plugin HTTP share the [outbound restriction](#plugin-network-restriction).
 
 **Return value structure:**
 
@@ -472,6 +472,10 @@ All APIs are accessed through the global `songloft` object.
 Use the standard global `fetch` function to make HTTP requests (provided by a runtime polyfill, returns a Promise). **No permission declaration required.**
 
 The host runtime's `fetch` and `songloft.net.httpStream` give priority to Songloft's global HTTP proxy setting (`/settings/http-proxy`). Changes take effect for subsequent requests without restarting or reloading plugins. When the setting is empty, the runtime uses the process's `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` variables, including lowercase forms. Loopback destinations connect directly. This rule applies to plugin backend requests. Page-side `fetch` is handled by the browser.
+
+<a id="plugin-network-restriction"></a>
+
+Manage **plugin outbound restriction** in Settings → Network in Flutter or Settings → Network Proxy in Lynx. The API is `GET/PUT /api/v1/settings/plugin-network-restriction`. By default, plugin TCP and HTTP can reach public and private addresses. When enabled, private, loopback, link-local, carrier shared, and benchmarking addresses must match the existing IP/CIDR allowlist at `/api/v1/settings/proxy-private-allowlist`. The host checks the actual destination when connecting and applies the same rule to HTTP redirects. Restricted mode rejects HTTP requests that require a proxy whose actual destination the host cannot verify. Changes apply to new connections and requests. Established TCP connections and HTTP streams already being read can continue. Plugin credentials cannot update the switch or the shared allowlist.
 
 ```javascript
 // GET

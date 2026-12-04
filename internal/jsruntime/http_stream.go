@@ -21,11 +21,11 @@ type HTTPStream struct {
 	bytes    int64
 }
 
-func NewHTTPStream(parent context.Context, url, method, headersJSON, bodyHex string, allowInsecure bool) *HTTPStream {
+func NewHTTPStream(parent context.Context, network *PluginNetwork, url, method, headersJSON, bodyHex string, allowInsecure bool) *HTTPStream {
 	ctx, cancel := context.WithCancel(parent)
 	s := &HTTPStream{ctx: ctx, cancel: cancel, ready: make(chan struct{})}
 	go func() {
-		response, requestCancel, err := startHTTPRequest(ctx, url, method, headersJSON, bodyHex, allowInsecure)
+		response, requestCancel, err := startHTTPRequest(ctx, network, url, method, headersJSON, bodyHex, allowInsecure)
 		s.mu.Lock()
 		if ctx.Err() != nil && response != nil {
 			response.Body.Close()

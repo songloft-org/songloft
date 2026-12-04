@@ -117,7 +117,7 @@ func TestFetchGlobalProxyClientVariants(t *testing.T) {
 					Body   string `json:"body"`
 					Error  string `json:"error"`
 				}
-				raw := doHTTPRequest("http://lyrics.invalid/redirect", http.MethodGet, string(headerJSON), "", true)
+				raw := doHTTPRequest(nil, "http://lyrics.invalid/redirect", http.MethodGet, string(headerJSON), "", true)
 				if err := json.Unmarshal([]byte(raw), &result); err != nil {
 					t.Fatal(err)
 				}
@@ -153,7 +153,7 @@ func TestFetchGlobalProxyHTTPS(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := hits.Load()
-			raw := doHTTPRequest("https://lyrics.invalid/api/get", http.MethodGet, tc.headers, "", tc.allow)
+			raw := doHTTPRequest(nil, "https://lyrics.invalid/api/get", http.MethodGet, tc.headers, "", tc.allow)
 			if tc.success {
 				if !strings.Contains(raw, `"body":"tunneled-result"`) || !strings.Contains(raw, `"status":200`) {
 					t.Errorf("HTTPS fetch did not return tunneled body: %s", raw)
@@ -205,7 +205,7 @@ func TestFetchGlobalProxyLoopbackBypass(t *testing.T) {
 	}))
 	t.Cleanup(local.Close)
 	for _, headers := range []string{`{}`, `{"X-Fetch-Insecure":"1"}`} {
-		raw := doHTTPRequest(local.URL, http.MethodGet, headers, "", true)
+		raw := doHTTPRequest(nil, local.URL, http.MethodGet, headers, "", true)
 		if !strings.Contains(raw, `"body":"local-result"`) {
 			t.Errorf("loopback request did not bypass proxy: %s", raw)
 		}
@@ -245,7 +245,7 @@ func TestFetchEnvironmentProxy(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setFetchTestProxy(t, tc.setting)
-			got := doHTTPRequest(tc.destination, http.MethodGet, tc.headers, "", true)
+			got := doHTTPRequest(nil, tc.destination, http.MethodGet, tc.headers, "", true)
 			if !strings.Contains(got, `"body":"`+tc.want+`"`) {
 				t.Errorf("fetch response = %s, want body %q", got, tc.want)
 			}
@@ -266,7 +266,7 @@ func TestFetchEnvironmentProxy(t *testing.T) {
 func TestHTTPStreamGlobalProxy(t *testing.T) {
 	proxy, hits := newFetchTestProxy(t, "stream-result")
 	setFetchTestProxy(t, proxy.URL)
-	stream := NewHTTPStream(context.Background(), proxyTestURL, http.MethodGet, `{"X-Fetch-Timeout-Ms":"1000"}`, "", false)
+	stream := NewHTTPStream(context.Background(), nil, proxyTestURL, http.MethodGet, `{"X-Fetch-Timeout-Ms":"1000"}`, "", false)
 	defer stream.Close()
 	status, _, err := stream.Headers()
 	if err != nil || status != http.StatusOK {

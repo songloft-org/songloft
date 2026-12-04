@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Preserve the request deadline in a custom HTTP dialer
+
+- Scope is [songloft-org/songloft#609](https://github.com/songloft-org/songloft/issues/609) at baseline `8e76236`. Go 1.26.0's `http.Transport` detaches pooled connection dialing from request cancellation, which removes the deadline from the dial context. With deadline forwarding removed, the local HTTP regression test reproduced a zero deadline at the dialer.
+- Store the deadline as a context value on the restricted request and restore it in the custom `DialContext`. DNS and successive address attempts then share the remaining time. `TestPluginNetworkRestrictionKeepsDialDeadline` exercises the HTTP transport and checks the deadline received by the dialer. Seen 1× (2026-12-04).
+
 ### Check existing plugin behavior when hardening the runtime
 
 - Scope is [songloft-org/songloft#611](https://github.com/songloft-org/songloft/pull/611) at baseline `dbe9b219`. The existing Go suite passed at candidate commit `be668458`. Additional checks found a plugin route returning 302 without `Location`, a dual-stack hostname failing to reach its IPv4 listener, and a busy VM keeping its environment ID after a destroy timeout.

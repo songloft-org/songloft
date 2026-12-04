@@ -18,11 +18,6 @@ import (
 	"songloft/internal/services"
 )
 
-// proxyPrivateAllowlistConfigKey 是「私网代理白名单」在 configs 表中的 key。
-// 业务封装（GetPrivateAllowlist / SetPrivateAllowlist / Get/UpdateProxyAllowlistSetting）是唯一访问入口，
-// 通用 /api/v1/configs/{key} 不预置此 key，避免双入口造成不一致。
-const proxyPrivateAllowlistConfigKey = "proxy_private_allowlist"
-
 // RemoteResourceOptions controls the behavior of ServeRemoteResourceWithOptions.
 type RemoteResourceOptions struct {
 	// AllowFallback leaves the response untouched when upstream cannot be used.
@@ -39,9 +34,10 @@ var errRemoteResourceURLRejected = errors.New("remote resource URL rejected")
 // ProxyHandler 通用资源代理处理器
 // 用于代理外部资源（图片、音频、视频流等），解决浏览器 CORS 限制
 type ProxyHandler struct {
-	client        *http.Client
-	configService *services.ConfigService
-	cacheService  *services.CacheService // 转码代理用（/proxy/transcode）
+	client                    *http.Client
+	configService             *services.ConfigService
+	cacheService              *services.CacheService // 转码代理用（/proxy/transcode）
+	onPrivateAllowlistChanged func()
 }
 
 // defaultProxyUserAgent 是远程拉流的默认浏览器 UA。ServeRemoteResource 与
@@ -71,6 +67,10 @@ func (h *ProxyHandler) SetCacheService(cs *services.CacheService) {
 	h.cacheService = cs
 }
 
+func (h *ProxyHandler) SetOnPrivateAllowlistChanged(callback func()) {
+	h.onPrivateAllowlistChanged = callback
+}
+
 // GetPrivateAllowlist 返回私网代理白名单原始条目（CIDR / 单 IP 字符串）。
 // 配置缺失或未注入 configService 时返回空切片。
 func (h *ProxyHandler) GetPrivateAllowlist() []string {
@@ -78,7 +78,7 @@ func (h *ProxyHandler) GetPrivateAllowlist() []string {
 		return []string{}
 	}
 	var entries []string
-	if err := h.configService.GetJSON(proxyPrivateAllowlistConfigKey, &entries); err != nil {
+	if err := h.configService.GetJSON(services.ProxyPrivateAllowlistConfigKey, &entries); err != nil {
 		// 配置缺失（ErrNotFound）或解析失败：视为空白名单
 		return []string{}
 	}
@@ -105,7 +105,13 @@ func (h *ProxyHandler) SetPrivateAllowlist(entries []string) error {
 	if _, err := services.ParseAllowlist(cleaned); err != nil {
 		return err
 	}
-	return h.configService.SetJSON(proxyPrivateAllowlistConfigKey, cleaned)
+	if err := h.configService.SetJSON(services.ProxyPrivateAllowlistConfigKey, cleaned); err != nil {
+		return err
+	}
+	if h.onPrivateAllowlistChanged != nil {
+		h.onPrivateAllowlistChanged()
+	}
+	return nil
 }
 
 // Proxy 代理外部资源
@@ -245,7 +251,7 @@ type proxyAllowlistSettingRequest struct {
 
 // GetProxyAllowlistSetting 处理 GET /api/v1/settings/proxy-private-allowlist
 // @Summary 获取私网代理白名单
-// @Description 获取「允许 /proxy 代理的私网地址」白名单。默认空数组：私网 / 回环 / 链路本地地址一律拒绝（SSRF 防护）。每条为单个 IP（如 192.168.1.100）或 CIDR 网段（如 192.168.1.0/24）。仅影响通用 /proxy 端点，不影响 HLS 反代。
+// @Description 获取通用资源代理与插件出站限制共用的私网白名单。默认为空数组。每条为单个 IP 或 CIDR 网段。插件仅在启用出站限制时使用此名单。
 // @Tags 资源代理
 // @Produce json
 // @Success 200 {object} proxyAllowlistSettingRequest "返回 allowlist 字段，当前白名单条目列表"
@@ -257,17 +263,21 @@ func (h *ProxyHandler) GetProxyAllowlistSetting(w http.ResponseWriter, r *http.R
 
 // UpdateProxyAllowlistSetting 处理 PUT /api/v1/settings/proxy-private-allowlist
 // @Summary 更新私网代理白名单
-// @Description 覆盖式更新私网代理白名单。每条须为单个 IP（IPv4/IPv6）或 CIDR 网段；空白条目自动忽略。任一条目非法返回 400。设置后，目标解析到的私网地址若被白名单覆盖，/proxy 即放行（用于「公网 Songloft 代理内网 WebDAV」等场景）。
+// @Description 覆盖式更新私网代理白名单。每条须为单个 IP（IPv4/IPv6）或 CIDR 网段，空白条目自动忽略，非法条目返回 400。插件出站限制启用时，新连接和请求也使用更新后的名单。
 // @Tags 资源代理
 // @Accept json
 // @Produce json
 // @Param request body proxyAllowlistSettingRequest true "白名单条目列表（IP 或 CIDR）"
 // @Success 200 {object} proxyAllowlistSettingRequest "返回更新后的白名单"
 // @Failure 400 {object} map[string]string "请求格式错误或含非法条目"
+// @Failure 403 {object} map[string]string "插件凭证无权修改白名单"
 // @Failure 500 {object} map[string]string "保存配置失败"
 // @Security BearerAuth
 // @Router /settings/proxy-private-allowlist [put]
 func (h *ProxyHandler) UpdateProxyAllowlistSetting(w http.ResponseWriter, r *http.Request) {
+	if rejectPluginNetworkSettingWrite(w, r) {
+		return
+	}
 	var req proxyAllowlistSettingRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "请求格式错误", err)
