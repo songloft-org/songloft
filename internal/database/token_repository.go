@@ -78,20 +78,61 @@ func (r *TokenRepository) Revoke(ctx context.Context, tokenID, revokedBy, reason
 	return nil
 }
 
+// ConsumeRefresh marks a refresh token as used only while it is still active.
+func (r *TokenRepository) ConsumeRefresh(ctx context.Context, tokenID string) error {
+	rows, err := r.queries.ConsumeRefreshToken(ctx, sqlc.ConsumeRefreshTokenParams{
+		ConsumedAt: sql.NullTime{Time: time.Now(), Valid: true},
+		TokenID:    tokenID,
+	})
+	if err != nil {
+		return fmt.Errorf("consume refresh token: %w", err)
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func activeTokensQuery(query sq.SelectBuilder, filter *TokenFilter, now time.Time) sq.SelectBuilder {
+	query = query.From("auth_tokens").
+		Where(sq.Eq{"revoked_at": nil}).
+		Where(sq.Gt{"expires_at": now})
+	if filter != nil && filter.TokenType != "" {
+		query = query.Where(sq.Eq{"token_type": filter.TokenType})
+	}
+	return query
+}
+
+// ListActivePage returns the page and total using the same cutoff and snapshot.
+// The repository must be bound to a transaction.
+func (r *TokenRepository) ListActivePage(ctx context.Context, filter *TokenFilter) ([]*models.AuthToken, int64, error) {
+	now := time.Now()
+	tokens, err := r.listActive(ctx, filter, now)
+	if err != nil {
+		return nil, 0, err
+	}
+	query, args, err := activeTokensQuery(sq.Select("COUNT(*)"), filter, now).ToSql()
+	if err != nil {
+		return nil, 0, fmt.Errorf("build count tokens sql: %w", err)
+	}
+	var total int64
+	if err := r.db.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count active tokens: %w", err)
+	}
+	return tokens, total, nil
+}
+
 // ListActive 列出未撤销且未过期的令牌，支持按类型筛选 + 白名单排序 + 分页。
 func (r *TokenRepository) ListActive(ctx context.Context, filter *TokenFilter) ([]*models.AuthToken, error) {
+	return r.listActive(ctx, filter, time.Now())
+}
+
+func (r *TokenRepository) listActive(ctx context.Context, filter *TokenFilter, now time.Time) ([]*models.AuthToken, error) {
 	if filter == nil {
 		filter = &TokenFilter{}
 	}
-	sb := sq.Select("id", "token_id", "token_type", "client_info", "expires_at",
-		"revoked_at", "revoked_by", "created_at", "revoked_reason").
-		From("auth_tokens").
-		Where(sq.Eq{"revoked_at": nil}).
-		Where(sq.Gt{"expires_at": time.Now()})
-
-	if filter.TokenType != "" {
-		sb = sb.Where(sq.Eq{"token_type": filter.TokenType})
-	}
+	sb := activeTokensQuery(sq.Select("id", "token_id", "token_type", "client_info", "expires_at",
+		"revoked_at", "revoked_by", "created_at", "revoked_reason"), filter, now)
 
 	sb = applyOrder(sb, filter.OrderBy, filter.Order, "created_at DESC", tokenOrderWhitelist, "")
 	sb = applyPagination(sb, filter.Limit, filter.Offset)

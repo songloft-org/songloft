@@ -99,10 +99,10 @@ Songloft 使用 JWT 双令牌认证机制：
 
 ### POST /api/v1/auth/logout
 
-撤销当前访问令牌，使其失效。
+撤销当前会话的活跃令牌。旧式会话仅撤销当前访问令牌和能够唯一配对的刷新令牌。
 
 - **认证**: Bearer Token
-- **实现细节**: 从 `Authorization: Bearer <token>` 头提取当前 Access Token 并调用 `authService.Logout` 撤销。即使提取失败也返回成功（幂等设计）。
+- **实现细节**: 从 `Authorization: Bearer <token>` 头提取当前 Access Token 并调用 `authService.Logout` 撤销。缺少 Bearer 请求头返回 401。
 - **200**: `{"message": "登出成功"}`
 - **401**: 未授权
 - **500**: 登出失败

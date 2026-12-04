@@ -121,6 +121,7 @@ func (s *SQLiteDB) RunInTx(ctx context.Context, fn func(context.Context, *UnitOf
 		}
 	}()
 	uow := &UnitOfWork{
+		Tokens:           NewTokenRepository(tx),
 		PlaylistProgress: NewPlaylistProgressRepository(tx),
 		Songs:            NewSongRepository(tx),
 		Playlists:        NewPlaylistRepository(tx),

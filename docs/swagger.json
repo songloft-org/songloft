@@ -76,7 +76,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "用户登出，撤销当前访问令牌。仅正常登录的 Access Token 可调用，插件、永久令牌和 Refresh Token 返回 403。",
+                "description": "通过 Authorization Bearer 请求头撤销当前会话的活跃令牌。使用旧式会话 ID 时，仅撤销当前访问令牌和能够配对的刷新令牌。缺少 Bearer 请求头返回 401。仅正常登录的 Access Token 可调用，插件、永久令牌和 Refresh Token 返回 403。",
                 "consumes": [
                     "application/json"
                 ],
@@ -334,7 +334,7 @@
                         }
                     },
                     "500": {
-                        "description": "服务器错误",
+                        "description": "暂时无法刷新令牌，可重试",
                         "schema": {
                             "$ref": "#/definitions/models.ErrorResponse"
                         }
@@ -349,7 +349,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "获取当前用户的所有活跃令牌列表，仅正常登录的 Access Token 可调用；插件、永久令牌和 Refresh Token 返回 403。",
+                "description": "列出活跃令牌，total 为符合类型筛选的活跃令牌总数。仅正常登录的 Access Token 可调用，插件、永久令牌和 Refresh Token 返回 403。",
                 "consumes": [
                     "application/json"
                 ],
@@ -3180,6 +3180,15 @@
                             "type": "file"
                         }
                     },
+                    "413": {
+                        "description": "备份超过配置的 JSON 字节上限（默认 256 MiB）",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "导出失败",
                         "schema": {
@@ -3279,6 +3288,15 @@
                     },
                     "400": {
                         "description": "请求格式错误或文件无效",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "备份或上传请求超过配置上限",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {

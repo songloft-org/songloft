@@ -156,6 +156,17 @@ docker run -d -e BASE_PATH=/songloft ...
 
 **Nginx configuration example**:
 ```nginx
+# http context
+limit_req_zone $binary_remote_addr zone=songloft_login:10m rate=10r/m;
+
+# server context
+location = /songloft/api/v1/auth/login {
+    limit_req zone=songloft_login burst=10 nodelay;
+    limit_req_status 429;
+    proxy_pass http://127.0.0.1:58091;
+    proxy_set_header Host $host;
+}
+
 location /songloft/ {
     proxy_pass http://127.0.0.1:58091;
     proxy_read_timeout 52w;
@@ -166,6 +177,12 @@ location /songloft/ {
 ```
 
 Once configured, you can access it at `http://your-domain/songloft/`. The Flutter embedded mode automatically detects the sub path from `<base href>`.
+
+Apply login rate limiting at the client-facing Nginx entry point. In this example, the backend sees a loopback peer and exempts it from its own limiter. Use a firewall or port binding to keep direct backend access off the public network. When another proxy or CDN is in front of Nginx, configure trusted addresses there so the limit uses the visitor IP.
+
+### Q: How do I change the playlist backup size limit?
+
+Playlist backup import and export share a JSON size limit of 256 MiB by default. Set the positive integer environment variable `SONGLOFT_PLAYLIST_BACKUP_MAX_MIB` and restart the server to adjust it. An oversized backup receives HTTP 413. Allow the corresponding upload size and multipart overhead at any reverse proxy, preferably on the backup import path.
 
 ### Q: What's the difference between the full version and the lite version?
 

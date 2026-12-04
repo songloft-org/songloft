@@ -2,7 +2,10 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
+	"strings"
 
 	"songloft/internal/database"
 	"songloft/internal/middleware"
@@ -63,7 +66,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 // Logout 用户登出
 // @Summary 用户登出
-// @Description 用户登出，撤销当前访问令牌。仅正常登录的 Access Token 可调用，插件、永久令牌和 Refresh Token 返回 403。
+// @Description 通过 Authorization Bearer 请求头撤销当前会话的活跃令牌。使用旧式会话 ID 时，仅撤销当前访问令牌和能够配对的刷新令牌。缺少 Bearer 请求头返回 401。仅正常登录的 Access Token 可调用，插件、永久令牌和 Refresh Token 返回 403。
 // @Tags 认证管理
 // @Accept json
 // @Produce json
@@ -79,16 +82,14 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	// 从请求上下文中获取当前客户端 ID（由 AuthMiddleware 设置）
 	clientID := middleware.ClientIDFromContext(r.Context())
 
-	// 获取当前访问令牌
-	authHeader := r.Header.Get("Authorization")
-	if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-		accessToken := authHeader[7:]
-
-		// 执行登出
-		if err := h.authService.Logout(ctx, accessToken, clientID); err != nil {
-			respondError(w, http.StatusInternalServerError, "登出失败", err)
-			return
-		}
+	accessToken, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || accessToken == "" {
+		respondError(w, http.StatusUnauthorized, "需要 Bearer Token", nil)
+		return
+	}
+	if err := h.authService.Logout(ctx, accessToken, clientID); err != nil {
+		respondError(w, http.StatusInternalServerError, "登出失败", err)
+		return
 	}
 
 	respondJSON(w, http.StatusOK, models.SuccessResponse{
@@ -106,7 +107,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} services.RefreshResponse "刷新成功"
 // @Failure 400 {object} models.ErrorResponse "请求数据错误"
 // @Failure 401 {object} models.ErrorResponse "刷新令牌无效"
-// @Failure 500 {object} models.ErrorResponse "服务器错误"
+// @Failure 500 {object} models.ErrorResponse "暂时无法刷新令牌，可重试"
 // @Router /auth/refresh [post]
 func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -126,7 +127,12 @@ func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	// 执行刷新令牌
 	resp, err := h.authService.RefreshToken(ctx, req.RefreshToken, clientInfo)
 	if err != nil {
-		respondError(w, http.StatusUnauthorized, "刷新令牌无效", err)
+		if errors.Is(err, services.ErrInvalidRefreshToken) {
+			respondError(w, http.StatusUnauthorized, "刷新令牌无效", nil)
+			return
+		}
+		slog.ErrorContext(ctx, "刷新令牌失败", "error", err)
+		respondError(w, http.StatusInternalServerError, "暂时无法刷新令牌", nil)
 		return
 	}
 
@@ -135,7 +141,7 @@ func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 
 // ListTokens 列出活跃令牌
 // @Summary 列出活跃令牌
-// @Description 获取当前用户的所有活跃令牌列表，仅正常登录的 Access Token 可调用；插件、永久令牌和 Refresh Token 返回 403。
+// @Description 列出活跃令牌，total 为符合类型筛选的活跃令牌总数。仅正常登录的 Access Token 可调用，插件、永久令牌和 Refresh Token 返回 403。
 // @Tags 认证管理
 // @Accept json
 // @Produce json
@@ -165,7 +171,7 @@ func (h *AuthHandler) ListTokens(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 获取令牌列表
-	tokens, err := h.authService.ListActiveTokens(ctx, filter)
+	tokens, total, err := h.authService.ListActiveTokens(ctx, filter)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "获取令牌列表失败", err)
 		return
@@ -173,7 +179,7 @@ func (h *AuthHandler) ListTokens(w http.ResponseWriter, r *http.Request) {
 
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"tokens": tokens,
-		"total":  len(tokens),
+		"total":  total,
 		"limit":  limit,
 		"offset": offset,
 	})

@@ -54,6 +54,7 @@ type App struct {
 	cacheService        *services.CacheService
 	hlsTranscodeService *services.HLSTranscodeService
 	backupService       *services.BackupService
+	backupMaxBytes      int64
 	urlResolver         *services.InternalURLResolver // 共享:把 JS 插件相对路径解析为本机绝对 URL + access_token
 	lyricFetcher        *services.LyricFetcher        // 共享:解包插件歌词 JSON 拿 LRC 文本
 	scanner             *services.Scanner
@@ -149,6 +150,12 @@ func (a *App) Shutdown(ctx context.Context) error {
 }
 
 func (a *App) Init() error {
+	backupLimit, err := config.PlaylistBackupMaxBytes()
+	if err != nil {
+		return err
+	}
+	a.backupMaxBytes = backupLimit
+
 	// 初始化 slog：用 LevelVar 让 /settings/log-level 可在运行时切换等级。
 	// 默认 LevelInfo（与旧的 nil HandlerOptions 行为一致）；DB 中持久化的等级在 configService 就绪后再 apply。
 	a.logLevelVar = new(slog.LevelVar)
@@ -313,7 +320,7 @@ func (a *App) Init() error {
 	// 同理，删标签时清理其 (tag, id) 播放历史
 
 	// 创建认证服务
-	authService, err := services.NewAuthService(configRepo, db.TokenRepository(), a.config.Username, a.config.Password)
+	authService, err := services.NewAuthService(db, a.config.Username, a.config.Password)
 	if err != nil {
 		return fmt.Errorf("创建认证服务失败: %w", err)
 	}
@@ -736,6 +743,7 @@ func (a *App) showHelp() {
 	fmt.Println("  DB_PATH         - 数据库文件路径（默认: data/songloft.db，可通过 -db 参数指定）")
 	fmt.Println("  BASE_PATH       - URL 基础路径，用于反向代理子路径部署（如 /songloft，可通过 -base-path 参数指定）")
 	fmt.Println("  MUSIC_DIR       - 音乐目录（非空时覆盖 DB 中的默认值，可通过 -music 参数指定）")
+	fmt.Println("  SONGLOFT_PLAYLIST_BACKUP_MAX_MIB - 歌单备份 JSON 大小上限（默认: 256 MiB）")
 	fmt.Println()
 	fmt.Println("注意: 其他配置（扫描配置等）存储在数据库 config 表中")
 }

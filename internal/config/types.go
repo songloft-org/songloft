@@ -1,5 +1,28 @@
 package config
 
+import (
+	"fmt"
+	"math"
+	"os"
+	"strconv"
+)
+
+const DefaultPlaylistBackupMaxBytes int64 = 256 << 20
+
+// PlaylistBackupMaxBytes loads the same JSON byte limit for uploads and downloads.
+func PlaylistBackupMaxBytes() (int64, error) {
+	const name = "SONGLOFT_PLAYLIST_BACKUP_MAX_MIB"
+	value, set := os.LookupEnv(name)
+	if !set {
+		return DefaultPlaylistBackupMaxBytes, nil
+	}
+	mib, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || mib < 1 || mib >= math.MaxInt64>>20 {
+		return 0, fmt.Errorf("%s 必须为有效的正整数 MiB", name)
+	}
+	return mib << 20, nil
+}
+
 // AppConfig 应用配置
 type AppConfig struct {
 	Port                    string

@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"time"
@@ -24,19 +26,107 @@ func NewBackupService(db database.DB) *BackupService {
 
 // Export 导出所有歌单及其歌曲元数据
 func (s *BackupService) Export(ctx context.Context) (*models.BackupData, error) {
+	backup := &models.BackupData{
+		Version:    models.BackupVersion,
+		ExportedAt: time.Now(),
+		Playlists:  []models.BackupPlaylist{},
+	}
+	err := s.visitBackupPlaylists(ctx, func(playlist models.BackupPlaylist) error {
+		backup.Playlists = append(backup.Playlists, playlist)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	backup.Tags, err = s.backupTags(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return backup, nil
+}
+
+// WriteExport emits JSON incrementally. It retains the metadata for one playlist at a time.
+func (s *BackupService) WriteExport(ctx context.Context, w io.Writer) error {
+	enc := json.NewEncoder(w)
+	if _, err := fmt.Fprintf(w, `{"version":%d,"exported_at":`, models.BackupVersion); err != nil {
+		return err
+	}
+	if err := enc.Encode(time.Now()); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(w, `,"playlists":[`); err != nil {
+		return err
+	}
+
+	first := true
+	err := s.visitBackupPlaylists(ctx, func(playlist models.BackupPlaylist) error {
+		if !first {
+			if _, err := io.WriteString(w, ","); err != nil {
+				return err
+			}
+		}
+		first = false
+		// Encode playlist metadata and each song independently.
+		header, err := json.Marshal(struct {
+			models.BackupPlaylist
+			Songs []models.BackupSong `json:"songs,omitempty"`
+		}{BackupPlaylist: playlist})
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write(header[:len(header)-1]); err != nil {
+			return err
+		}
+		if _, err := io.WriteString(w, `,"songs":[`); err != nil {
+			return err
+		}
+		for i, song := range playlist.Songs {
+			if i > 0 {
+				if _, err := io.WriteString(w, ","); err != nil {
+					return err
+				}
+			}
+			if err := enc.Encode(song); err != nil {
+				return err
+			}
+		}
+		_, err = io.WriteString(w, "]}")
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	tags, err := s.backupTags(ctx)
+	if err != nil {
+		return err
+	}
+	if len(tags) > 0 {
+		if _, err := io.WriteString(w, `],"tags":`); err != nil {
+			return err
+		}
+		if err := enc.Encode(tags); err != nil {
+			return err
+		}
+		_, err = io.WriteString(w, "}\n")
+		return err
+	}
+	_, err = io.WriteString(w, "]}\n")
+	return err
+}
+
+func (s *BackupService) visitBackupPlaylists(ctx context.Context, visit func(models.BackupPlaylist) error) error {
 	db := *s.db
 	playlists, err := db.PlaylistRepository().List(ctx, &database.PlaylistFilter{
 		Limit: 0,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list playlists: %w", err)
+		return fmt.Errorf("list playlists: %w", err)
 	}
 
-	backupPlaylists := make([]models.BackupPlaylist, 0, len(playlists))
 	for _, p := range playlists {
 		songs, err := db.PlaylistSongRepository().GetSongs(ctx, p.ID)
 		if err != nil {
-			return nil, fmt.Errorf("get songs for playlist %q: %w", p.Name, err)
+			return fmt.Errorf("get songs for playlist %q: %w", p.Name, err)
 		}
 
 		backupSongs := make([]models.BackupSong, 0, len(songs))
@@ -44,7 +134,7 @@ func (s *BackupService) Export(ctx context.Context) (*models.BackupData, error) 
 			bs := songToBackup(song)
 			tags, err := db.SongTagRepository().GetBySongID(ctx, song.ID)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			for _, tag := range tags {
 				bs.TagIDs = append(bs.TagIDs, tag.ID)
@@ -62,17 +152,22 @@ func (s *BackupService) Export(ctx context.Context) (*models.BackupData, error) 
 			}
 		}
 
-		backupPlaylists = append(backupPlaylists, models.BackupPlaylist{
+		if err := visit(models.BackupPlaylist{
 			Name:        p.Name,
 			Type:        p.Type,
 			Description: p.Description,
 			Labels:      labels,
 			Songs:       backupSongs,
 			TagIDs:      tagIDs,
-		})
+		}); err != nil {
+			return err
+		}
 	}
+	return nil
+}
 
-	tags, err := db.SongTagRepository().List(ctx, "", "id", "asc", 0, 0)
+func (s *BackupService) backupTags(ctx context.Context) ([]models.BackupTag, error) {
+	tags, err := (*s.db).SongTagRepository().List(ctx, "", "id", "asc", 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -80,12 +175,7 @@ func (s *BackupService) Export(ctx context.Context) (*models.BackupData, error) 
 	for _, tag := range tags {
 		definitions = append(definitions, models.BackupTag{ID: tag.ID, Name: tag.Name, Color: tag.Color})
 	}
-	return &models.BackupData{
-		Version:    models.BackupVersion,
-		ExportedAt: time.Now(),
-		Playlists:  backupPlaylists,
-		Tags:       definitions,
-	}, nil
+	return definitions, nil
 }
 
 // Import 从备份数据导入歌单，同名歌单合并歌曲
@@ -149,7 +239,10 @@ func (s *BackupService) importPlaylist(
 ) error {
 	songIDs := make([]int64, 0, len(bp.Songs))
 	for _, bs := range bp.Songs {
-		songID := s.matchOrCreateSong(ctx, uow, &bs, localPaths, result)
+		songID, err := s.matchOrCreateSong(ctx, uow, &bs, localPaths, result)
+		if err != nil {
+			return err
+		}
 		if songID > 0 {
 			songIDs = append(songIDs, songID)
 			for _, oldID := range bs.TagIDs {
@@ -212,39 +305,40 @@ func (s *BackupService) matchOrCreateSong(
 	bs *models.BackupSong,
 	localPaths map[string]database.LocalPathInfo,
 	result *models.ImportResult,
-) int64 {
+) (int64, error) {
 	switch bs.Type {
 	case models.TypeLocal:
 		if info, ok := localPaths[bs.FilePath]; ok {
 			result.SongsMatched++
-			return info.SongID
+			return info.SongID, nil
 		}
 		slog.Debug("跳过本地歌曲（文件不在库中）", "file_path", bs.FilePath)
-		return 0
+		return 0, nil
 
 	case models.TypeRemote, models.TypeRadio:
 		song := backupToSong(bs)
 		// 先查找是否已存在
 		existed := false
 		if bs.PluginEntryPath != "" && bs.DedupKey != "" {
-			if _, err := uow.Songs.FindByDedupKey(ctx, bs.PluginEntryPath, bs.DedupKey); err == nil {
-				existed = true
+			_, err := uow.Songs.FindByDedupKey(ctx, bs.PluginEntryPath, bs.DedupKey)
+			if err != nil && !errors.Is(err, database.ErrNotFound) {
+				return 0, err
 			}
+			existed = err == nil
 		}
 		if err := uow.Songs.UpsertRemote(ctx, song); err != nil {
-			slog.Warn("导入歌曲失败", "title", bs.Title, "error", err)
-			return 0
+			return 0, fmt.Errorf("导入歌曲 %q: %w", bs.Title, err)
 		}
 		if existed {
 			result.SongsMatched++
 		} else {
 			result.SongsCreated++
 		}
-		return song.ID
+		return song.ID, nil
 
 	default:
 		slog.Warn("跳过未知类型歌曲", "type", bs.Type, "title", bs.Title)
-		return 0
+		return 0, nil
 	}
 }
 

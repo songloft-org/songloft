@@ -22,6 +22,7 @@ type Querier interface {
 	ClearPlaylistProgress(ctx context.Context, playlistID int64) error
 	ClearPlaylistTagReferences(ctx context.Context, label string) error
 	ClearSongMetadataOverrides(ctx context.Context, arg ClearSongMetadataOverridesParams) error
+	ConsumeRefreshToken(ctx context.Context, arg ConsumeRefreshTokenParams) (int64, error)
 	CountArtistSongs(ctx context.Context, artistID int64) (int64, error)
 	CountLocalFingerprints(ctx context.Context) (CountLocalFingerprintsRow, error)
 	CountPersonalTokens(ctx context.Context) (int64, error)

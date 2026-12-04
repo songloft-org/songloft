@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"songloft/internal/database"
 	"songloft/internal/database/testutil"
 	"songloft/internal/models"
 )
@@ -384,5 +386,35 @@ func TestImportRoundTrip(t *testing.T) {
 	}
 	if bp1.Songs[0].DedupKey != bp2.Songs[0].DedupKey {
 		t.Errorf("song dedup_key mismatch: %q vs %q", bp1.Songs[0].DedupKey, bp2.Songs[0].DedupKey)
+	}
+}
+
+func TestBackupImportRollsBackOnSongWriteFailure(t *testing.T) {
+	db := testutil.OpenMemoryDB(t)
+	ctx := context.Background()
+	if _, err := db.DB().ExecContext(ctx, `CREATE TRIGGER fail_backup_song BEFORE INSERT ON songs
+		WHEN NEW.title = 'unwritable' BEGIN SELECT RAISE(ABORT, 'test song write failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	data := &models.BackupData{
+		Version: models.BackupVersion,
+		Tags:    []models.BackupTag{{ID: 1, Name: "restored tag", Color: "#000000"}},
+		Playlists: []models.BackupPlaylist{
+			{Name: "prior playlist", Type: models.PlaylistTypeNormal, Songs: []models.BackupSong{
+				{Type: models.TypeRemote, Title: "good song", URL: "https://example.test/song.mp3"},
+			}},
+			{Name: "second playlist", Type: models.PlaylistTypeNormal, Songs: []models.BackupSong{
+				{Type: models.TypeRemote, Title: "unwritable", URL: "https://example.test/other.mp3"},
+			}},
+		},
+	}
+	if result, err := NewBackupService(db).Import(ctx, data); err == nil || result != nil {
+		t.Fatalf("expected the song error to abort the import, got %+v, err %v", result, err)
+	}
+	if _, err := db.PlaylistRepository().FindByName(ctx, "prior playlist"); !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("earlier playlist was not rolled back: %v", err)
+	}
+	if _, err := db.SongTagRepository().GetByName(ctx, "restored tag"); !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("earlier tag was not rolled back: %v", err)
 	}
 }

@@ -3,8 +3,11 @@ package app
 import (
 	"fmt"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"strings"
 
 	"songloft/internal/handlers"
@@ -18,6 +21,39 @@ import (
 	chi_middleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 )
+
+func isAllowedOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.User != nil || u.Path != "" || strings.HasPrefix(u.Host, "[") ||
+		strings.ContainsAny(origin, "?#") || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return false
+		}
+	} else if strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+
+	host := strings.ToLower(u.Hostname())
+	if host == "hanxi.cc" || (strings.HasSuffix(host, ".hanxi.cc") && !strings.HasPrefix(host, ".") && !strings.Contains(host, "..")) {
+		return true
+	}
+	if u.Scheme != "http" {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || !ip.Is4() {
+		return false
+	}
+	octets := ip.As4()
+	return ip == netip.AddrFrom4([4]byte{127, 0, 0, 1}) || octets[0] == 10 ||
+		(octets[0] == 192 && octets[1] == 168) || (octets[0] == 172 && octets[1] == 16)
+}
 
 func (a *App) setupRouter() {
 	// 设置基础路由（含中间件注册）
@@ -201,7 +237,7 @@ func (a *App) setupAPIV1Router() {
 			r.Post("/songs/refresh-metadata/cancel", songHandler.CancelMetadataRefresh)
 
 			// 歌单管理模块
-			backupHandler := handlers.NewBackupHandler(a.backupService)
+			backupHandler := handlers.NewBackupHandler(a.backupService, a.backupMaxBytes)
 			r.Get("/playlists/export", backupHandler.ExportPlaylists)
 			r.Post("/playlists/import", backupHandler.ImportPlaylists)
 			r.Get("/playlists", playlistHandler.ListPlaylists)
@@ -440,59 +476,7 @@ func (a *App) setupBaseRouter() {
 
 	// CORS 中间件配置
 	a.router.Use(cors.Handler(cors.Options{
-		// 使用自定义函数验证来源，支持更灵活的域名匹配
-		AllowOriginFunc: func(r *http.Request, origin string) bool {
-			// 检查是否为空
-			if origin == "" {
-				return false
-			}
-
-			// 允许 localhost 和 127.0.0.1（任意端口）
-			if strings.HasPrefix(origin, "http://localhost") ||
-				strings.HasPrefix(origin, "http://127.0.0.1") {
-				return true
-			}
-
-			// 允许局域网段
-			if strings.HasPrefix(origin, "http://192.168.") ||
-				strings.HasPrefix(origin, "http://10.") ||
-				strings.HasPrefix(origin, "http://172.16.") {
-				return true
-			}
-
-			// 允许 hanxi.cc 主域名（HTTP 和 HTTPS）
-			if origin == "http://hanxi.cc" || origin == "https://hanxi.cc" ||
-				strings.HasPrefix(origin, "http://hanxi.cc:") ||
-				strings.HasPrefix(origin, "https://hanxi.cc:") {
-				return true
-			}
-
-			// 允许 hanxi.cc 所有子域名（HTTP 和 HTTPS，任意端口）
-			// 匹配格式：http://xxx.hanxi.cc 或 http://xxx.hanxi.cc:port
-			if strings.Contains(origin, ".hanxi.cc") {
-				if strings.HasPrefix(origin, "http://") || strings.HasPrefix(origin, "https://") {
-					// 提取域名部分（去掉协议和端口）
-					domain := origin
-					if strings.HasPrefix(domain, "http://") {
-						domain = domain[7:]
-					} else if strings.HasPrefix(domain, "https://") {
-						domain = domain[8:]
-					}
-
-					// 去掉端口号
-					if idx := strings.Index(domain, ":"); idx != -1 {
-						domain = domain[:idx]
-					}
-
-					// 检查是否以 .hanxi.cc 结尾
-					if strings.HasSuffix(domain, ".hanxi.cc") {
-						return true
-					}
-				}
-			}
-
-			return false
-		},
+		AllowOriginFunc:  func(_ *http.Request, origin string) bool { return isAllowedOrigin(origin) },
 		AllowedMethods:   []string{"GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
 		AllowCredentials: true,

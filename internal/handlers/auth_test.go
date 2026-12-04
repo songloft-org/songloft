@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"songloft/internal/database"
 	"songloft/internal/database/testutil"
+	"songloft/internal/middleware"
 	"songloft/internal/models"
 	"songloft/internal/services"
 )
@@ -17,9 +19,15 @@ import (
 // 返回构造好的 handler。AuthService 是 stateful 的(token 缓存),所以每个测试独占一份。
 func newAuthHandlerForTest(t *testing.T) *AuthHandler {
 	t.Helper()
-	mdb := testutil.OpenMemoryDB(t)
+	return newAuthHandlerOnDB(t, testutil.OpenMemoryDB(t))
+}
 
-	secret, _ := services.GenerateSecret()
+func newAuthHandlerOnDB(t *testing.T, mdb database.DB) *AuthHandler {
+	t.Helper()
+	secret, err := services.GenerateSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := mdb.ConfigRepository().Set(context.Background(), &models.Config{
 		Key:   "jwt_secret",
 		Value: secret,
@@ -27,10 +35,11 @@ func newAuthHandlerForTest(t *testing.T) *AuthHandler {
 		t.Fatalf("seed jwt_secret: %v", err)
 	}
 
-	svc, err := services.NewAuthService(mdb.ConfigRepository(), mdb.TokenRepository(), "admin", "password")
+	svc, err := services.NewAuthService(mdb, "admin", "password")
 	if err != nil {
 		t.Fatalf("create auth service: %v", err)
 	}
+	t.Cleanup(svc.Close)
 	return NewAuthHandler(svc)
 }
 
@@ -192,7 +201,7 @@ func TestAuthHandler_Logout(t *testing.T) {
 	req.Header.Set("X-Client-ID", "test-client")
 
 	rr := httptest.NewRecorder()
-	handler.Logout(rr, req)
+	middleware.AuthMiddleware(handler.authService)(middleware.RequireLoginSession(http.HandlerFunc(handler.Logout))).ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusOK {
 		t.Errorf("Expected status code %d, got %d", http.StatusOK, rr.Code)
@@ -220,5 +229,94 @@ func TestAuthHandler_ListTokens(t *testing.T) {
 
 	if resp["limit"] != float64(20) {
 		t.Errorf("Expected limit 20, got %v", resp["limit"])
+	}
+}
+
+func TestAuthHandlerLogoutRequiresHeader(t *testing.T) {
+	handler := newAuthHandlerForTest(t)
+	ctx := context.Background()
+	login, err := handler.authService.Login(ctx, "admin", "password", "player")
+	if err != nil {
+		t.Fatal(err)
+	}
+	route := middleware.AuthMiddleware(handler.authService)(middleware.RequireLoginSession(http.HandlerFunc(handler.Logout)))
+
+	request := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	query := request.URL.Query()
+	query.Set("access_token", login.AccessToken)
+	request.URL.RawQuery = query.Encode()
+	response := httptest.NewRecorder()
+	route.ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("query-authenticated logout returned %d", response.Code)
+	}
+
+	request = httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	request.Header.Set("Authorization", "Bearer "+login.AccessToken)
+	response = httptest.NewRecorder()
+	route.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("header-authenticated logout returned %d", response.Code)
+	}
+	if _, err := handler.authService.ValidateToken(ctx, login.AccessToken); err == nil {
+		t.Fatal("logout left access token active")
+	}
+	if _, err := handler.authService.RefreshToken(ctx, login.RefreshToken, "player"); err == nil {
+		t.Fatal("logout left refresh token active")
+	}
+}
+
+func TestAuthHandlerListTokensCountsFilteredEmptyPage(t *testing.T) {
+	handler := newAuthHandlerForTest(t)
+	ctx := context.Background()
+	for range 2 {
+		if _, err := handler.authService.Login(ctx, "admin", "password", "player"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := httptest.NewRequest(http.MethodGet, "/auth/tokens?type=refresh&limit=1&offset=5", nil)
+	response := httptest.NewRecorder()
+	handler.ListTokens(response, request)
+	var page struct {
+		Tokens []models.AuthToken
+		Total  int
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusOK || len(page.Tokens) != 0 || page.Total != 2 {
+		t.Fatalf("status=%d page=%+v", response.Code, page)
+	}
+}
+
+func TestAuthHandlerRefreshDistinguishesStorageFailure(t *testing.T) {
+	db := testutil.OpenMemoryDB(t)
+	handler := newAuthHandlerOnDB(t, db)
+	ctx := context.Background()
+	login, err := handler.authService.Login(ctx, "admin", "password", "player")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB().ExecContext(ctx, `CREATE TRIGGER fail_refresh BEFORE INSERT ON auth_tokens
+		WHEN NEW.token_type = 'refresh' BEGIN SELECT RAISE(ABORT, 'test write failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		token  string
+		status int
+	}{
+		{"invalid token", http.StatusUnauthorized},
+		{login.RefreshToken, http.StatusInternalServerError},
+	} {
+		body, err := json.Marshal(models.RefreshTokenRequest{RefreshToken: tc.token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPost, "/auth/refresh", bytes.NewReader(body))
+		response := httptest.NewRecorder()
+		handler.RefreshToken(response, request)
+		if response.Code != tc.status {
+			t.Fatalf("status %d, want %d", response.Code, tc.status)
+		}
 	}
 }

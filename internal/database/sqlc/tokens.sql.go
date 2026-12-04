@@ -23,6 +23,28 @@ func (q *Queries) CleanExpiredTokens(ctx context.Context, expiresAt time.Time) (
 	return result.RowsAffected()
 }
 
+const consumeRefreshToken = `-- name: ConsumeRefreshToken :execrows
+UPDATE auth_tokens
+SET revoked_at = ?1, revoked_by = 'system', revoked_reason = 'token refreshed'
+WHERE token_id = ?2
+  AND token_type = 'refresh'
+  AND revoked_at IS NULL
+  AND expires_at > ?1
+`
+
+type ConsumeRefreshTokenParams struct {
+	ConsumedAt sql.NullTime
+	TokenID    string
+}
+
+func (q *Queries) ConsumeRefreshToken(ctx context.Context, arg ConsumeRefreshTokenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, consumeRefreshToken, arg.ConsumedAt, arg.TokenID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createToken = `-- name: CreateToken :execlastid
 INSERT INTO auth_tokens (
     token_id, token_type, client_info, expires_at, revoked_at,

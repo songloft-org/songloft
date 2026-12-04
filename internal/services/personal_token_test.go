@@ -16,7 +16,7 @@ func TestPersonalTokenLifecycle(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenMemoryDB(t)
 	newService := func() *AuthService {
-		svc, err := NewAuthService(db.ConfigRepository(), db.TokenRepository(), "admin", "password")
+		svc, err := NewAuthService(db, "admin", "password")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +109,7 @@ func TestPersonalTokenLifecycle(t *testing.T) {
 
 func TestPersonalTokenNameValidation(t *testing.T) {
 	env := newAuthTestEnv(t)
-	svc, err := NewAuthService(env.configs, env.tokens, "admin", "password")
+	svc, err := NewAuthService(env.db, "admin", "password")
 	if err != nil {
 		t.Fatal(err)
 	}

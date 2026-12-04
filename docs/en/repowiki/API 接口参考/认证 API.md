@@ -99,10 +99,10 @@ All logout and token-management endpoints below also use `RequireLoginSession`: 
 
 ### POST /api/v1/auth/logout
 
-Revokes the current access token, invalidating it.
+Revokes active credentials for the current session. For a legacy session, it revokes the current access token and the uniquely matched refresh token.
 
 - **Authentication**: Bearer Token
-- **Implementation detail**: Extracts the current Access Token from the `Authorization: Bearer <token>` header and calls `authService.Logout` to revoke it. Returns success even if extraction fails (idempotent design).
+- **Implementation detail**: Extracts the current Access Token from the `Authorization: Bearer <token>` header and calls `authService.Logout` to revoke it. A missing Bearer header returns 401.
 - **200**: `{"message": "登出成功"}`
 - **401**: Unauthorized
 - **500**: Logout failed

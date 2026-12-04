@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -17,20 +18,8 @@ import (
 	"songloft/internal/models"
 )
 
-// TokenRepository 认证令牌仓储接口（AuthService 依赖）。
-type TokenRepository interface {
-	Create(ctx context.Context, token *models.AuthToken) error
-	GetByID(ctx context.Context, tokenID string) (*models.AuthToken, error)
-	Revoke(ctx context.Context, tokenID, revokedBy, reason string) error
-	ListActive(ctx context.Context, filter *database.TokenFilter) ([]*models.AuthToken, error)
-	CleanExpired(ctx context.Context) (int64, error)
-	IsRevoked(ctx context.Context, tokenID string) (bool, error)
-	CreatePersonalToken(ctx context.Context, token models.PersonalToken, hash string) error
-	GetPersonalTokenByHash(ctx context.Context, hash string) (*models.PersonalToken, error)
-	ListPersonalTokens(ctx context.Context, limit, offset int) ([]models.PersonalToken, int64, error)
-	RevokePersonalToken(ctx context.Context, id string) error
-	TouchPersonalToken(ctx context.Context, id string, now time.Time) error
-}
+// ErrInvalidRefreshToken indicates that the caller must authenticate again.
+var ErrInvalidRefreshToken = errors.New("invalid refresh token")
 
 // TokenCacheEntry Token 缓存条目
 type TokenCacheEntry struct {
@@ -41,14 +30,16 @@ type TokenCacheEntry struct {
 
 // AuthService 认证服务
 type AuthService struct {
-	tokens       TokenRepository
+	db           database.DB
+	tokens       *database.TokenRepository
 	secret       []byte
 	username     string
 	passwordHash []byte
 	// Token 内存缓存，key 为 token 字符串，value 为缓存条目
-	tokenCache sync.Map // map[string]*TokenCacheEntry
-	done       chan struct{}
-	closeOnce  sync.Once
+	tokenCache  sync.Map // map[string]*TokenCacheEntry
+	cacheFillMu sync.RWMutex
+	done        chan struct{}
+	closeOnce   sync.Once
 }
 
 // Claims JWT声明结构
@@ -67,9 +58,9 @@ type RefreshResponse struct {
 }
 
 // NewAuthService 创建认证服务
-func NewAuthService(configs ConfigRepository, tokens TokenRepository, username, password string) (*AuthService, error) {
+func NewAuthService(db database.DB, username, password string) (*AuthService, error) {
 	// 从数据库获取 JWT 密钥
-	config, err := configs.Get(context.Background(), "jwt_secret")
+	config, err := db.ConfigRepository().Get(context.Background(), "jwt_secret")
 	if err != nil {
 		return nil, fmt.Errorf("failed to get jwt secret: %w", err)
 	}
@@ -87,7 +78,8 @@ func NewAuthService(configs ConfigRepository, tokens TokenRepository, username, 
 	}
 
 	s := &AuthService{
-		tokens:       tokens,
+		db:           db,
+		tokens:       db.TokenRepository(),
 		secret:       secret,
 		username:     username,
 		passwordHash: passwordHash,
@@ -208,8 +200,13 @@ func (s *AuthService) setTokenCache(tokenString string, claims *Claims, expiresA
 }
 
 // deleteTokenCache 删除 Token 缓存
-func (s *AuthService) deleteTokenCache(tokenString string) {
-	s.tokenCache.Delete(tokenString)
+func (s *AuthService) deleteTokenCache(tokens ...string) {
+	// Wait for any lookup that could have read the row before revocation committed.
+	s.cacheFillMu.Lock()
+	defer s.cacheFillMu.Unlock()
+	for _, token := range tokens {
+		s.tokenCache.Delete(token)
+	}
 }
 
 // Close 关闭 AuthService，停止缓存清理协程
@@ -244,88 +241,100 @@ func (s *AuthService) startCacheCleanup() {
 
 // Logout 用户登出
 func (s *AuthService) Logout(ctx context.Context, accessToken, clientID string) error {
-	// 撤销 Access Token
-	if err := s.tokens.Revoke(ctx, accessToken, clientID, "logout"); err != nil {
-		return fmt.Errorf("failed to revoke access token: %w", err)
-	}
-	// 清除缓存
-	s.deleteTokenCache(accessToken)
+	revoked := []string{accessToken}
+	err := s.db.RunInTx(ctx, func(ctx context.Context, uow *database.UnitOfWork) error {
+		// Write first to serialize logout with a concurrent rotation.
+		if err := uow.Tokens.Revoke(ctx, accessToken, clientID, "logout"); err != nil {
+			return fmt.Errorf("revoke current access token: %w", err)
+		}
 
-	// 查找并撤销对应的 Refresh Token
-	filter := &database.TokenFilter{
-		TokenType: "refresh",
-	}
+		filter := &database.TokenFilter{}
+		var legacyAccess *models.AuthToken
+		if !isGeneratedClientID(clientID) {
+			// Old session IDs may be shared. Only consider the refresh token
+			// issued together with this access token.
+			filter.TokenType = "refresh"
+			var err error
+			legacyAccess, err = uow.Tokens.GetByID(ctx, accessToken)
+			if err != nil {
+				return err
+			}
+		}
+		tokens, err := uow.Tokens.ListActive(ctx, filter)
+		if err != nil {
+			return fmt.Errorf("list session tokens: %w", err)
+		}
 
-	tokens, err := s.tokens.ListActive(ctx, filter)
+		var matchingLegacyRefresh string
+		for _, token := range tokens {
+			if legacyAccess != nil && (!legacyAccess.CreatedAt.Equal(token.CreatedAt) ||
+				legacyAccess.ClientInfo != token.ClientInfo) {
+				continue
+			}
+			claims, err := s.parseSessionToken(token.TokenID)
+			if err != nil || claims.ClientID != clientID {
+				continue
+			}
+			if legacyAccess != nil {
+				if matchingLegacyRefresh != "" {
+					// An ambiguous legacy ID must never revoke another login.
+					return nil
+				}
+				matchingLegacyRefresh = token.TokenID
+				continue
+			}
+			if err := uow.Tokens.Revoke(ctx, token.TokenID, clientID, "logout"); err != nil {
+				return fmt.Errorf("revoke session token: %w", err)
+			}
+			revoked = append(revoked, token.TokenID)
+		}
+		if matchingLegacyRefresh != "" {
+			if err := uow.Tokens.Revoke(ctx, matchingLegacyRefresh, clientID, "logout"); err != nil {
+				return fmt.Errorf("revoke paired legacy refresh token: %w", err)
+			}
+			revoked = append(revoked, matchingLegacyRefresh)
+		}
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("failed to list refresh tokens: %w", err)
+		return err
 	}
-
-	for _, token := range tokens {
-		// 解析 refresh token 的 JWT 获取 ClientID，按 clientID 匹配同一客户端
-		parsed, parseErr := jwt.ParseWithClaims(token.TokenID, &Claims{}, func(t *jwt.Token) (interface{}, error) {
-			return s.secret, nil
-		})
-		if parseErr != nil {
-			continue
-		}
-		claims, ok := parsed.Claims.(*Claims)
-		if !ok || claims.ClientID != clientID {
-			continue
-		}
-		if err := s.tokens.Revoke(ctx, token.TokenID, clientID, "logout"); err != nil {
-			return fmt.Errorf("failed to revoke refresh token: %w", err)
-		}
-		// 清除缓存
-		s.deleteTokenCache(token.TokenID)
-	}
-
+	s.deleteTokenCache(revoked...)
 	return nil
+}
+
+func (s *AuthService) parseSessionToken(token string) (*Claims, error) {
+	claims := &Claims{}
+	_, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (any, error) {
+		return s.secret, nil
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
+	return claims, err
 }
 
 // RefreshToken 刷新Token
 func (s *AuthService) RefreshToken(ctx context.Context, refreshToken, clientInfo string) (*RefreshResponse, error) {
-	// 验证Refresh Token
-	isRevoked, err := s.tokens.IsRevoked(ctx, refreshToken)
+	claims, err := s.parseSessionToken(refreshToken)
 	if err != nil {
-		return nil, fmt.Errorf("failed to check token status: %w", err)
+		return nil, ErrInvalidRefreshToken
 	}
 
-	if isRevoked {
-		return nil, fmt.Errorf("refresh token has been revoked")
+	clientID := claims.ClientID
+	// Older refreshes used client metadata in place of the generated session ID.
+	if !isGeneratedClientID(clientID) {
+		clientID, err = generateClientID()
+		if err != nil {
+			return nil, fmt.Errorf("generate session ID: %w", err)
+		}
 	}
-
-	// 获取Token详情
-	token, err := s.tokens.GetByID(ctx, refreshToken)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get token: %w", err)
-	}
-
-	// 检查Token类型
-	if token.TokenType != "refresh" {
-		return nil, fmt.Errorf("invalid token type")
-	}
-
-	// 检查是否过期
-	if token.ExpiresAt.Before(time.Now()) {
-		return nil, fmt.Errorf("refresh token has expired")
-	}
-
-	// 撤销旧的 Token 对
-	if err := s.tokens.Revoke(ctx, refreshToken, "system", "token refreshed"); err != nil {
-		return nil, fmt.Errorf("failed to revoke refresh token: %w", err)
-	}
-	// 清除旧 Token 的缓存
-	s.deleteTokenCache(refreshToken)
 
 	// 生成新的 Access Token (7 天过期)
-	newAccessToken, accessExp, err := s.generateToken(token.ClientInfo, "access", 7*24*time.Hour)
+	newAccessToken, accessExp, err := s.generateToken(clientID, "access", 7*24*time.Hour)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate new access token: %w", err)
 	}
 
 	// 生成新的 Refresh Token (30 天过期)
-	newRefreshToken, refreshExp, err := s.generateToken(token.ClientInfo, "refresh", 30*24*time.Hour)
+	newRefreshToken, refreshExp, err := s.generateToken(clientID, "refresh", 30*24*time.Hour)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate new refresh token: %w", err)
 	}
@@ -348,13 +357,22 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken, clientInfo
 		CreatedAt:  now,
 	}
 
-	if err := s.tokens.Create(ctx, accessRecord); err != nil {
-		return nil, fmt.Errorf("failed to save new access token: %w", err)
+	err = s.db.RunInTx(ctx, func(ctx context.Context, uow *database.UnitOfWork) error {
+		if err := uow.Tokens.ConsumeRefresh(ctx, refreshToken); err != nil {
+			if errors.Is(err, database.ErrNotFound) {
+				return ErrInvalidRefreshToken
+			}
+			return err
+		}
+		if err := uow.Tokens.Create(ctx, accessRecord); err != nil {
+			return fmt.Errorf("save new access token: %w", err)
+		}
+		return uow.Tokens.Create(ctx, refreshRecord)
+	})
+	if err != nil {
+		return nil, err
 	}
-
-	if err := s.tokens.Create(ctx, refreshRecord); err != nil {
-		return nil, fmt.Errorf("failed to save new refresh token: %w", err)
-	}
+	s.deleteTokenCache(refreshToken)
 
 	return &RefreshResponse{
 		AccessToken:  newAccessToken,
@@ -398,7 +416,9 @@ func (s *AuthService) ValidateToken(ctx context.Context, tokenString string) (*C
 		return claims, nil
 	}
 
-	// 对于普通用户 Token，检查是否被撤销
+	// Keep a cache fill ordered with invalidation after a committed revocation.
+	s.cacheFillMu.RLock()
+	defer s.cacheFillMu.RUnlock()
 	record, err := s.tokens.GetByID(ctx, tokenString)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check token status: %w", err)
@@ -418,8 +438,12 @@ func (s *AuthService) ValidateToken(ctx context.Context, tokenString string) (*C
 }
 
 // ListActiveTokens 列出活跃Token
-func (s *AuthService) ListActiveTokens(ctx context.Context, filter *database.TokenFilter) ([]*models.AuthToken, error) {
-	return s.tokens.ListActive(ctx, filter)
+func (s *AuthService) ListActiveTokens(ctx context.Context, filter *database.TokenFilter) (tokens []*models.AuthToken, total int64, err error) {
+	err = s.db.RunInTx(ctx, func(ctx context.Context, uow *database.UnitOfWork) error {
+		tokens, total, err = uow.Tokens.ListActivePage(ctx, filter)
+		return err
+	})
+	return tokens, total, err
 }
 
 // RevokeToken 撤销 Token
@@ -502,8 +526,19 @@ func (s *AuthService) generateToken(clientID, tokenType string, expiresIn time.D
 }
 
 // generateClientID 生成客户端ID
+const clientIDLength = 16
+
 func generateClientID() (string, error) {
-	return generateRandomString(16)
+	return generateRandomString(clientIDLength)
+}
+
+func isGeneratedClientID(id string) bool {
+	if len(id) != clientIDLength {
+		return false
+	}
+	return strings.IndexFunc(id, func(ch rune) bool {
+		return !strings.ContainsRune("0123456789abcdef", ch)
+	}) == -1
 }
 
 // generateRandomString 生成随机字符串

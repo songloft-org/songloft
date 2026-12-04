@@ -53,7 +53,7 @@ func TestHLSTranscodeHTTPPlayback(t *testing.T) {
 	}))
 	defer upstream.Close()
 	db := testutil.OpenMemoryDB(t)
-	auth, err := services.NewAuthService(db.ConfigRepository(), db.TokenRepository(), "admin", "admin")
+	auth, err := services.NewAuthService(db, "admin", "admin")
 	if err != nil {
 		t.Fatal(err)
 	}

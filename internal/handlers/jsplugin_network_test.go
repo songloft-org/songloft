@@ -17,7 +17,7 @@ import (
 func TestPluginNetworkRestrictionSettings(t *testing.T) {
 	db := testutil.OpenMemoryDB(t)
 	cfg := services.NewConfigService(db.ConfigRepository())
-	auth, err := services.NewAuthService(db.ConfigRepository(), db.TokenRepository(), "admin", "password")
+	auth, err := services.NewAuthService(db, "admin", "password")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -156,6 +156,17 @@ docker run -d -e BASE_PATH=/songloft ...
 
 **Nginx 配置示例**：
 ```nginx
+# http context
+limit_req_zone $binary_remote_addr zone=songloft_login:10m rate=10r/m;
+
+# server context
+location = /songloft/api/v1/auth/login {
+    limit_req zone=songloft_login burst=10 nodelay;
+    limit_req_status 429;
+    proxy_pass http://127.0.0.1:58091;
+    proxy_set_header Host $host;
+}
+
 location /songloft/ {
     proxy_pass http://127.0.0.1:58091;
     proxy_read_timeout 52w;
@@ -166,6 +177,12 @@ location /songloft/ {
 ```
 
 配置后通过 `http://your-domain/songloft/` 即可访问。Flutter 嵌入模式会自动从 `<base href>` 检测子路径。
+
+登录限流应配置在面向客户端的 Nginx 入口。上例中后端通过回环收到请求，并会豁免回环限流。若后端也能从公网直连，请用防火墙或端口绑定将公网访问限制在反代入口。前面还有 CDN 或其他代理时，按实际拓扑配置 Nginx 的可信地址，确保它使用访客 IP。
+
+### Q: 如何调整歌单备份大小上限？
+
+歌单备份的导入和导出共用 JSON 大小上限，默认 256 MiB。设定正整数环境变量 `SONGLOFT_PLAYLIST_BACKUP_MAX_MIB` 并重启服务可调整。大于上限时接口返回 413。反向代理需要允许对应的上传大小以及 multipart 封装开销，建议在备份导入路径单独设置请求体上限。
 
 ### Q: 完整版和精简版有什么区别？
 

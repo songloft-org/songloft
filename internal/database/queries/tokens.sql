@@ -14,6 +14,14 @@ UPDATE auth_tokens
 SET revoked_at = ?, revoked_by = ?, revoked_reason = ?
 WHERE token_id = ?;
 
+-- name: ConsumeRefreshToken :execrows
+UPDATE auth_tokens
+SET revoked_at = sqlc.arg(consumed_at), revoked_by = 'system', revoked_reason = 'token refreshed'
+WHERE token_id = sqlc.arg(token_id)
+  AND token_type = 'refresh'
+  AND revoked_at IS NULL
+  AND expires_at > sqlc.arg(consumed_at);
+
 -- name: CleanExpiredTokens :execrows
 DELETE FROM auth_tokens WHERE expires_at < ?;
 

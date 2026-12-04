@@ -10,6 +10,16 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Rotate refresh tokens in one database transaction
+
+- Scope is [songloft-org/songloft#610](https://github.com/songloft-org/songloft/pull/610), baseline `128ff41`. Conditionally consume the old token and insert the new pair in the same transaction, preserving the session ID from the verified JWT. A real SQLite trigger fails the second insert to check that the first insert rolls back and the old token remains usable. A file-backed test checks that only one concurrent refresh succeeds. Return 5xx for temporary storage errors so clients can keep their credentials. Seen 1× (2026-12-04).
+- The same review covered logout with an earlier access token after rotation committed. Logout takes the write transaction before revoking credentials for the session, then invalidates cache entries after commit. With shared legacy IDs it only revokes a uniquely matched refresh token. A regression confirms that another login can still refresh.
+
+### Verify playlist backups through both export and restore
+
+- Apply the same JSON byte limit to imports and exports. Check the completed export in a temporary file before sending a download. Two isolated instances configured for 128 MiB imported, exported, and restored a 68.01 MiB file with matching content digests. Importing the same file with a 64 MiB limit returned 413. Seen 1× (2026-12-04).
+- The same review used a SQLite trigger to fail song creation in the second playlist and verified rollback of the earlier playlist and tag. Multipart parsing stops at the closing boundary and retains its request limit.
+
 ### Batch ID lookups before bulk writes
 
 - The playlist add endpoint at baseline `6297cdb` batched inserts but passed every ID to SQLite in one validation query. `TestAddLargeQueueToPlaylist` sends 32,767 IDs through the HTTP handler and real in-memory SQLite, covering the parameter limit and duplicates across batches.
