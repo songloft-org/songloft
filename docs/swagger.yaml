@@ -143,6 +143,74 @@ definitions:
           $ref: '#/definitions/services.AudioTrackInfo'
         type: array
     type: object
+  handlers.createPlaylistRequest:
+    properties:
+      cover_url:
+        description: 封面图片 URL
+        example: https://example.com/playlist.jpg
+        type: string
+      created_at:
+        description: 创建时间
+        example: "2024-01-01T12:00:00Z"
+        type: string
+      description:
+        description: 歌单描述
+        example: 收藏的经典歌曲
+        type: string
+      id:
+        description: 歌单 ID
+        example: 1
+        type: integer
+      labels:
+        description: 歌单标签，如 ["built_in"]
+        example:
+        - '["built_in"]'
+        items:
+          type: string
+        type: array
+      name:
+        description: 歌单名称
+        example: 我的最爱
+        type: string
+      pinned_at:
+        description: 置顶时间，nil 表示未置顶；多个置顶歌单按此字段倒序排列
+        example: "2024-01-01T12:00:00Z"
+        type: string
+      remote_count:
+        description: 歌单内网络歌曲（songs.type=remote）数量，>0 即为「网络歌单」；仅列表接口填充，详情接口恒为 0
+        example: 3
+        type: integer
+      request_id:
+        example: queue-5b4b4fbc4187f0bf
+        type: string
+      song_count:
+        description: 歌曲数量
+        example: 10
+        type: integer
+      sort_by:
+        description: 视图排序字段：position/added_at/file_modified_at/title/artist/duration
+        example: position
+        type: string
+      sort_order:
+        description: 视图排序方向：asc/desc
+        example: asc
+        type: string
+      total_duration:
+        description: 详情接口中已知歌曲时长之和（秒）
+        example: 240.5
+        type: number
+      type:
+        description: 歌单类型：normal/radio
+        enum:
+        - normal
+        - radio
+        example: normal
+        type: string
+      updated_at:
+        description: 最后更新时间
+        example: "2024-01-01T12:00:00Z"
+        type: string
+    type: object
   handlers.dirValidateRequest:
     properties:
       path:
@@ -4018,14 +4086,15 @@ paths:
     post:
       consumes:
       - application/json
-      description: 创建一个新的歌单。cover_url 不得指向本服务的歌曲或歌单封面接口。
+      description: 创建歌单。cover_url 不得指向本服务的歌曲或歌单封面接口。可选 request_id 由 1 至 100 个字母、数字、下划线或连字符组成。用相同
+        ID 和创建参数重试会返回已创建的歌单。ID 用于其他参数、原歌单已删除或存在同名歌单时返回 409。
       parameters:
-      - description: 歌单信息
+      - description: 歌单信息和可选的创建请求标识
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/models.Playlist'
+          $ref: '#/definitions/handlers.createPlaylistRequest'
       produces:
       - application/json
       responses:
@@ -4035,6 +4104,12 @@ paths:
             $ref: '#/definitions/models.Playlist'
         "400":
           description: 请求数据错误
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: 歌单名称或创建请求标识冲突
           schema:
             additionalProperties:
               type: string

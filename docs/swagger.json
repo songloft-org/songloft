@@ -3051,7 +3051,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "创建一个新的歌单。cover_url 不得指向本服务的歌曲或歌单封面接口。",
+                "description": "创建歌单。cover_url 不得指向本服务的歌曲或歌单封面接口。可选 request_id 由 1 至 100 个字母、数字、下划线或连字符组成。用相同 ID 和创建参数重试会返回已创建的歌单。ID 用于其他参数、原歌单已删除或存在同名歌单时返回 409。",
                 "consumes": [
                     "application/json"
                 ],
@@ -3064,12 +3064,12 @@
                 "summary": "创建歌单",
                 "parameters": [
                     {
-                        "description": "歌单信息",
+                        "description": "歌单信息和可选的创建请求标识",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/models.Playlist"
+                            "$ref": "#/definitions/handlers.createPlaylistRequest"
                         }
                     }
                 ],
@@ -3082,6 +3082,15 @@
                     },
                     "400": {
                         "description": "请求数据错误",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "歌单名称或创建请求标识冲突",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -12612,6 +12621,94 @@
                     "items": {
                         "$ref": "#/definitions/services.AudioTrackInfo"
                     }
+                }
+            }
+        },
+        "handlers.createPlaylistRequest": {
+            "type": "object",
+            "properties": {
+                "cover_url": {
+                    "description": "封面图片 URL",
+                    "type": "string",
+                    "example": "https://example.com/playlist.jpg"
+                },
+                "created_at": {
+                    "description": "创建时间",
+                    "type": "string",
+                    "example": "2024-01-01T12:00:00Z"
+                },
+                "description": {
+                    "description": "歌单描述",
+                    "type": "string",
+                    "example": "收藏的经典歌曲"
+                },
+                "id": {
+                    "description": "歌单 ID",
+                    "type": "integer",
+                    "example": 1
+                },
+                "labels": {
+                    "description": "歌单标签，如 [\"built_in\"]",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "[\"built_in\"]"
+                    ]
+                },
+                "name": {
+                    "description": "歌单名称",
+                    "type": "string",
+                    "example": "我的最爱"
+                },
+                "pinned_at": {
+                    "description": "置顶时间，nil 表示未置顶；多个置顶歌单按此字段倒序排列",
+                    "type": "string",
+                    "example": "2024-01-01T12:00:00Z"
+                },
+                "remote_count": {
+                    "description": "歌单内网络歌曲（songs.type=remote）数量，\u003e0 即为「网络歌单」；仅列表接口填充，详情接口恒为 0",
+                    "type": "integer",
+                    "example": 3
+                },
+                "request_id": {
+                    "type": "string",
+                    "example": "queue-5b4b4fbc4187f0bf"
+                },
+                "song_count": {
+                    "description": "歌曲数量",
+                    "type": "integer",
+                    "example": 10
+                },
+                "sort_by": {
+                    "description": "视图排序字段：position/added_at/file_modified_at/title/artist/duration",
+                    "type": "string",
+                    "example": "position"
+                },
+                "sort_order": {
+                    "description": "视图排序方向：asc/desc",
+                    "type": "string",
+                    "example": "asc"
+                },
+                "total_duration": {
+                    "description": "详情接口中已知歌曲时长之和（秒）",
+                    "type": "number",
+                    "example": 240.5
+                },
+                "type": {
+                    "description": "歌单类型：normal/radio",
+                    "type": "string",
+                    "enum": [
+                        "normal",
+                        "radio"
+                    ],
+                    "example": "normal"
+                },
+                "updated_at": {
+                    "description": "最后更新时间",
+                    "type": "string",
+                    "example": "2024-01-01T12:00:00Z"
                 }
             }
         },

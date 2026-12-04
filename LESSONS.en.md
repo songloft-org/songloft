@@ -10,6 +10,16 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Retry the first creation request when saving a queue
+
+- Flutter `328ce50` and Lynx `07178b26` left an empty playlist when the creation committed but its response was lost. Retrying the same name returned 409. Save the queue and `request_id` before sending the first request. Bind the creation parameters and playlist ID in one backend transaction so a retry returns the original playlist and cannot attach to a different playlist by name.
+- A local proxy dropped the real backend's 201 response. The retry reused the request ID and added tracks to the original playlist. Eight concurrent creation requests returned the same ID. Seen 1× (2026-12-04).
+
+### Distinguish failed radio probes from recognized direct audio
+
+- At `04ef32b`, serving MP3 at a previously detected FLV URL retained the old container and made playback return 502. Keep the old result for an unknown response. Clear the saved container when a probe recognizes direct audio.
+- With a local backend and real FLV and MP3 fixtures, an HTML error page preserved the detection. After the source switched to MP3 and the station switched back to Auto, the ordinary playback URL returned HTTP 200 with the complete MP3. Seen 1× (2026-12-04).
+
 ### Check which WASM module Lynx actually selects
 
 - In [songloft-org/songloft#616](https://github.com/songloft-org/songloft/issues/616), v2.13.14 preloaded several WASM modules. When diagnosing startup, check the decoder that the runtime selects, the first rendered content, and the startup stage. With the SIMD probe forced to return false in Docker Chrome 121, the release image loaded `legacy-wasm-js.js` and `8585c2144c.module.wasm`. The main page showed the sign-in fields, and the MIoT HTML fallback rendered content. The FN App on a physical iOS 16.3 device still needs a retest. Seen 1× (2026-12-04).

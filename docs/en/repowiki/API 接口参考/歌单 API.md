@@ -51,9 +51,10 @@ Creates a new playlist.
 | `type` | string | Yes | Playlist type: `normal` or `radio` |
 | `description` | string | No | Playlist description |
 | `cover_url` | string | No | Cover image URL |
+| `request_id` | string | No | Creation request ID containing 1 to 100 letters, digits, underscores, or hyphens |
 
-- **201**: Returns a `Playlist` object
-- **400**: Bad request data | **409**: A playlist with the same name already exists | **500**: Creation failed
+- **201** returns a `Playlist` object. If the response is lost, retry with the same `request_id` and creation parameters to retrieve the same playlist.
+- **400** Invalid request data. **409** The name already exists, the request ID was used with different creation parameters, or the playlist created by that request was deleted. **500** Creation failed.
 
 ### GET /api/v1/playlists/{id}
 

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -164,34 +165,51 @@ func (h *PlaylistHandler) GetPlaylist(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, playlist)
 }
 
+type createPlaylistRequest struct {
+	models.Playlist
+	RequestID string `json:"request_id,omitempty" example:"queue-5b4b4fbc4187f0bf"`
+}
+
+var playlistCreateRequestID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
+
 // CreatePlaylist 创建歌单
 // @Summary 创建歌单
-// @Description 创建一个新的歌单。cover_url 不得指向本服务的歌曲或歌单封面接口。
+// @Description 创建歌单。cover_url 不得指向本服务的歌曲或歌单封面接口。可选 request_id 由 1 至 100 个字母、数字、下划线或连字符组成。用相同 ID 和创建参数重试会返回已创建的歌单。ID 用于其他参数、原歌单已删除或存在同名歌单时返回 409。
 // @Tags 歌单管理
 // @Accept json
 // @Produce json
-// @Param request body models.Playlist true "歌单信息"
+// @Param request body createPlaylistRequest true "歌单信息和可选的创建请求标识"
 // @Success 201 {object} models.Playlist "创建成功"
 // @Failure 400 {object} map[string]string "请求数据错误"
+// @Failure 409 {object} map[string]string "歌单名称或创建请求标识冲突"
 // @Failure 500 {object} map[string]string "创建失败"
 // @Security BearerAuth
 // @Router /playlists [post]
 func (h *PlaylistHandler) CreatePlaylist(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	var playlist models.Playlist
-	if err := json.NewDecoder(r.Body).Decode(&playlist); err != nil {
+	var req createPlaylistRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "无效的请求数据", err)
 		return
 	}
+	if req.RequestID != "" && !playlistCreateRequestID.MatchString(req.RequestID) {
+		respondError(w, http.StatusBadRequest, "无效的歌单创建请求标识", nil)
+		return
+	}
+	playlist := req.Playlist
 	if referencesLocalCover(r, h.urlResolver, playlist.CoverURL) {
 		respondError(w, http.StatusBadRequest, invalidCoverReference, nil)
 		return
 	}
 
-	if err := h.playlistService.Create(ctx, &playlist); err != nil {
+	if err := h.playlistService.CreateWithRequestID(ctx, &playlist, req.RequestID); err != nil {
 		if errors.Is(err, models.ErrPlaylistNameConflict) {
 			respondError(w, http.StatusConflict, "已存在同名歌单", err)
+			return
+		}
+		if errors.Is(err, models.ErrPlaylistCreateRequestConflict) {
+			respondError(w, http.StatusConflict, "歌单创建请求标识已使用", err)
 			return
 		}
 		respondError(w, http.StatusInternalServerError, "创建歌单失败", err)

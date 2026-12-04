@@ -105,6 +105,12 @@ type Playlist struct {
 	PinnedAt    sql.NullTime
 }
 
+type PlaylistCreateRequest struct {
+	RequestID   string
+	RequestHash string
+	PlaylistID  sql.NullInt64
+}
+
 type PlaylistProgress struct {
 	PlaylistID int64
 	SongID     sql.NullInt64

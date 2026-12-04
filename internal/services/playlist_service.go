@@ -18,7 +18,7 @@ import (
 
 // PlaylistRepository 是 PlaylistService 依赖的歌单仓储接口。
 type PlaylistRepository interface {
-	Create(ctx context.Context, playlist *models.Playlist) error
+	CreateWithRequestID(ctx context.Context, playlist *models.Playlist, requestID string) error
 	GetByID(ctx context.Context, id int64) (*models.Playlist, error)
 	Update(ctx context.Context, playlist *models.Playlist) error
 	UpdateSort(ctx context.Context, id int64, sortBy, sortOrder string) error
@@ -109,10 +109,14 @@ func NewPlaylistService(playlists PlaylistRepository, playlistSongs PlaylistSong
 
 // Create 创建歌单
 func (s *PlaylistService) Create(ctx context.Context, playlist *models.Playlist) error {
+	return s.CreateWithRequestID(ctx, playlist, "")
+}
+
+func (s *PlaylistService) CreateWithRequestID(ctx context.Context, playlist *models.Playlist, requestID string) error {
 	if err := playlist.Validate(); err != nil {
 		return fmt.Errorf("invalid playlist data: %w", err)
 	}
-	if err := s.playlists.Create(ctx, playlist); err != nil {
+	if err := s.playlists.CreateWithRequestID(ctx, playlist, requestID); err != nil {
 		return fmt.Errorf("failed to create playlist: %w", err)
 	}
 	return nil

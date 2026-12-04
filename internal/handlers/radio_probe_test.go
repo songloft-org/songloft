@@ -121,6 +121,76 @@ func TestAutoRadioModeUsesProbedContainer(t *testing.T) {
 	}
 }
 
+func TestAutoRadioClearsDetectionWhenSourceSwitchesToDirectAudio(t *testing.T) {
+	const (
+		flvStream = iota
+		truncatedStream
+		mp3Stream
+	)
+	var stream atomic.Int32
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch stream.Load() {
+		case mp3Stream:
+			w.Header().Set("Content-Type", "audio/mpeg")
+			io.WriteString(w, "ID3"+strings.Repeat("\x00", 64))
+		case truncatedStream:
+			w.Header().Set("Content-Type", "audio/mpeg")
+			w.Header().Set("Content-Length", "128")
+			io.WriteString(w, "\x00\x01\x02\x03")
+		case flvStream:
+			w.Header().Set("Content-Type", "video/x-flv")
+			io.WriteString(w, "FLV\x01"+strings.Repeat("\x00", 64))
+		}
+	}))
+	defer origin.Close()
+
+	db := testutil.OpenMemoryDB(t)
+	repo := db.SongRepository()
+	service := services.NewSongService(repo, db, nil, nil, nil, nil)
+	service.SetRadioSourceProbe(services.NewRadioSourceProbe(func() []string { return []string{"127.0.0.1"} }))
+	handler := NewSongHandler(service, nil, nil, nil, nil, nil)
+	router := chi.NewRouter()
+	router.Post("/songs/radio", handler.AddRadios)
+	router.Post("/songs/batch-radio-mode", handler.BatchUpdateRadioMode)
+	router.Get("/songs/{id}/play", handler.GetSongPlay)
+	send := func(method, path, body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if res.Code != want {
+			t.Fatalf("%s %s = %d, want %d: %s", method, path, res.Code, want, res.Body)
+		}
+		return res
+	}
+
+	added := send("POST", "/songs/radio", fmt.Sprintf(`[{"url":%q,"title":"Switching formats"}]`, origin.URL+"/stream"), http.StatusCreated)
+	var result struct{ Songs []models.Song }
+	if err := json.Unmarshal(added.Body.Bytes(), &result); err != nil || len(result.Songs) != 1 {
+		t.Fatalf("add result: %s, %v", added.Body, err)
+	}
+	station := result.Songs[0]
+	if !strings.HasSuffix(station.URL, "/play.flv") {
+		t.Fatalf("initial URL = %q", station.URL)
+	}
+	send("POST", "/songs/batch-radio-mode", fmt.Sprintf(`{"ids":[%d],"radio_mode":"audio_only"}`, station.ID), http.StatusOK)
+	stream.Store(truncatedStream)
+	send("POST", "/songs/batch-radio-mode", fmt.Sprintf(`{"ids":[%d],"radio_mode":""}`, station.ID), http.StatusOK)
+	retained, err := repo.GetByID(t.Context(), station.ID)
+	if err != nil || retained.RadioDetectedMode != models.RadioModeFLV {
+		t.Fatalf("incomplete response should preserve FLV detection: %+v, %v", retained, err)
+	}
+	stream.Store(mp3Stream)
+	send("POST", "/songs/batch-radio-mode", fmt.Sprintf(`{"ids":[%d],"radio_mode":""}`, station.ID), http.StatusOK)
+	saved, err := repo.GetByID(t.Context(), station.ID)
+	if err != nil || saved.RadioMode != models.RadioModeAuto || saved.RadioDetectedMode != models.RadioModeAuto {
+		t.Fatalf("expected direct audio, got %+v, %v", saved, err)
+	}
+	played := send("GET", fmt.Sprintf("/songs/%d/play", station.ID), "", http.StatusOK)
+	if played.Header().Get("Content-Type") != "audio/mpeg" || !strings.HasPrefix(played.Body.String(), "ID3") {
+		t.Fatalf("wrong direct stream: %v", played.Header())
+	}
+}
+
 func TestBatchAutoRadioProbesEachStation(t *testing.T) {
 	const stationCount = 10
 	var active atomic.Int32

@@ -28,6 +28,16 @@ SELECT CAST(COALESCE(MAX(position), 0) AS INTEGER) FROM playlists;
 INSERT INTO playlists (type, name, description, cover_path, cover_url, labels, position)
 VALUES (?, ?, ?, ?, ?, ?, ?);
 
+-- name: GetPlaylistCreateRequest :one
+SELECT request_hash, playlist_id FROM playlist_create_requests WHERE request_id = ?;
+
+-- name: ClaimPlaylistCreateRequest :execrows
+INSERT INTO playlist_create_requests (request_id, request_hash) VALUES (?, ?)
+ON CONFLICT(request_id) DO NOTHING;
+
+-- name: CompletePlaylistCreateRequest :exec
+UPDATE playlist_create_requests SET playlist_id = ? WHERE request_id = ?;
+
 -- name: UpdatePlaylist :execrows
 UPDATE playlists SET
     name = ?, description = ?, cover_path = ?, cover_url = ?, labels = ?, updated_at = ?

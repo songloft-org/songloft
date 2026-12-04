@@ -12,6 +12,7 @@ import (
 type Querier interface {
 	AddSongToPlaylist(ctx context.Context, arg AddSongToPlaylistParams) error
 	AddSongToPlaylistIgnore(ctx context.Context, arg AddSongToPlaylistIgnoreParams) (int64, error)
+	ClaimPlaylistCreateRequest(ctx context.Context, arg ClaimPlaylistCreateRequestParams) (int64, error)
 	CleanExpiredTokens(ctx context.Context, expiresAt time.Time) (int64, error)
 	ClearAllCachePaths(ctx context.Context) error
 	ClearAllFingerprints(ctx context.Context) error
@@ -22,6 +23,7 @@ type Querier interface {
 	ClearPlaylistProgress(ctx context.Context, playlistID int64) error
 	ClearPlaylistTagReferences(ctx context.Context, label string) error
 	ClearSongMetadataOverrides(ctx context.Context, arg ClearSongMetadataOverridesParams) error
+	CompletePlaylistCreateRequest(ctx context.Context, arg CompletePlaylistCreateRequestParams) error
 	ConsumeRefreshToken(ctx context.Context, arg ConsumeRefreshTokenParams) (int64, error)
 	CountArtistSongs(ctx context.Context, artistID int64) (int64, error)
 	CountLocalFingerprints(ctx context.Context) (CountLocalFingerprintsRow, error)
@@ -69,6 +71,7 @@ type Querier interface {
 	GetPersonalTokenByHash(ctx context.Context, tokenHash string) (GetPersonalTokenByHashRow, error)
 	GetPlaylistByID(ctx context.Context, arg GetPlaylistByIDParams) (GetPlaylistByIDRow, error)
 	GetPlaylistCoverCandidates(ctx context.Context, playlistID int64) ([]GetPlaylistCoverCandidatesRow, error)
+	GetPlaylistCreateRequest(ctx context.Context, requestID string) (GetPlaylistCreateRequestRow, error)
 	GetPlaylistProgress(ctx context.Context, playlistID int64) (PlaylistProgress, error)
 	GetPlaylistSongs(ctx context.Context, playlistID int64) ([]GetPlaylistSongsRow, error)
 	GetPlaylistSongsPaginated(ctx context.Context, arg GetPlaylistSongsPaginatedParams) ([]GetPlaylistSongsPaginatedRow, error)

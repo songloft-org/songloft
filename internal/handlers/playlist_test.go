@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"songloft/internal/database"
@@ -193,6 +194,42 @@ func TestCreatePlaylistInvalidJSON(t *testing.T) {
 	if rr.Code != http.StatusBadRequest {
 		t.Errorf("handler returned wrong status code: got %v want %v", rr.Code, http.StatusBadRequest)
 	}
+}
+
+func TestCreatePlaylistRetriesWithTheSameRequestID(t *testing.T) {
+	env := newPlaylistHandlerEnv(t)
+	handler := NewPlaylistHandler(env.newService(), nil)
+	const body = `{"type":"normal","name":"Queue","request_id":"queue-test"}`
+	create := func(payload string, status int) models.Playlist {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handler.CreatePlaylist(rec, httptest.NewRequest("POST", "/api/v1/playlists", strings.NewReader(payload)))
+		if rec.Code != status {
+			t.Fatalf("status = %d, want %d: %s", rec.Code, status, rec.Body)
+		}
+		var playlist models.Playlist
+		if status == http.StatusCreated {
+			if err := json.Unmarshal(rec.Body.Bytes(), &playlist); err != nil || playlist.ID <= 0 {
+				t.Fatalf("invalid creation response: %s, %v", rec.Body, err)
+			}
+		}
+		return playlist
+	}
+
+	first := create(body, http.StatusCreated)
+	second := create(body, http.StatusCreated)
+	if first.ID != second.ID {
+		t.Fatalf("created IDs %d and %d", first.ID, second.ID)
+	}
+	create(`{"type":"normal","name":"Different","request_id":"queue-test"}`, http.StatusConflict)
+	create(`{"type":"normal","name":"Queue","request_id":"other-request"}`, http.StatusConflict)
+	create(`{"type":"normal","name":"Queue","request_id":"invalid request ID"}`, http.StatusBadRequest)
+	if err := env.playlists.Delete(t.Context(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	create(body, http.StatusConflict)
+	// The unrelated request ID was rolled back along with its name conflict.
+	create(`{"type":"normal","name":"Different","request_id":"other-request"}`, http.StatusCreated)
 }
 
 func TestUpdatePlaylist(t *testing.T) {

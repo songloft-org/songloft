@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -36,12 +37,54 @@ func NewPlaylistRepository(db sqlc.DBTX) *PlaylistRepository {
 // Create 创建歌单。同名（不区分类型）已存在时返回 models.ErrPlaylistNameConflict。
 // SQLite 是单 writer，事务内 SELECT + INSERT 即可保证并发场景下不会出现两条同名记录。
 func (r *PlaylistRepository) Create(ctx context.Context, playlist *models.Playlist) error {
+	return r.CreateWithRequestID(ctx, playlist, "")
+}
+
+// CreateWithRequestID binds retries to the playlist created by the same request.
+func (r *PlaylistRepository) CreateWithRequestID(ctx context.Context, playlist *models.Playlist, requestID string) error {
 	labelsJSON, err := json.Marshal(playlist.Labels)
 	if err != nil {
 		return fmt.Errorf("marshal labels: %w", err)
 	}
 
+	var requestHash string
+	if requestID != "" {
+		data, err := json.Marshal([]string{
+			playlist.Type, playlist.Name, playlist.Description, playlist.CoverPath, playlist.CoverURL, string(labelsJSON),
+		})
+		if err != nil {
+			return err
+		}
+		requestHash = fmt.Sprintf("%x", sha256.Sum256(data))
+	}
+
 	return r.runInTx(ctx, func(dbtx sqlc.DBTX, q *sqlc.Queries) error {
+		if requestID != "" {
+			// Claim the ID before reading so concurrent retries serialize at the write.
+			claimed, err := q.ClaimPlaylistCreateRequest(ctx, sqlc.ClaimPlaylistCreateRequestParams{
+				RequestID:   requestID,
+				RequestHash: requestHash,
+			})
+			if err != nil {
+				return err
+			}
+			if claimed == 0 {
+				prior, err := q.GetPlaylistCreateRequest(ctx, requestID)
+				if err != nil {
+					return err
+				}
+				if prior.RequestHash != requestHash || !prior.PlaylistID.Valid {
+					return models.ErrPlaylistCreateRequestConflict
+				}
+				existing, err := NewPlaylistRepository(dbtx).GetByID(ctx, prior.PlaylistID.Int64)
+				if err != nil {
+					return err
+				}
+				*playlist = *existing
+				return nil
+			}
+		}
+
 		for _, label := range playlist.Labels {
 			if !strings.HasPrefix(label, "tag:") {
 				continue
@@ -79,6 +122,14 @@ func (r *PlaylistRepository) Create(ctx context.Context, playlist *models.Playli
 		})
 		if err != nil {
 			return fmt.Errorf("insert playlist: %w", err)
+		}
+		if requestID != "" {
+			if err := q.CompletePlaylistCreateRequest(ctx, sqlc.CompletePlaylistCreateRequestParams{
+				RequestID:  requestID,
+				PlaylistID: sql.NullInt64{Int64: id, Valid: true},
+			}); err != nil {
+				return fmt.Errorf("record playlist creation request: %w", err)
+			}
 		}
 
 		now := time.Now()

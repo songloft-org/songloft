@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,22 +35,22 @@ func NewRadioSourceProbe(allowlist func() []string) *RadioSourceProbe {
 	return &RadioSourceProbe{allowlist: allowlist, slots: make(chan struct{}, radioProbeWorkers)}
 }
 
-func (p *RadioSourceProbe) detect(ctx context.Context, source string) models.RadioMode {
+func (p *RadioSourceProbe) detect(ctx context.Context, source string) (mode models.RadioMode, recognized bool) {
 	select {
 	case p.slots <- struct{}{}:
 		defer func() { <-p.slots }()
 	case <-ctx.Done():
-		return models.RadioModeAuto
+		return models.RadioModeAuto, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, radioProbeTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 	if err != nil {
-		return models.RadioModeAuto
+		return models.RadioModeAuto, false
 	}
 	gateway := &hlsPullGateway{allowlist: p.allowlist}
 	if gateway.check(ctx, req.URL) != nil || gateway.initSourceClient() != nil {
-		return models.RadioModeAuto
+		return models.RadioModeAuto, false
 	}
 	defer gateway.transport.CloseIdleConnections()
 	req.Header.Set("User-Agent", "Songloft/1.0")
@@ -55,28 +58,43 @@ func (p *RadioSourceProbe) detect(ctx context.Context, source string) models.Rad
 	req.Header.Set("Referer", req.URL.Scheme+"://"+req.URL.Host+"/")
 	resp, err := gateway.client.Do(req)
 	if err != nil {
-		return models.RadioModeAuto
+		return models.RadioModeAuto, false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
-		return models.RadioModeAuto
+		return models.RadioModeAuto, false
 	}
 	var prefix [64]byte
-	for used := 0; used < len(prefix); {
+	used := 0
+	reachedEOF := false
+	for used < len(prefix) {
 		n, readErr := resp.Body.Read(prefix[used:])
 		used += n
 		content := bytes.TrimSpace(bytes.TrimPrefix(prefix[:used], []byte{0xef, 0xbb, 0xbf}))
 		switch {
 		case bytes.HasPrefix(content, []byte("#EXTM3U")):
-			return models.RadioModeHLS
+			return models.RadioModeHLS, true
 		case bytes.HasPrefix(content, []byte("FLV")):
-			return models.RadioModeFLV
+			return models.RadioModeFLV, true
 		}
 		if readErr != nil {
+			reachedEOF = readErr == io.EOF
 			break
 		}
 	}
-	return models.RadioModeAuto
+	if used == 0 {
+		return models.RadioModeAuto, false
+	}
+	// A recognized direct stream deliberately clears an older FLV/HLS result.
+	// An unrecognized response, including an HTML error page, leaves it alone.
+	sniffed := http.DetectContentType(prefix[:used])
+	declared, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	completePrefix := used == len(prefix) || reachedEOF
+	directAudio := strings.HasPrefix(sniffed, "audio/") || sniffed == "application/ogg" ||
+		bytes.HasPrefix(prefix[:used], []byte("fLaC")) ||
+		(completePrefix && sniffed == "application/octet-stream" &&
+			strings.HasPrefix(declared, "audio/") && !strings.Contains(declared, "mpegurl"))
+	return models.RadioModeAuto, directAudio
 }
 
 func needsRadioProbe(song *models.Song) bool {
@@ -94,7 +112,7 @@ func (p *RadioSourceProbe) probe(ctx context.Context, songs []*models.Song, acce
 			continue
 		}
 		probes.Go(func() error {
-			if mode := p.detect(ctx, song.URL); mode != models.RadioModeAuto {
+			if mode, recognized := p.detect(ctx, song.URL); recognized {
 				accept(i, mode)
 			}
 			return nil
@@ -138,8 +156,14 @@ func (s *SongService) updateAutoRadioModeBatch(ctx context.Context, ids []int64,
 	}
 	defer s.radioProbe.batchMu.Unlock()
 
-	results := make([]models.RadioMode, len(songs))
-	s.radioProbe.probe(ctx, songs, func(i int, mode models.RadioMode) { results[i] = mode })
+	type detection struct {
+		mode       models.RadioMode
+		recognized bool
+	}
+	results := make([]detection, len(songs))
+	s.radioProbe.probe(ctx, songs, func(i int, mode models.RadioMode) {
+		results[i] = detection{mode: mode, recognized: true}
+	})
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -168,9 +192,9 @@ func (s *SongService) updateAutoRadioModeBatch(ctx context.Context, ids []int64,
 		if err != nil {
 			return err
 		}
-		for i, mode := range results {
-			if mode != models.RadioModeAuto {
-				if _, err := uow.Songs.UpdateRadioDetectedMode(ctx, songs[i].ID, songs[i].URL, mode); err != nil {
+		for i, result := range results {
+			if result.recognized {
+				if _, err := uow.Songs.UpdateRadioDetectedMode(ctx, songs[i].ID, songs[i].URL, result.mode); err != nil {
 					return err
 				}
 			}

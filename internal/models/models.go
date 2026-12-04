@@ -49,7 +49,8 @@ var (
 	ErrInvalidSongType = errors.New("invalid song type for this playlist")
 
 	// ErrPlaylistNameConflict 表示已存在同名歌单（不区分类型）
-	ErrPlaylistNameConflict = errors.New("playlist with the same name already exists")
+	ErrPlaylistNameConflict          = errors.New("playlist with the same name already exists")
+	ErrPlaylistCreateRequestConflict = errors.New("playlist creation request was already used")
 
 	// ErrBuiltInPlaylist 表示对内置歌单执行了不允许的操作
 	ErrBuiltInPlaylist = errors.New("cannot modify built-in playlist")
