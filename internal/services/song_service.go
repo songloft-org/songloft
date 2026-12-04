@@ -27,6 +27,11 @@ import (
 // songs.
 var ErrInvalidRadioModeBatch = errors.New("invalid radio mode batch")
 
+var (
+	ErrRadioProbeBusy        = errors.New("another radio mode batch is probing sources")
+	ErrRadioModeBatchChanged = errors.New("radio stations changed during probing")
+)
+
 // SongRepository 是 SongService 依赖的歌曲仓储接口。
 type SongRepository interface {
 	GetByID(ctx context.Context, id int64) (*models.Song, error)
@@ -1447,7 +1452,10 @@ func (s *SongService) AddRadios(ctx context.Context, inputs []RadioInput) ([]*mo
 	if err := s.songs.BatchCreate(ctx, songs); err != nil {
 		return nil, fmt.Errorf("failed to batch add radios: %w", err)
 	}
-	s.RefreshRadioModes(ctx, songs)
+	// A large import still returns after a short best-effort probe window.
+	probeCtx, cancel := context.WithTimeout(ctx, radioImportProbeBudget)
+	defer cancel()
+	s.RefreshRadioModes(probeCtx, songs)
 	return songs, nil
 }
 
@@ -1758,17 +1766,10 @@ func (s *SongService) UpdateRadioModeBatch(ctx context.Context, ids []int64, mod
 		}
 	}
 
-	updated, err := s.songs.UpdateRadioModeBatch(ctx, ids, mode, isVideo)
-	if err != nil {
-		return 0, fmt.Errorf("update radio mode batch: %w", err)
-	}
 	if mode == models.RadioModeAuto {
-		for _, song := range songs {
-			song.RadioMode = models.RadioModeAuto
-		}
-		s.RefreshRadioModes(ctx, songs)
+		return s.updateAutoRadioModeBatch(ctx, ids, songs, isVideo)
 	}
-	return updated, nil
+	return s.songs.UpdateRadioModeBatch(ctx, ids, mode, isVideo)
 }
 
 // SaveCoverFromData 从原始字节保存封面到本地，返回 coverPath。

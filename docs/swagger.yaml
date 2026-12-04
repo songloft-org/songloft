@@ -8982,8 +8982,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: 按 ID 列表批量设置电台播放模式。radio_mode 支持空字符串（自动）、hls、flv、audio_only。选择自动会尝试探测无已知后缀的源。is_video
-        省略时保留各电台原值，仅音频模式始终清除视频内容。不存在的 ID 静默跳过，非电台歌曲或无效模式会拒绝整批更新。
+      description: 按 ID 批量设置电台播放模式。radio_mode 支持空字符串（自动）、hls、flv、audio_only。选择自动时先探测无已知后缀的源，最多并发四条，每条最长五秒，失败时保留同一源上次的识别结果。探测后原子保存模式和结果。已有另一批正在探测时返回
+        503，所选电台在探测期间发生相关变更时返回 409。is_video 省略时保留原值，仅音频模式始终清除视频内容。初始不存在的 ID 静默跳过，非电台歌曲或无效模式会拒绝整批更新。
       parameters:
       - description: 批量电台模式请求
         in: body
@@ -9004,8 +9004,20 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "409":
+          description: 电台在探测期间发生变更
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "500":
           description: 更新失败
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: 另一批电台正在探测，可稍后重试
           schema:
             additionalProperties:
               type: string

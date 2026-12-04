@@ -22,6 +22,7 @@ import (
 
 func TestAutoRadioModeUsesProbedContainer(t *testing.T) {
 	var hits atomic.Int32
+	var failFLV atomic.Bool
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		switch r.URL.Path {
@@ -31,6 +32,10 @@ func TestAutoRadioModeUsesProbedContainer(t *testing.T) {
 			w.Header().Set("Content-Type", "application/octet-stream")
 			io.WriteString(w, "#EXTM3U\n#EXT-X-VERSION:3\n")
 		case "/stream":
+			if failFLV.Load() {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
 			io.WriteString(w, "FLV\x01"+strings.Repeat("x", 128))
 		default:
 			http.NotFound(w, r)
@@ -39,7 +44,7 @@ func TestAutoRadioModeUsesProbedContainer(t *testing.T) {
 	defer origin.Close()
 	db := testutil.OpenMemoryDB(t)
 	repo := db.SongRepository()
-	service := services.NewSongService(repo, nil, nil, nil, nil, nil)
+	service := services.NewSongService(repo, db, nil, nil, nil, nil)
 	service.SetRadioSourceProbe(services.NewRadioSourceProbe(func() []string { return []string{"127.0.0.1"} }))
 	h := NewSongHandler(service, nil, nil, nil, nil, nil)
 	router := chi.NewRouter()
@@ -106,6 +111,146 @@ func TestAutoRadioModeUsesProbedContainer(t *testing.T) {
 	}
 	if saved, err := repo.UpdateRadioDetectedMode(t.Context(), hls.ID, origin.URL+"/station.php", models.RadioModeHLS); err != nil || saved {
 		t.Fatalf("accepted stale detection for old source: %t, %v", saved, err)
+	}
+	// A transient error on the unchanged source must not erase its last result.
+	failFLV.Store(true)
+	request(http.MethodPut, songPath, `{"title":"Explicit","radio_mode":"hls"}`, http.StatusOK)
+	req = request(http.MethodPut, songPath, `{"title":"Automatic again","radio_mode":""}`, http.StatusOK)
+	if !strings.Contains(req.Body.String(), `/play.flv"`) {
+		t.Fatalf("lost the last detected container: %s", req.Body.String())
+	}
+}
+
+func TestBatchAutoRadioProbesEachStation(t *testing.T) {
+	const stationCount = 10
+	var active atomic.Int32
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		current := active.Add(1)
+		defer active.Add(-1)
+		if current > 4 {
+			t.Errorf("concurrent probes = %d, want at most 4", current)
+		}
+		select {
+		case <-r.Context().Done():
+		case <-time.After(1650 * time.Millisecond):
+			io.WriteString(w, "FLV fixture")
+		}
+	}))
+	defer origin.Close()
+	db := testutil.OpenMemoryDB(t)
+	repo := db.SongRepository()
+	service := services.NewSongService(repo, db, nil, nil, nil, nil)
+	service.SetRadioSourceProbe(services.NewRadioSourceProbe(func() []string { return []string{"127.0.0.1"} }))
+	ids := make([]int64, 0, stationCount)
+	for i := range stationCount {
+		song := &models.Song{Title: fmt.Sprintf("station %d", i), Type: models.TypeRadio,
+			URL: fmt.Sprintf("%s/station/%d", origin.URL, i), RadioMode: models.RadioModeFLV}
+		seedSong(t, repo, song)
+		ids = append(ids, song.ID)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	if updated, err := service.UpdateRadioModeBatch(ctx, ids, models.RadioModeAuto, nil); err != nil || updated != stationCount {
+		t.Fatalf("batch update count = %d, error = %v", updated, err)
+	}
+	songs, err := repo.ListByIDs(ctx, ids)
+	if err != nil || len(songs) != stationCount {
+		t.Fatalf("get batch: %d stations, error = %v", len(songs), err)
+	}
+	for _, song := range songs {
+		if song.RadioMode != models.RadioModeAuto || song.RadioDetectedMode != models.RadioModeFLV {
+			t.Errorf("station %d mode = %q, detected = %q", song.ID, song.RadioMode, song.RadioDetectedMode)
+		}
+	}
+}
+
+func TestBatchAutoRadioRejectsOverlapAndDiscardsCanceledBatch(t *testing.T) {
+	started := make(chan struct{}, 1)
+	finish := make(chan struct{})
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-finish:
+			io.WriteString(w, "FLV fixture")
+		}
+	}))
+	defer origin.Close()
+	db := testutil.OpenMemoryDB(t)
+	repo := db.SongRepository()
+	service := services.NewSongService(repo, db, nil, nil, nil, nil)
+	service.SetRadioSourceProbe(services.NewRadioSourceProbe(func() []string { return []string{"127.0.0.1"} }))
+	h := NewSongHandler(service, nil, nil, nil, nil, nil)
+	first := seedSong(t, repo, &models.Song{Title: "one", Type: models.TypeRadio, URL: origin.URL + "/one", RadioMode: models.RadioModeFLV, IsVideo: true})
+	second := seedSong(t, repo, &models.Song{Title: "two", Type: models.TypeRadio, URL: origin.URL + "/two", RadioMode: models.RadioModeFLV, IsVideo: true})
+	request := func(ctx context.Context, id int64) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.BatchUpdateRadioMode(w, httptest.NewRequestWithContext(ctx, http.MethodPost, "/songs/batch-radio-mode",
+			strings.NewReader(fmt.Sprintf(`{"ids":[%d],"radio_mode":"","is_video":false}`, id))))
+		return w
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- request(ctx, first) }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first probe did not reach source")
+	}
+	overlap, cancelOverlap := context.WithTimeout(t.Context(), time.Second)
+	defer cancelOverlap()
+	if w := request(overlap, second); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("overlapping request status = %d, body = %s", w.Code, w.Body)
+	}
+	cancel()
+	select {
+	case w := <-done:
+		if w.Code == http.StatusOK {
+			t.Fatalf("canceled request succeeded: %s", w.Body)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("canceled batch did not return")
+	}
+	for _, id := range []int64{first, second} {
+		song, err := repo.GetByID(t.Context(), id)
+		if err != nil || song.RadioMode != models.RadioModeFLV || !song.IsVideo || song.RadioDetectedMode != models.RadioModeAuto {
+			t.Fatalf("unfinished batch mutated station %d: %+v, %v", id, song, err)
+		}
+	}
+	editCtx, cancelEdit := context.WithCancel(t.Context())
+	defer cancelEdit()
+	go func() { done <- request(editCtx, first) }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("retry probe did not reach source")
+	}
+	if _, err := repo.UpdateRadioModeBatch(t.Context(), []int64{first}, models.RadioModeHLS, nil); err != nil {
+		t.Fatal(err)
+	}
+	close(finish)
+	select {
+	case w := <-done:
+		if w.Code != http.StatusConflict {
+			t.Fatalf("batch raced with an edit: status = %d, body = %s", w.Code, w.Body)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("conflicting batch did not return")
+	}
+	firstSong, err := repo.GetByID(t.Context(), first)
+	if err != nil || firstSong.RadioMode != models.RadioModeHLS || !firstSong.IsVideo || firstSong.RadioDetectedMode != models.RadioModeAuto {
+		t.Fatalf("batch overwrote manual edit: %+v, %v", firstSong, err)
+	}
+	if w := request(t.Context(), second); w.Code != http.StatusOK {
+		t.Fatalf("retry status = %d, body = %s", w.Code, w.Body)
+	}
+	song, err := repo.GetByID(t.Context(), second)
+	if err != nil || song.RadioMode != models.RadioModeAuto || song.IsVideo || song.RadioDetectedMode != models.RadioModeFLV {
+		t.Fatalf("retry did not save mode and detection: %+v, %v", song, err)
 	}
 }
 

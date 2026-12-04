@@ -1101,7 +1101,7 @@ func (h *SongHandler) UpdateSong(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 更新歌曲信息
-	previousURL, previousMode := existingSong.URL, existingSong.RadioMode
+	previousURL := existingSong.URL
 	existingSong.Title = req.Title
 	existingSong.Artist = req.Artist
 	existingSong.Album = req.Album
@@ -1138,7 +1138,7 @@ func (h *SongHandler) UpdateSong(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "URL不能为空", nil)
 		return
 	}
-	if previousURL != existingSong.URL || previousMode != existingSong.RadioMode {
+	if previousURL != existingSong.URL {
 		existingSong.RadioDetectedMode = models.RadioModeAuto
 	}
 
@@ -3218,14 +3218,16 @@ func (h *SongHandler) BatchUpdateSongRating(w http.ResponseWriter, r *http.Reque
 
 // BatchUpdateRadioMode 批量设置电台播放模式。
 // @Summary 批量设置电台播放模式
-// @Description 按 ID 列表批量设置电台播放模式。radio_mode 支持空字符串（自动）、hls、flv、audio_only。选择自动会尝试探测无已知后缀的源。is_video 省略时保留各电台原值，仅音频模式始终清除视频内容。不存在的 ID 静默跳过，非电台歌曲或无效模式会拒绝整批更新。
+// @Description 按 ID 批量设置电台播放模式。radio_mode 支持空字符串（自动）、hls、flv、audio_only。选择自动时先探测无已知后缀的源，最多并发四条，每条最长五秒，失败时保留同一源上次的识别结果。探测后原子保存模式和结果。已有另一批正在探测时返回 503，所选电台在探测期间发生相关变更时返回 409。is_video 省略时保留原值，仅音频模式始终清除视频内容。初始不存在的 ID 静默跳过，非电台歌曲或无效模式会拒绝整批更新。
 // @Tags 歌曲管理
 // @Accept json
 // @Produce json
 // @Param request body models.BatchUpdateRadioModeRequest true "批量电台模式请求"
 // @Success 200 {object} models.BatchUpdateRadioModeResponse "更新成功"
 // @Failure 400 {object} map[string]string "请求数据错误或包含非电台歌曲"
+// @Failure 409 {object} map[string]string "电台在探测期间发生变更"
 // @Failure 500 {object} map[string]string "更新失败"
+// @Failure 503 {object} map[string]string "另一批电台正在探测，可稍后重试"
 // @Security BearerAuth
 // @Router /songs/batch-radio-mode [post]
 func (h *SongHandler) BatchUpdateRadioMode(w http.ResponseWriter, r *http.Request) {
@@ -3243,11 +3245,16 @@ func (h *SongHandler) BatchUpdateRadioMode(w http.ResponseWriter, r *http.Reques
 
 	updated, err := h.songService.UpdateRadioModeBatch(ctx, req.IDs, req.RadioMode, req.IsVideo)
 	if err != nil {
-		if errors.Is(err, services.ErrInvalidRadioModeBatch) {
+		switch {
+		case errors.Is(err, services.ErrInvalidRadioModeBatch):
 			respondError(w, http.StatusBadRequest, "电台播放模式或歌曲类型无效", err)
-			return
+		case errors.Is(err, services.ErrRadioModeBatchChanged):
+			respondError(w, http.StatusConflict, "电台在探测期间已修改，请刷新后重试", nil)
+		case errors.Is(err, services.ErrRadioProbeBusy):
+			respondError(w, http.StatusServiceUnavailable, "另一批电台正在识别，请稍后重试", nil)
+		default:
+			respondError(w, http.StatusInternalServerError, "批量设置电台播放模式失败", err)
 		}
-		respondError(w, http.StatusInternalServerError, "批量设置电台播放模式失败", err)
 		return
 	}
 

@@ -3,23 +3,29 @@ package services
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
+	"songloft/internal/database"
 	"songloft/internal/models"
 )
 
 const (
-	radioProbeBudget  = 3 * time.Second
-	radioProbeWorkers = 4
+	radioProbeTimeout      = 5 * time.Second
+	radioProbeWorkers      = 4
+	radioImportProbeBudget = 3 * time.Second
 )
 
 // RadioSourceProbe checks a small prefix from otherwise unclassified live sources.
 type RadioSourceProbe struct {
 	allowlist func() []string
 	slots     chan struct{}
+	batchMu   sync.Mutex
 }
 
 func NewRadioSourceProbe(allowlist func() []string) *RadioSourceProbe {
@@ -33,6 +39,8 @@ func (p *RadioSourceProbe) detect(ctx context.Context, source string) models.Rad
 	case <-ctx.Done():
 		return models.RadioModeAuto
 	}
+	ctx, cancel := context.WithTimeout(ctx, radioProbeTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 	if err != nil {
 		return models.RadioModeAuto
@@ -71,37 +79,106 @@ func (p *RadioSourceProbe) detect(ctx context.Context, source string) models.Rad
 	return models.RadioModeAuto
 }
 
-// RefreshRadioModes runs within the write request's shared time budget. Positive
-// results are conditional on the station still being in auto mode with this URL.
-func (s *SongService) RefreshRadioModes(ctx context.Context, songs []*models.Song) {
-	if s.radioProbe == nil {
-		return
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, radioProbeBudget)
-	defer cancel()
+func needsRadioProbe(song *models.Song) bool {
+	return song.Type == models.TypeRadio && song.URL != "" && models.RadioModeFromURL(song.URL) == models.RadioModeAuto
+}
+
+func (p *RadioSourceProbe) probe(ctx context.Context, songs []*models.Song, accept func(int, models.RadioMode)) {
 	var probes errgroup.Group
 	probes.SetLimit(radioProbeWorkers)
-	for _, song := range songs {
-		if probeCtx.Err() != nil {
+	for i, song := range songs {
+		if ctx.Err() != nil {
 			break
 		}
-		if song.Type != models.TypeRadio || song.RadioMode != models.RadioModeAuto || song.URL == "" || models.RadioModeFromURL(song.URL) != models.RadioModeAuto {
+		if !needsRadioProbe(song) {
 			continue
 		}
 		probes.Go(func() error {
-			mode := s.radioProbe.detect(probeCtx, song.URL)
-			if mode == models.RadioModeAuto {
-				return nil
-			}
-			updated, err := s.songs.UpdateRadioDetectedMode(probeCtx, song.ID, song.URL, mode)
-			if err != nil && probeCtx.Err() == nil {
-				slog.Debug("radio mode detection could not be saved", "song_id", song.ID)
-			}
-			if updated {
-				song.RadioDetectedMode = mode
+			if mode := p.detect(ctx, song.URL); mode != models.RadioModeAuto {
+				accept(i, mode)
 			}
 			return nil
 		})
 	}
 	_ = probes.Wait()
+}
+
+// RefreshRadioModes saves detections for existing auto-mode stations as probes finish.
+func (s *SongService) RefreshRadioModes(ctx context.Context, songs []*models.Song) {
+	if s.radioProbe == nil {
+		return
+	}
+	var auto []*models.Song
+	for _, song := range songs {
+		if song.RadioMode == models.RadioModeAuto {
+			auto = append(auto, song)
+		}
+	}
+	s.radioProbe.probe(ctx, auto, func(i int, mode models.RadioMode) {
+		song := auto[i]
+		updated, err := s.songs.UpdateRadioDetectedMode(ctx, song.ID, song.URL, mode)
+		if err != nil && ctx.Err() == nil {
+			slog.Debug("radio mode detection could not be saved", "song_id", song.ID)
+		}
+		if updated {
+			song.RadioDetectedMode = mode
+		}
+	})
+}
+
+func (s *SongService) updateAutoRadioModeBatch(ctx context.Context, ids []int64, songs []*models.Song, isVideo *bool) (int64, error) {
+	if s.radioProbe == nil || !slices.ContainsFunc(songs, needsRadioProbe) {
+		return s.songs.UpdateRadioModeBatch(ctx, ids, models.RadioModeAuto, isVideo)
+	}
+	if s.tx == nil {
+		return 0, fmt.Errorf("radio mode batch requires a transactor")
+	}
+	if !s.radioProbe.batchMu.TryLock() {
+		return 0, ErrRadioProbeBusy
+	}
+	defer s.radioProbe.batchMu.Unlock()
+
+	results := make([]models.RadioMode, len(songs))
+	s.radioProbe.probe(ctx, songs, func(i int, mode models.RadioMode) { results[i] = mode })
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+
+	var updated int64
+	err := s.tx.RunInTx(ctx, func(ctx context.Context, uow *database.UnitOfWork) error {
+		current, err := uow.Songs.ListByIDs(ctx, ids)
+		if err != nil {
+			return err
+		}
+		if len(current) != len(songs) {
+			return ErrRadioModeBatchChanged
+		}
+		byID := make(map[int64]*models.Song, len(current))
+		for _, station := range current {
+			byID[station.ID] = station
+		}
+		for _, station := range songs {
+			latest := byID[station.ID]
+			if latest == nil || latest.Type != station.Type || latest.URL != station.URL || latest.RadioMode != station.RadioMode || latest.RadioDetectedMode != station.RadioDetectedMode ||
+				(isVideo != nil && latest.IsVideo != station.IsVideo) {
+				return ErrRadioModeBatchChanged
+			}
+		}
+		updated, err = uow.Songs.UpdateRadioModeBatch(ctx, ids, models.RadioModeAuto, isVideo)
+		if err != nil {
+			return err
+		}
+		for i, mode := range results {
+			if mode != models.RadioModeAuto {
+				if _, err := uow.Songs.UpdateRadioDetectedMode(ctx, songs[i].ID, songs[i].URL, mode); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return updated, nil
 }
