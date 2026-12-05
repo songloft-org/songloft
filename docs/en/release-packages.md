@@ -6,10 +6,19 @@ While signing is unconfigured, dev Bundles are available as artifacts of the cor
 
 | Downloads | Latest stable | Latest dev | Release history |
 | --- | --- | --- | --- |
-| Backend, Flutter Bundle, and Lynx Bundle | [Backend stable](https://github.com/songloft-org/songloft/releases/latest) | [Backend dev](https://github.com/songloft-org/songloft/releases/tag/dev) | [History](https://github.com/songloft-org/songloft/releases) |
+| Backend, fnOS FPKs, Flutter Bundle, and Lynx Bundle | [Backend stable](https://github.com/songloft-org/songloft/releases/latest) | [Backend dev](https://github.com/songloft-org/songloft/releases/tag/dev) | [History](https://github.com/songloft-org/songloft/releases) |
 | Flutter Standard | [Flutter stable](https://github.com/songloft-org/songloft-player-flutter/releases/latest) | [Flutter dev](https://github.com/songloft-org/songloft-player-flutter/releases/tag/dev) | [History](https://github.com/songloft-org/songloft-player-flutter/releases) |
 | Lynx Standard, HarmonyOS, and Web | [Lynx stable](https://github.com/songloft-org/songloft-player-lynx/releases/latest) | [Lynx dev](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev) | [History](https://github.com/songloft-org/songloft-player-lynx/releases) |
 | FFmpeg platform assets | [FFmpeg stable](https://github.com/hanxi/ffmpeg-builder/releases/latest) | [FFmpeg dev](https://github.com/hanxi/ffmpeg-builder/releases/tag/dev) | [History](https://github.com/hanxi/ffmpeg-builder/releases) |
+
+## fnOS (backend repository)
+
+Stable releases provide signed packages. Dev provides unsigned packages for manual installation on test devices.
+
+| Target | Filename |
+| --- | --- |
+| fnOS x86_64 | `songloft-fnos-amd64.fpk` |
+| fnOS ARM64 | `songloft-fnos-arm64.fpk` |
 
 ## Flutter Bundle (backend repository)
 

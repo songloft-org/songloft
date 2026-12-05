@@ -18,7 +18,7 @@ ARM64 将命令中的 `amd64` 换成 `arm64`，在 ARM64 Linux 上执行对应 F
 
 ## GitHub 发布
 
-- `main` 和手动开发构建把两个未签名包上传到该轮 Actions Artifacts，供测试飞牛设备手动安装。
+- `main` 和手动开发构建把两个未签名包发布到 [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev) 的 Assets，同时保留该轮 Actions Artifacts。测试设备可手动安装，应用中心上架使用正式版签名包。
 - 首次打正式 tag 之前，在 GitHub 仓库设置中创建 `fnos-release` Environment，部署限制只允许 `v*` tag，添加飞牛开发者 PEM 私钥 `FNOS_FPK_PRIVATE_KEY` 和证书 `FNOS_FPK_CERTIFICATE`。
 - 正式 tag 构建并验证两种签名包。两个包随 GitHub Release 发布，并一起纳入 `checksums.txt`。应用中心上架使用开发者后台提交。
 

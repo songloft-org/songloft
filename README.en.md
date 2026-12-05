@@ -296,7 +296,7 @@ $env:ADMIN_PASSWORD = "your_strong_password"
 
 ### Native fnOS Installation
 
-Download the FPK for your NAS from the Assets section of [GitHub Releases](https://github.com/songloft-org/songloft/releases/latest). Use `songloft-fnos-amd64.fpk` for Intel or AMD systems and `songloft-fnos-arm64.fpk` for ARM64.
+Download the FPK for your NAS from the Assets section of the Release. Use `songloft-fnos-amd64.fpk` for Intel or AMD systems and `songloft-fnos-arm64.fpk` for ARM64. The dev packages are unsigned test builds. [Stable](https://github.com/songloft-org/songloft/releases/latest) · [Dev](https://github.com/songloft-org/songloft/releases/tag/dev)
 
 1. Install the FPK manually in the fnOS App Center and choose the storage volume for app data.
 2. Grant Songloft access to the existing music folder in the fnOS app settings. Scanning and playback require read access. Writing tags and downloading songs to the library require write access.

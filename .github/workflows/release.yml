@@ -49,6 +49,7 @@ jobs:
       release_tag: ${{ steps.parse.outputs.release_tag }}
       is_prerelease: ${{ steps.parse.outputs.is_prerelease }}
       publish_fnos: ${{ steps.parse.outputs.publish_fnos }}
+      sign_fnos: ${{ steps.parse.outputs.sign_fnos }}
       release_title: ${{ steps.parse.outputs.release_title }}
       previous_tag: ${{ steps.prev-tag.outputs.previous_tag }}
       build_time: ${{ steps.parse.outputs.build_time }}
@@ -112,8 +113,12 @@ jobs:
           # 刻意与 VERSION / VERSION_TAG 分开：VERSION=dev 会驱动 Makefile 的
           # -tags dev，VERSION_TAG 是客户端的 FRONTEND_VERSION，两者语义不能动。
           RELEASE_TAG="${VERSION}"
-          PUBLISH_FNOS=false
+          SIGN_FNOS=false
           if [[ "$IS_PRERELEASE" == false && "$VERSION_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            SIGN_FNOS=true
+          fi
+          PUBLISH_FNOS=false
+          if [[ "$IS_PRERELEASE" == true || "$SIGN_FNOS" == true ]]; then
             PUBLISH_FNOS=true
           fi
 
@@ -122,6 +127,7 @@ jobs:
           echo "release_tag=${RELEASE_TAG}" >> $GITHUB_OUTPUT
           echo "is_prerelease=${IS_PRERELEASE}" >> $GITHUB_OUTPUT
           echo "publish_fnos=${PUBLISH_FNOS}" >> $GITHUB_OUTPUT
+          echo "sign_fnos=${SIGN_FNOS}" >> $GITHUB_OUTPUT
           echo "release_title=${RELEASE_TITLE}" >> $GITHUB_OUTPUT
           echo "build_time=${BUILD_TIME}" >> $GITHUB_OUTPUT
           echo "git_commit=${GIT_COMMIT}" >> $GITHUB_OUTPUT
@@ -509,9 +515,9 @@ jobs:
   build-fnos:
     name: Build fnOS FPK (${{ matrix.arch }})
     needs: [prepare, build-binaries]
-    if: needs.prepare.outputs.should_run == 'true'
+    if: needs.prepare.outputs.should_run == 'true' && needs.prepare.outputs.publish_fnos == 'true'
     runs-on: ${{ matrix.runner }}
-    environment: ${{ needs.prepare.outputs.publish_fnos == 'true' && 'fnos-release' || 'fnos-dev' }}
+    environment: ${{ needs.prepare.outputs.sign_fnos == 'true' && 'fnos-release' || 'fnos-dev' }}
     permissions:
       contents: read
     strategy:
@@ -542,13 +548,13 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
           VERSION: ${{ needs.prepare.outputs.version_tag }}
-          PUBLISH_FNOS: ${{ needs.prepare.outputs.publish_fnos }}
-          FNOS_FPK_PRIVATE_KEY: ${{ needs.prepare.outputs.publish_fnos == 'true' && secrets.FNOS_FPK_PRIVATE_KEY || '' }}
-          FNOS_FPK_CERTIFICATE: ${{ needs.prepare.outputs.publish_fnos == 'true' && secrets.FNOS_FPK_CERTIFICATE || '' }}
+          SIGN_FNOS: ${{ needs.prepare.outputs.sign_fnos }}
+          FNOS_FPK_PRIVATE_KEY: ${{ needs.prepare.outputs.sign_fnos == 'true' && secrets.FNOS_FPK_PRIVATE_KEY || '' }}
+          FNOS_FPK_CERTIFICATE: ${{ needs.prepare.outputs.sign_fnos == 'true' && secrets.FNOS_FPK_CERTIFICATE || '' }}
         run: |
           set -euo pipefail
           signing=()
-          if [[ "$PUBLISH_FNOS" == true ]]; then
+          if [[ "$SIGN_FNOS" == true ]]; then
             signing+=(--signed)
           else
             VERSION="0.0.${GITHUB_RUN_NUMBER}"
@@ -1782,7 +1788,7 @@ jobs:
           name: docker-tars
           path: release-files
 
-      - name: Download signed fnOS packages
+      - name: Download fnOS packages
         if: needs.prepare.outputs.publish_fnos == 'true'
         uses: actions/download-artifact@v4
         with:
@@ -1893,7 +1899,7 @@ jobs:
       - name: Generate checksums
         run: |
           cd release-files
-          # 对所有文件（二进制 + Docker tar 包 + 客户端 Bundle）生成 sha256 校验和
+          # 对所有 Release 附件生成 SHA-256 校验和
           sha256sum $(ls | grep -v checksums.txt) > checksums.txt
           echo "=== checksums.txt ==="
           cat checksums.txt
@@ -1932,6 +1938,9 @@ jobs:
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           printf 'Songloft %s\n\n' "$VERSION" > "$NOTES_FILE"
           cat .github/release-notes.md >> "$NOTES_FILE"
+          if [[ "$IS_PRERELEASE" == true ]]; then
+            printf '\n飞牛 FPK 为未签名的测试包，供测试设备手动安装。应用中心上架请使用正式版的签名包。\n\nThe fnOS FPKs are unsigned test builds for manual installation on test devices. Use signed stable FPKs for App Center submissions.\n' >> "$NOTES_FILE"
+          fi
           # 用文件传给 gh，保留 Markdown 并支持长 changelog。
           if [ -s "$RUNNER_TEMP/changelog.md" ]; then
             printf '\n## 更新记录 / Changelog\n\n' >> "$NOTES_FILE"

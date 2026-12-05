@@ -6,10 +6,19 @@
 
 | 下载内容 | 最新正式版 | 最新开发版 | 历史记录 |
 | --- | --- | --- | --- |
-| 后端、Flutter Bundle、Lynx Bundle | [后端正式版](https://github.com/songloft-org/songloft/releases/latest) | [后端 dev](https://github.com/songloft-org/songloft/releases/tag/dev) | [历史](https://github.com/songloft-org/songloft/releases) |
+| 后端、飞牛 FPK、Flutter Bundle、Lynx Bundle | [后端正式版](https://github.com/songloft-org/songloft/releases/latest) | [后端 dev](https://github.com/songloft-org/songloft/releases/tag/dev) | [历史](https://github.com/songloft-org/songloft/releases) |
 | Flutter 标准版 | [Flutter 正式版](https://github.com/songloft-org/songloft-player-flutter/releases/latest) | [Flutter dev](https://github.com/songloft-org/songloft-player-flutter/releases/tag/dev) | [历史](https://github.com/songloft-org/songloft-player-flutter/releases) |
 | Lynx 标准版、HarmonyOS 和 Web | [Lynx 正式版](https://github.com/songloft-org/songloft-player-lynx/releases/latest) | [Lynx dev](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev) | [历史](https://github.com/songloft-org/songloft-player-lynx/releases) |
 | FFmpeg 平台资产 | [FFmpeg 正式版](https://github.com/hanxi/ffmpeg-builder/releases/latest) | [FFmpeg dev](https://github.com/hanxi/ffmpeg-builder/releases/tag/dev) | [历史](https://github.com/hanxi/ffmpeg-builder/releases) |
+
+## 飞牛 fnOS（后端仓库）
+
+正式版提供签名包，dev 提供未签名的手动试装包。
+
+| 目标 | 文件名 |
+| --- | --- |
+| 飞牛 x86_64 | `songloft-fnos-amd64.fpk` |
+| 飞牛 ARM64 | `songloft-fnos-arm64.fpk` |
 
 ## Flutter Bundle（后端仓库）
 

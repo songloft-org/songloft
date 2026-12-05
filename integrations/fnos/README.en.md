@@ -18,7 +18,7 @@ For ARM64, replace `amd64` with `arm64` and run the package smoke test on ARM64 
 
 ## GitHub releases
 
-- Development builds from `main` or manual dispatch upload two unsigned FPKs as workflow artifacts for manual installation on test devices.
+- Development builds from `main` or manual dispatch attach two unsigned FPKs to the [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev) and retain them as workflow artifacts. Use them for manual installation on test devices. App Center submissions use signed stable packages.
 - Before pushing the first official tag, create a `fnos-release` Environment in the GitHub repository settings. Restrict deployments to `v*` tags and add the fnOS developer PEM secrets `FNOS_FPK_PRIVATE_KEY` and `FNOS_FPK_CERTIFICATE`.
 - Official tags build and verify both signed packages. The GitHub Release includes both files and records their hashes in `checksums.txt`. Submit to the fnOS App Center through the developer console.
 
