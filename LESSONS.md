@@ -10,12 +10,16 @@
 
 ## 条目
 
-### Windows 自托管打包要检查依赖下载地址
+### Windows 自托管打包要检查依赖下载地址和服务账号权限
 
 - 主仓库 `4740c15` 的 Windows Flutter Bundle 使用自托管主机时，HTTPS 请求 GitHub Release 资产成功，请求 Google Flutter 存储和 `proxy.golang.org` 超时。注册机器前分别探测工具链、包仓库和已固定的 SDK 版本。
-- Windows runner 的 `.env` 使用 Flutter 文档列出的 CFUG 镜像和 Goproxy.cn。真机访问 CFUG 索引与 Goproxy.cn 的 Go 模块及校验数据库路径均收到 HTTP 200。Flutter 子模块 `bb16282` 的 MSVC 原生测试通过 3 项。完整自托管 Bundle 待验收。Seen 1× (2026-12-05)。 [Flutter 镜像说明](https://docs.flutter.dev/community/china)
-- Windows runner 的 PowerShell 需要从服务的 PATH 解析 `Git\usr\bin\unzip.exe`，FFmpeg 安装脚本会直接调用它。首次验收在 Node 下载时发现这项缺口，预置同 GitHub 官方构建版本与校验值的 Node、Go 缓存后重试。此前共享 FFmpeg 产物约 75 MB，Windows x64 ZIP 约 8 MB。Windows 作业下载该目标的 ZIP 和同一份解析清单。 [GitHub 托管构建](https://github.com/songloft-org/songloft/actions/runs/47486767974/job/145573826534)
+- Windows runner 的 `.env` 使用 Flutter 文档列出的 CFUG 镜像和 Goproxy.cn。真机访问 CFUG 索引与 Goproxy.cn 的 Go 模块及校验数据库路径均收到 HTTP 200。Flutter 子模块 `bb16282` 的 MSVC 原生测试通过 3 项。 Seen 1× (2026-12-05)。 [Flutter 镜像说明](https://docs.flutter.dev/community/china)
+- 首次验收的 Node 下载较慢，重试前预置同 GitHub 托管构建版本和官方校验值的 Node、Go 缓存。此前共享 FFmpeg 产物约 75 MB，Windows x64 ZIP 约 8 MB。Windows 作业下载该目标的 ZIP 和同一份解析清单。 [GitHub 托管构建](https://github.com/songloft-org/songloft/actions/runs/47486767974/job/145573826534)
 - 在 Windows 自托管验收中，FFmpeg 解析器直接拼接 `file://` 和命令行路径，入口条件为假，进程返回 0 且没有生成清单。用 `pathToFileURL` 转换入口路径，并在带空格的路径下测试 CLI。Windows 的 FFmpeg 解包步骤使用 Git Bash 提供的 `unzip`。 [自托管验收记录](https://github.com/songloft-org/songloft/actions/runs/47492128795/attempts/2)
+- Flutter 在解析完 Dart 依赖后需要为插件创建符号链接。验收时用 runner 服务账号运行 Dart 并实际创建一个链接。向服务账号 `LOCAL SERVICE` 授予 `SeCreateSymbolicLinkPrivilege` 并重启 runner 后，该测试通过。 [Flutter 依赖失败日志](https://github.com/songloft-org/songloft/actions/runs/47494465138/attempts/1)
+- `smtc_windows` 通过 Cargokit 构建 Rust 库。Windows 自托管验收最初只显示 `MSB8066`。在 runner 服务账号下用 CMake 的 `/v:normal` 重放 `smtc_windows_cargokit` 目标，定位到 `rustup not found in PATH`。为 runner 配置独立的 MSVC Rust 工具链，并在同一账号下编译、运行 Rust 程序。 [Windows 打包失败日志](https://github.com/songloft-org/songloft/actions/runs/47494465138/attempts/2)
+- 中文 Windows 的 MSVC 按代码页 936 读取无 BOM 的 UTF-8 源码时，`flutter_window.cpp` 触发 `C4819`。给 runner 设置 `CL=/utf-8` 后，用服务账号编译含中文和 emoji 的 C++ 字面量，确认编译结果保留预期码点。 [Windows 编译失败日志](https://github.com/songloft-org/songloft/actions/runs/47494465138/attempts/3) · [MSVC 编码选项](https://learn.microsoft.com/en-us/cpp/build/reference/utf-8-set-source-and-executable-character-sets-to-utf-8?view=msvc-170)
+- 主仓库 `a92e5ce` 的 Windows Flutter Bundle 在 `songloft-release-win-x64` 上通过完整构建和三项原生测试，上传的 ZIP 含 Flutter 主程序、Go 后端、WebView 测试程序及 FFmpeg、FFprobe。 [Windows 自托管验收](https://github.com/songloft-org/songloft/actions/runs/47494465138/job/145634764066)
 
 ### 飞牛原生包使用静态媒体工具
 
