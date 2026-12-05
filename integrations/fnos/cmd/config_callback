@@ -1,8 +1,2 @@
 #!/bin/bash
-set -eu
-
-main="$(dirname "$0")/main"
-if "$main" status; then
-    "$main" stop
-    "$main" start
-fi
+exec "$(dirname "$0")/main" reload

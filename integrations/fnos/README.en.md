@@ -1,6 +1,10 @@
 # Native fnOS packages
 
-Choose a storage volume when installing in the App Center. The database, plugins, artwork, and cache live in `$TRIM_PKGVAR` on that volume. Grant directory access in the fnOS app settings, then select the music folder in Songloft's library setup and start a scan. The App Center manages start, stop, and upgrades.
+fnOS 1.2.1200 or later is required. Choose a storage volume and set the Songloft admin username, password, and service port in the install wizard. The default port is `58091`. Choose another port if it is in use. To change these values later, select Songloft in the fnOS app settings. Saving restarts a running service and updates the desktop entry to the configured port. [fnOS port configuration](https://developer.fnnas.com/docs/core-concepts/manifest/#端口)
+
+Grant access to the music folder in the fnOS app settings, then open Songloft from the desktop to sign in and select the folder. After the library is configured, the icon opens the player. To change the folder later, visit `http://<NAS address>:<service port>/fnos/setup`.
+
+When upgrading an older native package, complete the service settings in the upgrade wizard. The app continues to use `$TRIM_PKGVAR` on the original storage volume and retains the database, plugins, artwork, and cache.
 
 ## Local build
 

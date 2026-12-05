@@ -26,6 +26,11 @@
 - Songloft 飞牛 FPK 在 `c1dabf7` 工作树验证时，桌面 ARM64 Release 的 FFmpeg 与 FFprobe 要求 `GLIBC_2.38`，x86_64 产物依赖额外的宿主共享库。原生包用同架构的固定 OCI 层摘要取出静态工具，并用 `readelf` 检查 ELF 架构、解释器与动态依赖。
 - 本地两种架构的 FPK 均经 `fnpack` 打包成功。Linux x86_64 用解包后的进程验证启停、首次扫描、撤销授权后的记录保留，以及 WAV 转 MP3 与探测。ARM64 运行和飞牛真机验收待执行。Seen 1× (2026-12-05)。 [打包脚本](integrations/fnos/build.py)
 
+### 在成品 FPK 中核对飞牛桌面入口和服务设置
+
+- 基线 `225c684` 的成品 FPK 有两个桌面入口且没有向导表单。给首次设置和日常使用共用一个入口，在安装、升级和应用设置向导中使用相同字段。改变端口时，清单、桌面 URL 和服务监听都读取 `wizard_port`。 [飞牛清单文档](https://developer.fnnas.com/docs/core-concepts/manifest/)
+- 新的冒烟检查在旧 FPK 上因第二个入口失败。新版两种架构的成品包均有三份表单和一个桌面入口。Linux x86_64 验证修改账号、密码、端口和旧端口释放，冲突端口保留原进程。用旧包创建歌单后，切换新版生命周期脚本和二进制并读取原库，确认歌单仍可访问。飞牛真机的向导展示、保存和桌面刷新待验。Seen 1× (2026-12-05)。 [冒烟检查](integrations/fnos/smoke.py)
+
 ### 自托管 Apple Bundle 要验证 Xcode 与部署目标
 
 - `45ebac1` 的 Flutter Apple Bundle 在自托管 Mac 使用 Flutter 3.44.6 和 Xcode 27.1 时，`lipo -verify_arch` 同时校验两个架构失败，逐一校验都通过。换用 Xcode 26.6 命令行工具的 `lipo` 后，Xcode 27.1 仍因 macOS 10.15 部署目标低于其支持的 12.0 拒绝编译。 [自托管构建](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145224824336) · [Flutter 上游修复](https://github.com/flutter/flutter/pull/188625)

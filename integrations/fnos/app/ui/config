@@ -5,17 +5,8 @@
       "icon": "images/icon_{0}.png",
       "type": "url",
       "protocol": "http",
-      "port": "58091",
+      "port": "${wizard_port}",
       "url": "/fnos/",
-      "allUsers": false
-    },
-    "songloft-native.Library": {
-      "title": "Songloft 曲库设置",
-      "icon": "images/icon_{0}.png",
-      "type": "url",
-      "protocol": "http",
-      "port": "58091",
-      "url": "/fnos/setup",
       "allUsers": false
     }
   }

@@ -1,0 +1,35 @@
+[
+  {
+    "stepTitle": "Songloft 服务设置",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_port",
+        "label": "服务端口",
+        "initValue": "58091",
+        "rules": [
+          {"required": true, "message": "请输入服务端口"},
+          {"pattern": "^[1-9][0-9]{3,4}$", "message": "请输入 1024 到 65535 之间的端口"}
+        ]
+      },
+      {
+        "type": "text",
+        "field": "wizard_username",
+        "label": "管理员用户名",
+        "initValue": "admin",
+        "rules": [
+          {"required": true, "message": "请输入 Songloft 管理员用户名"}
+        ]
+      },
+      {
+        "type": "password",
+        "field": "wizard_password",
+        "label": "管理员密码",
+        "helpText": "用于登录 Songloft，最多 72 个 UTF-8 字节。",
+        "rules": [
+          {"required": true, "message": "请输入 Songloft 管理员密码"}
+        ]
+      }
+    ]
+  }
+]

@@ -2,6 +2,8 @@
 import argparse
 import json
 import os
+import secrets
+import socket
 import sqlite3
 import subprocess
 import tarfile
@@ -22,22 +24,38 @@ def smoke(package, port):
         with tarfile.open(root / "app.tgz") as archive:
             archive.extractall(target, filter="data")
 
+        manifest = dict(line.strip().split("=", 1) for line in (root / "manifest").read_text().splitlines()
+                        if "=" in line)
+        manifest = {key.strip(): value.strip() for key, value in manifest.items()}
+        entries = json.loads((target / "ui/config").read_text())[".url"]
+        assert list(entries) == [manifest["desktop_applaunchname"]], entries
+        entry, = entries.values()
+        assert entry["url"] == "/fnos/"
+        assert entry["port"] == manifest["service_port"] == "${wizard_port}"
+        assert manifest["os_min_version"] == "1.2.1200"
+        for phase in ("install", "config", "upgrade"):
+            steps = json.loads((root / "wizard" / phase).read_text())
+            fields = {item["field"]: item for step in steps for item in step["items"] if "field" in item}
+            assert fields["wizard_port"]["initValue"] == "58091"
+            assert fields["wizard_username"]["initValue"] == "admin"
+            assert fields["wizard_password"]["type"] == "password"
+            assert not fields["wizard_password"].get("initValue")
+
         var, scratch, music = (root / name for name in ("var", "tmp", "music folder"))
         for directory in (var, scratch, music):
             directory.mkdir()
-        main = root / "cmd/main"
-        if port != 58091:
-            # A local developer may already have Songloft on the packaged port.
-            main.write_text(main.read_text().replace("port=58091", f"port={port}"))
+        credentials = {"username": "nas-admin", "password": secrets.token_urlsafe() + " '$() 音乐"}
         env = dict(os.environ, TRIM_APPDEST=str(target), TRIM_PKGVAR=str(var), TRIM_PKGTMP=str(scratch),
-                   TRIM_DATA_ACCESSIBLE_PATHS=str(music))
+                   TRIM_DATA_ACCESSIBLE_PATHS=str(music), TRIM_TEMP_LOGFILE=str(scratch / "error"),
+                   wizard_port=str(port), wizard_username=credentials["username"],
+                   wizard_password=credentials["password"])
         for name in ("TRIM_API_TOKEN", "BASE_PATH", "LISTEN_PORT", "IN_DOCKER", "MUSIC_DIR",
                      "ADMIN_USERNAME", "ADMIN_PASSWORD"):
             env.pop(name, None)
 
-        def launch(command, expected=0):
-            result = subprocess.run([main, command], env=env, timeout=30)
-            assert result.returncode == expected, (command, result.returncode)
+        def launch(script, *args, expected=0, **overrides):
+            result = subprocess.run([root / "cmd" / script, *args], env={**env, **overrides}, timeout=45)
+            assert result.returncode == expected, (script, args, result.returncode)
 
         base = f"http://127.0.0.1:{port}"
         token = ""
@@ -80,15 +98,21 @@ def smoke(package, port):
         mtime = time.time() - 60
         os.utime(mp3, (mtime, mtime))
 
-        launch("status", 3)
+        launch("install_init", expected=1, wizard_password="")
+        launch("install_init", expected=1, wizard_password="音" * 25)
+        launch("install_init", expected=1, wizard_port="65536")
+        launch("install_init")
+        launch("config_callback")
+        launch("main", "status", expected=3)
         try:
-            launch("start")
-            launch("status")
+            launch("main", "start")
+            launch("main", "status")
             request("/api/v1/health")
             assert request("/api/v1/version")["build_type"] == "full"
-            assert request("/fnos/")[1].endswith("/fnos/setup")
+            assert request(entry["url"])[1].endswith("/fnos/setup")
             request("/api/v1/settings/fnos-library", status=401)
-            tokens = request("/api/v1/auth/login", method="POST", body={"username": "admin", "password": "admin"})
+            request("/api/v1/auth/login", method="POST", body={"username": "admin", "password": "admin"}, status=401)
+            tokens = request("/api/v1/auth/login", method="POST", body=credentials)
             token = tokens["access_token"]
             assert request("/api/v1/settings/fnos-library")["paths"] == [str(music)]
             settings = request("/api/v1/settings/music-path")
@@ -104,11 +128,39 @@ def smoke(package, port):
             with sqlite3.connect(var / "songloft.db") as db:
                 song_id, = db.execute("SELECT id FROM songs WHERE file_path = ?", (str(mp3),)).fetchone()
 
-            launch("stop")
-            launch("status", 3)
+            with socket.create_server(("127.0.0.1", 0)) as occupied:
+                new_port = str(occupied.getsockname()[1])
+                launch("config_callback", expected=1, wizard_port=new_port)
+                request("/api/v1/health")
+            launch("config_callback", expected=1, wizard_password="")
+            request("/api/v1/health")
+
+            new_credentials = {"username": "music-admin", "password": secrets.token_urlsafe()}
+            env.update(wizard_port=new_port, wizard_username=new_credentials["username"],
+                       wizard_password=new_credentials["password"])
+            launch("config_callback")
+            try:
+                request("/api/v1/health")
+            except urllib.error.URLError:
+                pass
+            else:
+                raise AssertionError("Old service port is still open")
+            base = f"http://127.0.0.1:{new_port}"
+            token = ""
+            request("/api/v1/auth/login", method="POST", body=credentials, status=401)
+            tokens = request("/api/v1/auth/login", method="POST", body=new_credentials)
+            token = tokens["access_token"]
+            assert request(entry["url"])[1] == base + "/"
+            assert request("/api/v1/settings/music-path")["path"] == str(music)
+
+            launch("main", "stop")
+            launch("main", "status", expected=3)
+            launch("upgrade_init")
             music.rename(root / "unavailable")
             env["TRIM_DATA_ACCESSIBLE_PATHS"] = ""
-            launch("start")
+            launch("main", "start")
+            tokens = request("/api/v1/auth/login", method="POST", body=new_credentials)
+            token = tokens["access_token"]
             assert request("/fnos/")[1].endswith("/fnos/setup")
             assert request("/api/v1/settings/music-path")["path"] == str(music)
             request("/api/v1/scan", method="POST", body={})
@@ -116,9 +168,9 @@ def smoke(package, port):
             with sqlite3.connect(var / "songloft.db") as db:
                 assert db.execute("SELECT id FROM songs WHERE file_path = ?", (str(mp3),)).fetchone() == (song_id,)
         finally:
-            launch("stop")
-        launch("status", 3)
-        print("Verified fnOS package lifecycle, Web setup, SQLite, directory authorization and FFmpeg")
+            launch("main", "stop")
+        launch("main", "status", expected=3)
+        print("Verified fnOS desktop entry, wizards, service reconfiguration, Web setup, SQLite, directory authorization and FFmpeg")
 
 
 if __name__ == "__main__":

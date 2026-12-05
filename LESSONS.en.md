@@ -26,6 +26,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 - On the `c1dabf7` working tree, the desktop ARM64 Release versions of FFmpeg and FFprobe required `GLIBC_2.38`, and the x86_64 binaries required additional host libraries. Use pinned OCI layer digests for the static tools on each architecture and inspect the ELF architecture, interpreter, and dependencies with `readelf`.
 - Both FPK architectures packaged locally with `fnpack`. The unpacked x86_64 package passed lifecycle, initial scan, song retention after access revocation, WAV-to-MP3 transcoding, and probing checks on Linux. ARM64 execution and fnOS device validation are pending. Seen 1× (2026-12-05). [Packaging script](integrations/fnos/build.py)
 
+### Check the fnOS desktop entry and service settings in the built FPK
+
+- The FPK built from `225c684` contained two desktop entries and no wizard forms. Use one entry for initial setup and daily use, with the same form fields in install, upgrade, and app settings. The manifest, desktop URL, and listener all read `wizard_port`. [fnOS manifest documentation](https://developer.fnnas.com/docs/core-concepts/manifest/)
+- The new smoke check rejects the old package's second entry. Both updated FPKs contain three wizard forms and one desktop entry. Linux x86_64 checks covered changing credentials and the port, releasing the old port, and keeping the running process when the requested port was occupied. A playlist created with the old package remained accessible after switching to the new lifecycle scripts and binary with the original database. Wizard rendering, saving, and desktop refresh on a fnOS device remain pending. Seen 1× (2026-12-05). [Smoke check](integrations/fnos/smoke.py)
+
 ### Verify Xcode and deployment targets on self-hosted Apple Bundle runners
 
 - The Flutter Apple Bundle at `45ebac1` used Flutter 3.44.6 and Xcode 27.1 on a self-hosted Mac. Running `lipo -verify_arch` on both architectures together failed, while checking each separately passed. The `lipo` from Xcode 26.6 Command Line Tools cleared that check, after which Xcode 27.1 rejected the macOS 10.15 deployment target because it requires 12.0 or later. [Self-hosted build](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145224824336) · [Upstream Flutter fix](https://github.com/flutter/flutter/pull/188625)

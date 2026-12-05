@@ -1,9 +1,39 @@
 #!/bin/bash
 set -euo pipefail
 
+port=${wizard_port:-}
+
+message() {
+    printf '%s\n' "$1" >&2
+    if [[ -n ${TRIM_TEMP_LOGFILE:-} ]]; then
+        printf '%s\n' "$1" > "$TRIM_TEMP_LOGFILE"
+    fi
+}
+
+check_config() {
+    local LC_ALL=C
+    if [[ ! "$port" =~ ^[1-9][0-9]{3,4}$ ]] || ((port < 1024 || port > 65535)); then
+        message '请在 Songloft 服务设置中填写 1024 到 65535 之间的端口。'
+        return 1
+    fi
+    if [[ -z ${wizard_username:-} || $wizard_username == [[:space:]]* || $wizard_username == *[[:space:]] ]]; then
+        message '请填写 Songloft 管理员用户名，首尾不能有空白字符。'
+        return 1
+    fi
+    local password=${wizard_password:-}
+    if [[ ! "$password" =~ [^[:space:]] ]] || ((${#password} > 72)); then
+        message '请填写 Songloft 管理员密码，最多 72 个 UTF-8 字节。'
+        return 1
+    fi
+}
+
+if [[ ${1:-} == check-config ]]; then
+    check_config
+    exit
+fi
+
 binary="$TRIM_APPDEST/bin/songloft"
 pid_file="$TRIM_PKGTMP/songloft.pid"
-port=58091
 
 exec 9>"$TRIM_PKGTMP/songloft.lock"
 flock 9
@@ -18,14 +48,15 @@ birth_time() {
 
 running() {
     local born
-    [[ -s "$pid_file" ]] && read -r pid born < "$pid_file" &&
+    [[ -s "$pid_file" ]] && read -r pid born running_port < "$pid_file" &&
         [[ "$pid" =~ ^[1-9][0-9]*$ && -n "$born" && "$(birth_time "$pid")" == "$born" ]]
 }
 
-message() {
-    printf '%s\n' "$1" >&2
-    if [[ -n ${TRIM_TEMP_LOGFILE:-} ]]; then
-        printf '%s\n' "$1" > "$TRIM_TEMP_LOGFILE"
+check_port() {
+    if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2>/dev/null ||
+        (exec 3<> "/dev/tcp/::1/$port") 2>/dev/null; then
+        message "Songloft 端口 $port 已被占用，请在应用设置中更换端口。"
+        return 1
     fi
 }
 
@@ -45,24 +76,24 @@ stop() {
 
 start() {
     if running; then return 0; fi
-    if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
-        message "Songloft port $port is already in use."
-        return 1
-    fi
+    check_config
+    check_port
 
     cd "$TRIM_PKGVAR"
     umask 077
     export SONGLOFT_FNOS=1
     export SONGLOFT_BUNDLE_FFMPEG="$TRIM_APPDEST/bin/ffmpeg"
     export SONGLOFT_BUNDLE_FFPROBE="$TRIM_APPDEST/bin/ffprobe"
-    "$binary" -port "$port" -db "$TRIM_PKGVAR/songloft.db" \
+    export -n wizard_password
+    ADMIN_USERNAME="$wizard_username" ADMIN_PASSWORD="$wizard_password" LISTEN_PORT="$port" \
+        "$binary" -port "$port" -db "$TRIM_PKGVAR/songloft.db" \
         </dev/null >"$TRIM_PKGTMP/startup.log" 2>&1 9>&- &
     local child=$! born
     if ! born=$(birth_time "$child"); then
         message 'Songloft exited during startup.'
         return 1
     fi
-    printf '%s %s\n' "$child" "$born" > "$pid_file"
+    printf '%s %s %s\n' "$child" "$born" "$port" > "$pid_file"
     for ((attempt=0; attempt<100; attempt++)); do
         if ! running; then break; fi
         if curl --silent --fail --max-time 1 "http://127.0.0.1:$port/api/v1/health" >/dev/null && running; then
@@ -75,9 +106,21 @@ start() {
     return 1
 }
 
+reload() {
+    check_config
+    if ! running; then return 0; fi
+    # Packages before the config wizard stored only the PID and its birth time.
+    if [[ "$port" != "${running_port:-58091}" ]]; then
+        check_port
+    fi
+    stop
+    start
+}
+
 case "${1:-}" in
     start) start ;;
     stop) stop ;;
+    reload) reload ;;
     status) if ! running; then exit 3; fi ;;
     *) exit 1 ;;
 esac

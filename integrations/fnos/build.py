@@ -110,9 +110,11 @@ def build(args):
         work = Path(temp)
         stage = work / "songloft-native"
         stage.mkdir()
-        for folder in ("app", "cmd", "config"):
+        for folder in ("app", "cmd", "config", "wizard"):
             shutil.copytree(PACKAGE / folder, stage / folder)
-        (stage / "wizard").mkdir()
+        # fnOS saves and injects the same fields for each of these lifecycle stages.
+        for phase in ("config", "upgrade"):
+            shutil.copyfile(stage / "wizard/install", stage / "wizard" / phase)
         manifest = (PACKAGE / "manifest").read_text(encoding="utf-8")
         manifest = manifest.replace("version=0.0.0", f"version={args.version}")
         manifest = manifest.replace("platform=x86", f"platform={fnos_arch}")

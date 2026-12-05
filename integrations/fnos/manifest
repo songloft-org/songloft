@@ -9,5 +9,6 @@ maintainer_url=https://github.com/songloft-org/songloft
 desktop_uidir=ui
 desktop_applaunchname=songloft-native.Application
 ctl_stop=true
-service_port=58091
+os_min_version=1.2.1200
+service_port=${wizard_port}
 disable_authorization_path=false
