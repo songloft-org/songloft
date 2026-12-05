@@ -136,8 +136,10 @@ jobs:
           "build_time=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd_HH:mm:ss'))" >> $env:GITHUB_OUTPUT
           node scripts/resolve-ffmpeg-release.mjs --channel dev --repository $env:FFMPEG_RELEASE_REPO --targets windows-x86_64 --output-dir "$env:RUNNER_TEMP/ffmpeg-release"
       - name: Stage Windows FFmpeg assets
-        shell: pwsh
-        run: node scripts/install-ffmpeg-asset.mjs --resolution "$env:RUNNER_TEMP/ffmpeg-release/ffmpeg-resolution.json" --target windows-x86_64 --output-dir clients/player-flutter/windows/runner/tools
+        shell: bash
+        run: |
+          resolution="$(cygpath -m "$RUNNER_TEMP")/ffmpeg-release/ffmpeg-resolution.json"
+          node scripts/install-ffmpeg-asset.mjs --resolution "$resolution" --target windows-x86_64 --output-dir clients/player-flutter/windows/runner/tools
 
       - name: Setup Go
         uses: actions/setup-go@v5

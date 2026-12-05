@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const TARGETS = new Set([
   'linux-x86_64',
@@ -151,7 +152,7 @@ async function resolveRelease(options) {
   return resolution
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const args = argsFrom(process.argv.slice(2))
     const targets = (args.targets ?? '').split(',').map((target) => target.trim()).filter(Boolean)

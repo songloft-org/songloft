@@ -1,5 +1,6 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,20 @@ import assert from 'node:assert/strict'
 import { resolveRelease } from '../resolve-ffmpeg-release.mjs'
 
 const digest = (value) => createHash('sha256').update(value).digest('hex')
+
+test('runs the CLI from a path containing spaces', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'ffmpeg resolver '))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const entry = join(directory, 'resolve-ffmpeg-release.mjs')
+  await copyFile(new URL('../resolve-ffmpeg-release.mjs', import.meta.url), entry)
+
+  const result = spawnSync(process.execPath, [
+    entry, '--channel', 'dev', '--targets', 'unsupported', '--output-dir', directory,
+  ], { encoding: 'utf8' })
+
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /unknown FFmpeg target/)
+})
 
 async function fixtureServer(release, files) {
   const server = createServer((request, response) => {
