@@ -10,6 +10,11 @@
 
 ## 条目
 
+### Windows 自托管打包要检查依赖下载地址
+
+- 主仓库 `4740c15` 的 Windows Flutter Bundle 使用自托管主机时，HTTPS 请求 GitHub Release 资产成功，请求 Google Flutter 存储和 `proxy.golang.org` 超时。注册机器前分别探测工具链、包仓库和已固定的 SDK 版本。
+- Windows runner 的 `.env` 使用 Flutter 文档列出的 CFUG 镜像和 Goproxy.cn。真机访问 CFUG 索引与 Goproxy.cn 的 Go 模块及校验数据库路径均收到 HTTP 200。Flutter 子模块 `bb16282` 的 MSVC 原生测试通过 3 项。完整自托管 Bundle 待验收。Seen 1× (2026-12-05)。 [Flutter 镜像说明](https://docs.flutter.dev/community/china)
+
 ### 飞牛原生包使用静态媒体工具
 
 - Songloft 飞牛 FPK 在 `c1dabf7` 工作树验证时，桌面 ARM64 Release 的 FFmpeg 与 FFprobe 要求 `GLIBC_2.38`，x86_64 产物依赖额外的宿主共享库。原生包用同架构的固定 OCI 层摘要取出静态工具，并用 `readelf` 检查 ELF 架构、解释器与动态依赖。

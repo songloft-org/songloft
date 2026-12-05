@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Check dependency download endpoints for self-hosted Windows packaging
+
+- On the self-hosted machine for the Windows Flutter Bundle at `4740c15`, the GitHub Release asset request succeeded. Requests to Google's Flutter storage and `proxy.golang.org` timed out. Check the toolchain endpoints, package registries, and pinned SDK version from the build host before registration.
+- The runner's `.env` uses the CFUG mirror listed in Flutter's docs and Goproxy.cn. The Windows machine received HTTP 200 from the CFUG index and the Go module and checksum database paths on Goproxy.cn. All three native MSVC tests for Flutter submodule `bb16282` passed. The full self-hosted Bundle is pending. Seen 1× (2026-12-05). [Flutter mirror documentation](https://docs.flutter.dev/community/china)
+
 ### Use static media tools in native fnOS packages
 
 - On the `c1dabf7` working tree, the desktop ARM64 Release versions of FFmpeg and FFprobe required `GLIBC_2.38`, and the x86_64 binaries required additional host libraries. Use pinned OCI layer digests for the static tools on each architecture and inspect the ELF architecture, interpreter, and dependencies with `readelf`.
