@@ -288,6 +288,15 @@ jobs:
           path: ${{ runner.temp }}/ffmpeg-release
           include-hidden-files: true
           retention-days: 1
+      - name: Upload only the Windows FFmpeg asset for the Flutter Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-assets-windows-x64
+          path: |
+            ${{ runner.temp }}/ffmpeg-release/ffmpeg-resolution.json
+            ${{ runner.temp }}/ffmpeg-release/ffmpeg-*-windows-x86_64.*
+          if-no-files-found: error
+          retention-days: 1
 
   mirror-docker-bases:
     name: Mirror Docker base images

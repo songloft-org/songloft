@@ -113,9 +113,9 @@ jobs:
         run: |
           set -euo pipefail
           FLUTTER_SHA=${FLUTTER_SHA:-$(git ls-tree HEAD clients/player-flutter | awk '{print $3}')}
-          git submodule update --init --recursive -- clients/player-flutter
+          git submodule update --init --recursive --depth 1 -- clients/player-flutter
           test "$(git -C clients/player-flutter rev-parse HEAD)" = "$FLUTTER_SHA"
-          git submodule update --init --recursive -- pkg/tag
+          git submodule update --init --recursive --depth 1 -- pkg/tag
 
       - name: Download pinned FFmpeg assets
         if: inputs.execution != 'smoke'
@@ -123,7 +123,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.release_run_id || github.run_id }}
-          name: ffmpeg-assets
+          name: ffmpeg-assets-windows-x64
           path: ${{ runner.temp }}/ffmpeg-release
       - name: Resolve FFmpeg assets for the smoke build
         id: smoke
@@ -143,7 +143,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache: true
+          cache: ${{ inputs.execution == 'direct' || inputs.execution == 'hosted' }}
 
       - name: Build Go backend for Windows
         env:
@@ -161,7 +161,7 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
-          cache: true
+          cache: ${{ inputs.execution == 'direct' || inputs.execution == 'hosted' }}
 
       - name: Setup NuGet
         uses: nuget/setup-nuget@v2

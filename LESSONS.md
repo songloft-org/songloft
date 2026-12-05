@@ -14,6 +14,7 @@
 
 - 主仓库 `4740c15` 的 Windows Flutter Bundle 使用自托管主机时，HTTPS 请求 GitHub Release 资产成功，请求 Google Flutter 存储和 `proxy.golang.org` 超时。注册机器前分别探测工具链、包仓库和已固定的 SDK 版本。
 - Windows runner 的 `.env` 使用 Flutter 文档列出的 CFUG 镜像和 Goproxy.cn。真机访问 CFUG 索引与 Goproxy.cn 的 Go 模块及校验数据库路径均收到 HTTP 200。Flutter 子模块 `bb16282` 的 MSVC 原生测试通过 3 项。完整自托管 Bundle 待验收。Seen 1× (2026-12-05)。 [Flutter 镜像说明](https://docs.flutter.dev/community/china)
+- Windows runner 的 PowerShell 需要从服务的 PATH 解析 `Git\usr\bin\unzip.exe`，FFmpeg 安装脚本会直接调用它。首次验收在 Node 下载时发现这项缺口，预置同 GitHub 官方构建版本与校验值的 Node、Go 缓存后重试。此前共享 FFmpeg 产物约 75 MB，Windows x64 ZIP 约 8 MB。Windows 作业下载该目标的 ZIP 和同一份解析清单。 [GitHub 托管构建](https://github.com/songloft-org/songloft/actions/runs/47486767974/job/145573826534)
 
 ### 飞牛原生包使用静态媒体工具
 

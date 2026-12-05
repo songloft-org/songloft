@@ -14,6 +14,7 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 - On the self-hosted machine for the Windows Flutter Bundle at `4740c15`, the GitHub Release asset request succeeded. Requests to Google's Flutter storage and `proxy.golang.org` timed out. Check the toolchain endpoints, package registries, and pinned SDK version from the build host before registration.
 - The runner's `.env` uses the CFUG mirror listed in Flutter's docs and Goproxy.cn. The Windows machine received HTTP 200 from the CFUG index and the Go module and checksum database paths on Goproxy.cn. All three native MSVC tests for Flutter submodule `bb16282` passed. The full self-hosted Bundle is pending. Seen 1× (2026-12-05). [Flutter mirror documentation](https://docs.flutter.dev/community/china)
+- PowerShell on the Windows runner must resolve `Git\usr\bin\unzip.exe` from the service's PATH because the FFmpeg installer calls it directly. The first smoke build exposed this gap during the Node download. The retry used prewarmed Node and Go caches with the same versions and official checksums as the hosted build. The previous shared FFmpeg artifact was about 75 MB, and the Windows x64 ZIP was about 8 MB. The Windows job downloads its ZIP and the shared resolution manifest. [GitHub-hosted build](https://github.com/songloft-org/songloft/actions/runs/47486767974/job/145573826534)
 
 ### Use static media tools in native fnOS packages
 
