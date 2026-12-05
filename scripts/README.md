@@ -80,7 +80,7 @@ push tag 后，[`release.yml`](../.github/workflows/release.yml) 会自动：
 
 - 在组织下创建 `songloft-release` runner group，仅授权 `songloft-org/songloft` 和 `songloft-org/songloft/.github/workflows/windows-bundle.yml@refs/heads/main`。Windows 服务使用独立工作目录、低权限账号和 `songloft-release-win-x64` 标签。
 - 调度器通过本机登录的 `gh` 查询 runner group 并触发备用构建。仅在调度主机上保留相应 GitHub 登录，构建服务使用工作流下发的只读令牌。
-- 将仓库变量 `SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID` 设为调度账号的 GitHub 数字 ID，Windows runner 和调度服务就绪后将 `SONGLOFT_WINDOWS_RUNNER_FALLBACK` 设为 `true`。改为 `false` 后，新 Release 直接使用 GitHub 托管 Windows runner。
+- 将仓库变量 `SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID` 设为调度账号的 GitHub 数字 ID。用该账号执行 `gh workflow run windows-bundle.yml --ref main -f execution=smoke`，在自托管 runner 上构建测试包并上传到 Actions。验收通过后，将 `SONGLOFT_WINDOWS_RUNNER_FALLBACK` 设为 `true`。改为 `false` 后，新 Release 直接使用 GitHub 托管 Windows runner。
 - Release 检查产物的 SHA-256 和 ZIP 内容，采纳首个通过校验的构建。后台构建可以独立取消，Release 及其余打包任务继续按原有流程执行。正式标签使用现有托管 Windows 构建路径。
 
 ## 🔁 submodule-update.sh

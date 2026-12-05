@@ -80,7 +80,7 @@ For development builds from `main`, Release can start a GitHub-hosted Windows bu
 
 - Create an organization runner group named `songloft-release`. Grant access only to `songloft-org/songloft` and `songloft-org/songloft/.github/workflows/windows-bundle.yml@refs/heads/main`. Run the Windows service with a dedicated work directory, an unprivileged account, and the `songloft-release-win-x64` label.
 - The dispatcher uses the local `gh` login to check the runner group and start standby builds. Keep that login on the dispatcher host. The build service uses the read-only workflow token.
-- Set the repository variable `SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID` to the numeric GitHub ID of the dispatcher account. Set `SONGLOFT_WINDOWS_RUNNER_FALLBACK` to `true` after the Windows runner and dispatcher are ready. Set it to `false` to return new Release runs to direct GitHub-hosted Windows builds.
+- Set the repository variable `SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID` to the numeric GitHub ID of the dispatcher account. From that account, run `gh workflow run windows-bundle.yml --ref main -f execution=smoke` to build on the self-hosted runner and upload a test package to Actions. After validating the package, set `SONGLOFT_WINDOWS_RUNNER_FALLBACK` to `true`. Set it to `false` to return new Release runs to direct GitHub-hosted Windows builds.
 - Release checks the artifact SHA-256 and ZIP contents, then accepts the first verified build. The standby build can be canceled independently of Release and its other build jobs. Release tags use the existing GitHub-hosted Windows build path.
 
 ## 🔁 submodule-update.sh

@@ -1,5 +1,5 @@
 name: Windows Bundle
-run-name: Windows Bundle ${{ inputs.release_run_id }}.${{ inputs.release_attempt }} ${{ inputs.execution }}
+run-name: ${{ inputs.execution == 'smoke' && 'Windows Bundle smoke' || format('Windows Bundle {0}.{1} {2}', inputs.release_run_id, inputs.release_attempt, inputs.execution) }}
 
 on:
   workflow_call:
@@ -33,16 +33,14 @@ on:
       execution:
         description: Windows runner
         type: choice
-        options: [hosted, self-hosted]
+        options: [hosted, self-hosted, smoke]
         required: true
       release_run_id:
-        description: Main Release run ID
+        description: Main Release run ID (hosted or self-hosted)
         type: string
-        required: true
       release_attempt:
-        description: Main Release attempt
+        description: Main Release attempt (hosted or self-hosted)
         type: string
-        required: true
 
 permissions:
   actions: read
@@ -59,11 +57,14 @@ jobs:
       inputs.execution == 'direct' ||
       (github.repository == 'songloft-org/songloft' &&
        github.ref == 'refs/heads/main' &&
-       (inputs.execution == 'hosted' ||
-        (inputs.execution == 'self-hosted' &&
-         vars.SONGLOFT_WINDOWS_RUNNER_FALLBACK == 'true' &&
-         format('{0}', github.actor_id) == vars.SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID)))
-    runs-on: ${{ inputs.execution == 'self-hosted' && 'songloft-release-win-x64' || 'windows-latest' }}
+       ((inputs.execution == 'smoke' &&
+         format('{0}', github.actor_id) == vars.SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID) ||
+        (inputs.release_run_id != '' && inputs.release_attempt != '' &&
+         (inputs.execution == 'hosted' ||
+          (inputs.execution == 'self-hosted' &&
+           vars.SONGLOFT_WINDOWS_RUNNER_FALLBACK == 'true' &&
+           format('{0}', github.actor_id) == vars.SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID)))))
+    runs-on: ${{ (inputs.execution == 'self-hosted' || inputs.execution == 'smoke') && 'songloft-release-win-x64' || 'windows-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/setup-node@v4
@@ -71,7 +72,7 @@ jobs:
           node-version: '22'
 
       - name: Check out the build workflow tooling
-        if: inputs.execution != 'direct'
+        if: inputs.release_run_id != ''
         uses: actions/checkout@v4
         with:
           ref: ${{ github.workflow_sha }}
@@ -79,7 +80,7 @@ jobs:
           persist-credentials: false
 
       - name: Download the Release build request
-        if: inputs.execution != 'direct'
+        if: inputs.release_run_id != ''
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -88,7 +89,7 @@ jobs:
           path: ${{ runner.temp }}/windows-bundle-request
 
       - name: Check the Release source and metadata
-        if: inputs.execution != 'direct'
+        if: inputs.release_run_id != ''
         id: request
         shell: pwsh
         env:
@@ -101,7 +102,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.request.outputs.backend_sha || inputs.backend_sha }}
+          ref: ${{ steps.request.outputs.backend_sha || inputs.backend_sha || github.sha }}
           submodules: false
           persist-credentials: false
 
@@ -111,17 +112,29 @@ jobs:
           FLUTTER_SHA: ${{ steps.request.outputs.flutter_sha || inputs.flutter_sha }}
         run: |
           set -euo pipefail
+          FLUTTER_SHA=${FLUTTER_SHA:-$(git ls-tree HEAD clients/player-flutter | awk '{print $3}')}
           git submodule update --init --recursive -- clients/player-flutter
           test "$(git -C clients/player-flutter rev-parse HEAD)" = "$FLUTTER_SHA"
           git submodule update --init --recursive -- pkg/tag
 
       - name: Download pinned FFmpeg assets
+        if: inputs.execution != 'smoke'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.release_run_id || github.run_id }}
           name: ffmpeg-assets
           path: ${{ runner.temp }}/ffmpeg-release
+      - name: Resolve FFmpeg assets for the smoke build
+        id: smoke
+        if: inputs.execution == 'smoke'
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FFMPEG_RELEASE_REPO: ${{ vars.FFMPEG_RELEASE_REPO || 'hanxi/ffmpeg-builder' }}
+        run: |
+          "build_time=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd_HH:mm:ss'))" >> $env:GITHUB_OUTPUT
+          node scripts/resolve-ffmpeg-release.mjs --channel dev --repository $env:FFMPEG_RELEASE_REPO --targets windows-x86_64 --output-dir "$env:RUNNER_TEMP/ffmpeg-release"
       - name: Stage Windows FFmpeg assets
         shell: pwsh
         run: node scripts/install-ffmpeg-asset.mjs --resolution "$env:RUNNER_TEMP/ffmpeg-release/ffmpeg-resolution.json" --target windows-x86_64 --output-dir clients/player-flutter/windows/runner/tools
@@ -135,7 +148,7 @@ jobs:
       - name: Build Go backend for Windows
         env:
           VERSION: ${{ inputs.version || 'dev' }}
-          BUILD_TIME: ${{ steps.request.outputs.build_time || inputs.build_time }}
+          BUILD_TIME: ${{ steps.request.outputs.build_time || steps.smoke.outputs.build_time || inputs.build_time }}
         shell: bash
         run: |
           GIT_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
@@ -154,7 +167,7 @@ jobs:
         uses: nuget/setup-nuget@v2
 
       - name: Find CMake on the self-hosted runner
-        if: inputs.execution == 'self-hosted'
+        if: inputs.execution == 'self-hosted' || inputs.execution == 'smoke'
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -183,8 +196,8 @@ jobs:
         shell: pwsh
         env:
           FRONTEND_VERSION: ${{ inputs.version_tag || 'dev' }}
-          FRONTEND_BUILD_TIME: ${{ steps.request.outputs.build_time || inputs.build_time }}
-          FRONTEND_GIT_COMMIT: ${{ steps.request.outputs.backend_sha || inputs.backend_sha }}
+          FRONTEND_BUILD_TIME: ${{ steps.request.outputs.build_time || steps.smoke.outputs.build_time || inputs.build_time }}
+          FRONTEND_GIT_COMMIT: ${{ steps.request.outputs.backend_sha || inputs.backend_sha || github.sha }}
         run: |
           cd clients/player-flutter
           flutter build windows --release --dart-define=HAS_BACKEND=true "--dart-define=FRONTEND_VERSION=$env:FRONTEND_VERSION" "--dart-define=FRONTEND_BUILD_TIME=$env:FRONTEND_BUILD_TIME" "--dart-define=FRONTEND_GIT_COMMIT=$env:FRONTEND_GIT_COMMIT"
