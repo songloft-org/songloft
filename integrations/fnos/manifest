@@ -1,0 +1,13 @@
+appname=songloft-native
+version=0.0.0
+display_name=Songloft
+desc=自托管音乐服务器
+platform=x86
+source=thirdparty
+maintainer=Songloft
+maintainer_url=https://github.com/songloft-org/songloft
+desktop_uidir=ui
+desktop_applaunchname=songloft-native.Application
+ctl_stop=true
+service_port=58091
+disable_authorization_path=false

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"songloft/internal/models"
 	"songloft/internal/services"
@@ -17,21 +18,26 @@ import (
 // 除扫描动作外，还承载扫描相关业务设置端点（/settings/music-path、
 // /settings/scan-playlist-mode 等），把扫描相关 config key 的"业务化"读写收敛在此。
 type ScanHandler struct {
+	validateMusicPath  func(context.Context, string) error
 	songService        *services.SongService
-	scanner            *services.Scanner
+	scanner            atomic.Pointer[services.Scanner]
 	configService      *services.ConfigService
 	fingerprintService *services.FingerprintService
 	onMusicPathChanged func()                        // PUT /settings/music-path 完成后触发，重建 Scanner 等副作用
 	onAutoScanChanged  func(services.AutoScanConfig) // PUT /settings/auto-scan 完成后触发，重启自动扫描调度
 }
 
+// SetMusicPathValidator allows the appliance to verify directory authorization before saving.
+// With a validator, applying the new scanner is synchronous so setup can immediately start a scan.
+func (h *ScanHandler) SetMusicPathValidator(validate func(context.Context, string) error) {
+	h.validateMusicPath = validate
+}
+
 // NewScanHandler 创建扫描处理器。configService 可为 nil（仅纯扫描端点的测试场景）。
 func NewScanHandler(songService *services.SongService, scanner *services.Scanner, configService *services.ConfigService) *ScanHandler {
-	return &ScanHandler{
-		songService:   songService,
-		scanner:       scanner,
-		configService: configService,
-	}
+	handler := &ScanHandler{songService: songService, configService: configService}
+	handler.scanner.Store(scanner)
+	return handler
 }
 
 // SetFingerprintService 注入指纹服务。
@@ -41,7 +47,7 @@ func (h *ScanHandler) SetFingerprintService(fs *services.FingerprintService) {
 
 // SetScanner 更新扫描器引用（配置变更时调用）
 func (h *ScanHandler) SetScanner(scanner *services.Scanner) {
-	h.scanner = scanner
+	h.scanner.Store(scanner)
 }
 
 // SetOnMusicPathChanged 注入 music_path 写后回调（重建 Scanner + 清排除目录中的歌曲）。
@@ -110,7 +116,7 @@ func (h *ScanHandler) ScanAndImport(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "指定目录不在音乐目录下", err)
 		return
 	}
-	validation := h.scanner.ValidateRoots(scopePaths)
+	validation := h.scanner.Load().ValidateRoots(scopePaths)
 	if len(validation.Paths) == 0 {
 		details := make([]string, 0, len(validation.ExcludedDirectories))
 		for _, dir := range validation.ExcludedDirectories {
@@ -155,7 +161,7 @@ func (h *ScanHandler) ValidateScan(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "指定目录不在音乐目录下", err)
 		return
 	}
-	respondJSON(w, http.StatusOK, h.scanner.ValidateRoots(paths))
+	respondJSON(w, http.StatusOK, h.scanner.Load().ValidateRoots(paths))
 }
 
 // sanitizeScanPaths 校验并规整定向扫描的目录列表：
@@ -168,7 +174,7 @@ func (h *ScanHandler) sanitizeScanPaths(paths []string) ([]string, error) {
 		return nil, nil
 	}
 
-	root := filepath.Clean(h.scanner.GetMusicPath())
+	root := filepath.Clean(h.scanner.Load().GetMusicPath())
 	seen := make(map[string]struct{}, len(paths))
 	cleaned := make([]string, 0, len(paths))
 	for _, p := range paths {
@@ -264,7 +270,8 @@ func (h *ScanHandler) CancelScan(w http.ResponseWriter, r *http.Request) {
 // @Router /scan/directories [get]
 func (h *ScanHandler) ListDirectories(w http.ResponseWriter, r *http.Request) {
 	requestPath := r.URL.Query().Get("path")
-	musicRoot := h.scanner.GetMusicPath()
+	scanner := h.scanner.Load()
+	musicRoot := scanner.GetMusicPath()
 
 	// 如果未指定路径，使用音乐根目录
 	targetPath := musicRoot
@@ -280,7 +287,7 @@ func (h *ScanHandler) ListDirectories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dirs, err := h.scanner.ListSubDirs(targetPath)
+	dirs, err := scanner.ListSubDirs(targetPath)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "读取目录失败", err)
 		return
@@ -307,7 +314,7 @@ func (h *ScanHandler) ListDirNames(w http.ResponseWriter, r *http.Request) {
 	// 刻意脱开请求的取消信号：大曲库遍历可能超过客户端超时，若跟着 r.Context() 一起
 	// 取消，遍历半途中止、缓存永远填不上，前端每次重试都从零再走一遍并再次 500
 	// （songloft-org/songloft#447）。脱开后首次遍历会跑完并填缓存，重试立刻命中。
-	names, err := h.scanner.CollectAllDirNames(context.WithoutCancel(r.Context()))
+	names, err := h.scanner.Load().CollectAllDirNames(context.WithoutCancel(r.Context()))
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "收集目录名称失败", err)
 		return
@@ -374,13 +381,14 @@ func (h *ScanHandler) GetMusicPathSetting(w http.ResponseWriter, r *http.Request
 
 // UpdateMusicPathSetting PUT /api/v1/settings/music-path
 // @Summary 更新音乐路径与扫描排除配置
-// @Description 写入 music_path 配置并触发 Scanner 重建 + 清理排除目录中的歌曲（与 admin /configs PUT 的副作用一致）。
+// @Description 写入 music_path 配置并触发 Scanner 重建及清理。飞牛原生包要求已获授权且可读取的目录，并在开始扫描前完成切换。
 // @Tags 扫描管理
 // @Accept json
 // @Produce json
 // @Param request body MusicPathSetting true "配置内容"
 // @Success 200 {object} MusicPathSetting
 // @Failure 400 {object} map[string]string "请求格式错误"
+// @Failure 409 {object} map[string]string "飞牛原生包正在扫描曲库"
 // @Failure 500 {object} map[string]string "保存配置失败"
 // @Security BearerAuth
 // @Router /settings/music-path [put]
@@ -398,6 +406,12 @@ func (h *ScanHandler) UpdateMusicPathSetting(w http.ResponseWriter, r *http.Requ
 		respondError(w, http.StatusBadRequest, "path 不能为空", nil)
 		return
 	}
+	if h.validateMusicPath != nil {
+		if err := h.validateMusicPath(r.Context(), req.Path); err != nil {
+			respondError(w, http.StatusBadRequest, "音乐目录不可用", err)
+			return
+		}
+	}
 	if req.ExcludeDirs == nil {
 		req.ExcludeDirs = []string{}
 	}
@@ -407,13 +421,32 @@ func (h *ScanHandler) UpdateMusicPathSetting(w http.ResponseWriter, r *http.Requ
 	if req.AutoCreateExcludeDirs == nil {
 		req.AutoCreateExcludeDirs = []string{}
 	}
-	if err := h.configService.SetJSON(musicPathConfigKey, req); err != nil {
+	persist := func() error { return h.configService.SetJSON(musicPathConfigKey, req) }
+	var err error
+	if h.validateMusicPath != nil {
+		var busy bool
+		busy, err = h.songService.ChangeMusicPath(func() error {
+			if err := persist(); err != nil {
+				return err
+			}
+			if h.onMusicPathChanged != nil {
+				h.onMusicPathChanged()
+			}
+			return nil
+		})
+		if busy {
+			respondError(w, http.StatusConflict, "请等待当前曲库扫描结束", nil)
+			return
+		}
+	} else {
+		err = persist()
+		if err == nil && h.onMusicPathChanged != nil {
+			go h.onMusicPathChanged()
+		}
+	}
+	if err != nil {
 		respondError(w, http.StatusInternalServerError, "保存配置失败", err)
 		return
-	}
-	// 副作用与通用 PUT /configs/music_path 完全一致（onConfigChanged 回调），异步触发不阻塞 PUT 响应。
-	if h.onMusicPathChanged != nil {
-		go h.onMusicPathChanged()
 	}
 	respondJSON(w, http.StatusOK, req)
 }

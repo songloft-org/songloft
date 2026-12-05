@@ -987,6 +987,46 @@ const docTemplate = `{
                 }
             }
         },
+        "/fnos/": {
+            "get": {
+                "description": "仅飞牛原生包启用。路径在服务根目录，音乐目录可读时转到内嵌播放器，否则转到曲库设置。",
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "打开飞牛原生应用",
+                "responses": {
+                    "302": {
+                        "description": "播放器或曲库设置地址",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/fnos/setup": {
+            "get": {
+                "description": "仅飞牛原生包启用。路径在服务根目录。目录和设置请求仍需登录。",
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "打开飞牛曲库设置页面",
+                "responses": {
+                    "200": {
+                        "description": "曲库设置页面",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "description": "检查应用是否正常运行",
@@ -5901,6 +5941,40 @@ const docTemplate = `{
                 }
             }
         },
+        "/settings/fnos-library": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅飞牛原生包启用。返回管理员通过飞牛授权给应用的目录，要求正常登录会话。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "扫描管理"
+                ],
+                "summary": "获取飞牛已授权的音乐目录",
+                "responses": {
+                    "200": {
+                        "description": "已授权目录",
+                        "schema": {
+                            "$ref": "#/definitions/app.fnosLibraryResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "飞牛授权服务暂不可用",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/settings/github-discovery-token": {
             "get": {
                 "security": [
@@ -6416,7 +6490,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "写入 music_path 配置并触发 Scanner 重建 + 清理排除目录中的歌曲（与 admin /configs PUT 的副作用一致）。",
+                "description": "写入 music_path 配置并触发 Scanner 重建及清理。飞牛原生包要求已获授权且可读取的目录，并在开始扫描前完成切换。",
                 "consumes": [
                     "application/json"
                 ],
@@ -6447,6 +6521,15 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "请求格式错误",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "飞牛原生包正在扫描曲库",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -12423,6 +12506,17 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "app.fnosLibraryResponse": {
+            "type": "object",
+            "properties": {
+                "paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "database.LibraryStats": {
             "type": "object",
             "properties": {

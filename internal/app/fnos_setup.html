@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Songloft 曲库设置</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.55 system-ui, sans-serif; }
+  body { margin: 0; padding: 5vh 1rem; }
+  main { max-width: 32rem; margin: auto; }
+  form, section { padding: 1.25rem; border: 1px solid GrayText; border-radius: .75rem; }
+  h1 { margin: 0 0 1rem; }
+  label { display: block; margin: 0 0 1rem; }
+  input, select { display: block; width: 100%; box-sizing: border-box; }
+  input, select, button { padding: .55rem; font: inherit; }
+  button { margin-right: .5rem; margin-bottom: .5rem; }
+  p { margin: 0 0 1rem; }
+  #status { margin-top: 1rem; }
+</style>
+<main>
+  <h1>Songloft 曲库设置</h1>
+  <form id="login">
+    <label>Songloft 用户名<input name="username" autocomplete="username" required></label>
+    <label>Songloft 密码<input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">登录</button>
+  </form>
+  <section id="library" hidden>
+    <p>在飞牛应用中心打开 Songloft 的设置，添加音乐目录的访问权限，然后回到这里刷新。</p>
+    <label>已授权的音乐目录<select id="paths"></select></label>
+    <button id="reload" type="button">刷新目录</button>
+    <button id="save" type="button" disabled>保存并扫描</button>
+    <a href="../">打开播放器</a>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+<script>
+  'use strict';
+  const login = document.querySelector('#login');
+  const library = document.querySelector('#library');
+  const paths = document.querySelector('#paths');
+  const status = document.querySelector('#status');
+  const save = document.querySelector('#save');
+  const reload = document.querySelector('#reload');
+  const api = new URL('../api/v1/', location.href);
+  let accessToken = '';
+
+  // The embedded Lynx Web player keeps its session in this same-origin store.
+  function session(tokens) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open('songloft', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => reject(open.error);
+      open.onblocked = () => reject(new Error('播放器会话存储不可用'));
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('kv', tokens ? 'readwrite' : 'readonly');
+        const store = tx.objectStore('kv');
+        let request;
+        if (tokens) {
+          store.put(tokens.access_token, 'secure.access_token');
+          store.put(tokens.refresh_token, 'secure.refresh_token');
+          store.put(new Date(Date.now() + tokens.expires_in * 1000).toISOString(), 'secure.token_expires_at');
+          store.put(tokens.username, 'prefs.last_username');
+        } else {
+          request = store.get('secure.access_token');
+        }
+        tx.oncomplete = () => { db.close(); resolve(request?.result); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }
+
+  async function request(path, method = 'GET', body) {
+    const headers = new Headers();
+    if (accessToken) headers.set('Authorization', 'Bearer ' + accessToken);
+    if (body !== undefined) headers.set('Content-Type', 'application/json');
+    const response = await fetch(new URL(path, api), { method, headers, body: JSON.stringify(body) });
+    const result = await response.json();
+    if (!response.ok) throw Object.assign(new Error(result.detail || result.error || '请求失败'), { status: response.status });
+    return result;
+  }
+
+  async function refreshDirectories() {
+    status.textContent = '';
+    reload.disabled = true;
+    save.disabled = true;
+    try {
+      const [authorized, current] = await Promise.all([request('settings/fnos-library'), request('settings/music-path')]);
+      paths.replaceChildren(...authorized.paths.map(path => new Option(path, path)));
+      if (authorized.paths.includes(current.path)) paths.value = current.path;
+      if (!authorized.paths.length) status.textContent = '尚未添加授权目录。';
+    } catch (error) {
+      paths.replaceChildren();
+      if (error.status === 401 || error.status === 403) {
+        accessToken = '';
+        library.hidden = true;
+        login.hidden = false;
+      }
+      status.textContent = error.message;
+    } finally {
+      reload.disabled = false;
+      save.disabled = !paths.value;
+    }
+  }
+
+  login.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = login.querySelector('button');
+    button.disabled = true;
+    status.textContent = '';
+    const credentials = Object.fromEntries(new FormData(login));
+    login.elements.password.value = '';
+    try {
+      const tokens = await request('auth/login', 'POST', credentials);
+      accessToken = tokens.access_token;
+      await session({ ...tokens, username: credentials.username }).catch(() => {});
+      login.hidden = true;
+      library.hidden = false;
+      await refreshDirectories();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  reload.addEventListener('click', refreshDirectories);
+  save.addEventListener('click', async () => {
+    const path = paths.value;
+    if (!path) return;
+    save.disabled = true;
+    reload.disabled = true;
+    paths.disabled = true;
+    status.textContent = '';
+    try {
+      const settings = await request('settings/music-path');
+      await request('settings/music-path', 'PUT', { ...settings, path });
+      await request('scan', 'POST', {});
+      location.assign(new URL('../', location.href));
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      paths.disabled = false;
+      reload.disabled = false;
+      save.disabled = false;
+    }
+  });
+
+  session().then(token => {
+    if (!token) return;
+    accessToken = token;
+    login.hidden = true;
+    library.hidden = false;
+    return refreshDirectories();
+  }).catch(() => {});
+</script>
+</html>

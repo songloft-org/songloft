@@ -1,0 +1,9 @@
+The ffmpeg and ffprobe executables are distributed under the GNU General Public License,
+version 3 or later. FFmpeg is a trademark of Fabrice Bellard.
+
+Corresponding source and build configuration:
+https://github.com/hanxi/ffmpeg-builder/tree/974579e0783bf5708334e19148413fb959c2a648
+FFmpeg source: https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.bz2
+GPL version 3: https://www.gnu.org/licenses/gpl-3.0.html
+
+The pinned Dockerfile lists the versions and source locations of the bundled libraries.

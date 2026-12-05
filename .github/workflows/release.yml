@@ -48,6 +48,7 @@ jobs:
       version_tag: ${{ steps.parse.outputs.version_tag }}
       release_tag: ${{ steps.parse.outputs.release_tag }}
       is_prerelease: ${{ steps.parse.outputs.is_prerelease }}
+      publish_fnos: ${{ steps.parse.outputs.publish_fnos }}
       release_title: ${{ steps.parse.outputs.release_title }}
       previous_tag: ${{ steps.prev-tag.outputs.previous_tag }}
       build_time: ${{ steps.parse.outputs.build_time }}
@@ -111,11 +112,16 @@ jobs:
           # 刻意与 VERSION / VERSION_TAG 分开：VERSION=dev 会驱动 Makefile 的
           # -tags dev，VERSION_TAG 是客户端的 FRONTEND_VERSION，两者语义不能动。
           RELEASE_TAG="${VERSION}"
+          PUBLISH_FNOS=false
+          if [[ "$IS_PRERELEASE" == false && "$VERSION_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            PUBLISH_FNOS=true
+          fi
 
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
           echo "version_tag=${VERSION_TAG}" >> $GITHUB_OUTPUT
           echo "release_tag=${RELEASE_TAG}" >> $GITHUB_OUTPUT
           echo "is_prerelease=${IS_PRERELEASE}" >> $GITHUB_OUTPUT
+          echo "publish_fnos=${PUBLISH_FNOS}" >> $GITHUB_OUTPUT
           echo "release_title=${RELEASE_TITLE}" >> $GITHUB_OUTPUT
           echo "build_time=${BUILD_TIME}" >> $GITHUB_OUTPUT
           echo "git_commit=${GIT_COMMIT}" >> $GITHUB_OUTPUT
@@ -499,6 +505,66 @@ jobs:
             songloft-${{ matrix.suffix }}-lite${{ matrix.ext }}
             version.json
           retention-days: 1
+
+  build-fnos:
+    name: Build fnOS FPK (${{ matrix.arch }})
+    needs: [prepare, build-binaries]
+    if: needs.prepare.outputs.should_run == 'true'
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ needs.prepare.outputs.publish_fnos == 'true' && 'fnos-release' || 'fnos-dev' }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.backend_sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/fnos-backend
+
+      - name: Install packaging dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick
+
+      - name: Package Songloft
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.prepare.outputs.version_tag }}
+          PUBLISH_FNOS: ${{ needs.prepare.outputs.publish_fnos }}
+          FNOS_FPK_PRIVATE_KEY: ${{ needs.prepare.outputs.publish_fnos == 'true' && secrets.FNOS_FPK_PRIVATE_KEY || '' }}
+          FNOS_FPK_CERTIFICATE: ${{ needs.prepare.outputs.publish_fnos == 'true' && secrets.FNOS_FPK_CERTIFICATE || '' }}
+        run: |
+          set -euo pipefail
+          signing=()
+          if [[ "$PUBLISH_FNOS" == true ]]; then
+            signing+=(--signed)
+          else
+            VERSION="0.0.${GITHUB_RUN_NUMBER}"
+          fi
+          python3 integrations/fnos/build.py --arch "$ARCH" --version "$VERSION" \
+            --backend "$RUNNER_TEMP/fnos-backend/songloft-linux-$ARCH" \
+            --output "$RUNNER_TEMP/fnos-packages" "${signing[@]}"
+
+      - name: Verify packaged runtime
+        run: python3 integrations/fnos/smoke.py "$RUNNER_TEMP/fnos-packages/songloft-fnos-${{ matrix.arch }}.fpk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fnos-fpk-${{ matrix.arch }}
+          path: ${{ runner.temp }}/fnos-packages/songloft-fnos-${{ matrix.arch }}.fpk
+          if-no-files-found: error
 
   # ============================================================
   # Job 4: Docker 多架构镜像构建、推送并导出 tar 包
@@ -1668,6 +1734,7 @@ jobs:
         prepare,
         resolve-ffmpeg-assets,
         build-binaries,
+        build-fnos,
         docker-build-push,
         build-bundled-flutter-android,
         build-bundled-flutter-linux,
@@ -1684,6 +1751,7 @@ jobs:
       needs.prepare.outputs.lynx_signing_ready == 'true' &&
       needs.resolve-ffmpeg-assets.result == 'success' &&
       needs.build-binaries.result == 'success' &&
+      (needs.prepare.outputs.publish_fnos != 'true' || needs.build-fnos.result == 'success') &&
       needs.docker-build-push.result == 'success' &&
       needs.build-bundled-flutter-android.result == 'success' &&
       needs.build-bundled-flutter-linux.result == 'success' &&
@@ -1713,6 +1781,20 @@ jobs:
         with:
           name: docker-tars
           path: release-files
+
+      - name: Download signed fnOS packages
+        if: needs.prepare.outputs.publish_fnos == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fnos-fpk-*
+          path: release-files
+          merge-multiple: true
+
+      - name: Require both fnOS packages
+        if: needs.prepare.outputs.publish_fnos == 'true'
+        run: |
+          test -s release-files/songloft-fnos-amd64.fpk
+          test -s release-files/songloft-fnos-arm64.fpk
 
       - name: Download Flutter Bundle artifacts
         uses: actions/download-artifact@v4

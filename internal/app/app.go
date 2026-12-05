@@ -410,7 +410,7 @@ func (a *App) Init() error {
 
 	// 创建歌曲下载服务并注入到 JS 插件管理器（bridge songs.download 调用）
 	a.downloadActivity = &services.DownloadActivity{}
-	songDownloader := services.NewSongDownloader(a.songService, a.cacheService, a.configService, a.scanner.GetMusicPath, a.lyricFetcher, a.downloadActivity)
+	songDownloader := services.NewSongDownloader(a.songService, a.cacheService, a.configService, a.songService.MusicPath, a.lyricFetcher, a.downloadActivity)
 	a.jsPluginManager.SetSongDownloader(songDownloader)
 	a.jsPluginManager.SetServices(a.songService, a.playlistService, a.songTagService)
 	a.jsPluginManager.SetConfigService(a.configService)
@@ -591,13 +591,13 @@ func (a *App) onMusicPathConfigChanged(scanHandler *handlers.ScanHandler) {
 		ExcludePaths:     musicPathConfig.ExcludePaths,
 		SupportedFormats: scanConfigData.SupportedFormats,
 	}
-	a.scanner = services.NewScanner(newScanConfig)
+	scanner := services.NewScanner(newScanConfig)
 
 	// 更新 ScanHandler 中的 Scanner 引用
-	scanHandler.SetScanner(a.scanner)
+	scanHandler.SetScanner(scanner)
 
 	// 更新 SongService 中的 Scanner 引用
-	a.songService.SetScanner(a.scanner)
+	a.songService.SetScanner(scanner)
 
 	// 更新 MetadataExtractor 的 TitleSource 配置
 	a.metadataExtractor.SetTitleSource(a.configService.GetString("scan_title_source", "tag"))
@@ -869,5 +869,6 @@ func ParseConfig() (*config.AppConfig, error) {
 		ParentWatchStdin:        *parentWatch,
 		FFmpegPath:              os.Getenv("SONGLOFT_BUNDLE_FFMPEG"),
 		FFprobePath:             os.Getenv("SONGLOFT_BUNDLE_FFPROBE"),
+		FNOS:                    os.Getenv("SONGLOFT_FNOS") == "1",
 	}, nil
 }

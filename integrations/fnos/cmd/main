@@ -1,0 +1,83 @@
+#!/bin/bash
+set -euo pipefail
+
+binary="$TRIM_APPDEST/bin/songloft"
+pid_file="$TRIM_PKGTMP/songloft.pid"
+port=58091
+
+exec 9>"$TRIM_PKGTMP/songloft.lock"
+flock 9
+
+birth_time() {
+    local stat
+    IFS= read -r stat 2>/dev/null < "/proc/$1/stat" || return 1
+    local -a fields
+    read -r -a fields <<< "${stat##*) }"
+    [[ ${fields[0]:-Z} != Z ]] && printf '%s\n' "${fields[19]}"
+}
+
+running() {
+    local born
+    [[ -s "$pid_file" ]] && read -r pid born < "$pid_file" &&
+        [[ "$pid" =~ ^[1-9][0-9]*$ && -n "$born" && "$(birth_time "$pid")" == "$born" ]]
+}
+
+message() {
+    printf '%s\n' "$1" >&2
+    if [[ -n ${TRIM_TEMP_LOGFILE:-} ]]; then
+        printf '%s\n' "$1" > "$TRIM_TEMP_LOGFILE"
+    fi
+}
+
+stop() {
+    if ! running; then return 0; fi
+    kill -TERM "$pid" 2>/dev/null || true
+    for ((attempt=0; attempt<100; attempt++)); do
+        if ! running; then
+            unlink "$pid_file"
+            return 0
+        fi
+        sleep 0.2
+    done
+    message 'Songloft did not stop within 20 seconds.'
+    return 1
+}
+
+start() {
+    if running; then return 0; fi
+    if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+        message "Songloft port $port is already in use."
+        return 1
+    fi
+
+    cd "$TRIM_PKGVAR"
+    umask 077
+    export SONGLOFT_FNOS=1
+    export SONGLOFT_BUNDLE_FFMPEG="$TRIM_APPDEST/bin/ffmpeg"
+    export SONGLOFT_BUNDLE_FFPROBE="$TRIM_APPDEST/bin/ffprobe"
+    "$binary" -port "$port" -db "$TRIM_PKGVAR/songloft.db" \
+        </dev/null >"$TRIM_PKGTMP/startup.log" 2>&1 9>&- &
+    local child=$! born
+    if ! born=$(birth_time "$child"); then
+        message 'Songloft exited during startup.'
+        return 1
+    fi
+    printf '%s %s\n' "$child" "$born" > "$pid_file"
+    for ((attempt=0; attempt<100; attempt++)); do
+        if ! running; then break; fi
+        if curl --silent --fail --max-time 1 "http://127.0.0.1:$port/api/v1/health" >/dev/null && running; then
+            return 0
+        fi
+        sleep 0.2
+    done
+    message 'Songloft failed to start. Check the startup log in the package temporary directory.'
+    stop
+    return 1
+}
+
+case "${1:-}" in
+    start) start ;;
+    stop) stop ;;
+    status) if ! running; then exit 3; fi ;;
+    *) exit 1 ;;
+esac

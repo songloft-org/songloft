@@ -294,6 +294,16 @@ $env:ADMIN_PASSWORD = "your_strong_password"
 .\songloft.exe
 ```
 
+### 飞牛 fnOS 原生安装
+
+在 [GitHub Releases](https://github.com/songloft-org/songloft/releases/latest) 的 Assets 下载与你的飞牛系统匹配的安装包。Intel / AMD 设备选 `songloft-fnos-amd64.fpk`，ARM64 设备选 `songloft-fnos-arm64.fpk`。
+
+1. 在飞牛应用中心手动安装 FPK，选择应用数据所在的存储卷。
+2. 在 Songloft 的应用设置里给已有音乐目录添加访问权限。扫描和播放需要读权限，写标签和下载到曲库需要写权限。
+3. 打开 Songloft，登录并选中已授权目录，点击「保存并扫描」。以后可以从桌面的「Songloft 曲库设置」更换目录。
+
+原生版首次安装会新建数据库，默认使用 `58091` 端口。若 Docker 版正在占用该端口，先停止 Docker 版。打包和签名见 [飞牛 FPK 构建](integrations/fnos/README.md)。
+
 ### 🐳 方式二：Docker 部署
 
 > **ARMv7 用户**：旧版 Armbian / Debian 的宿主机 libseccomp 可能导致容器启动崩溃。遇到 `futexwakeup` / `SIGSEGV` 时，请参阅 [FAQ 排查步骤](https://songloft.hanxi.cc/faq#docker-armv7-seccomp)。

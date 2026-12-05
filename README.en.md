@@ -294,6 +294,16 @@ $env:ADMIN_PASSWORD = "your_strong_password"
 .\songloft.exe
 ```
 
+### Native fnOS Installation
+
+Download the FPK for your NAS from the Assets section of [GitHub Releases](https://github.com/songloft-org/songloft/releases/latest). Use `songloft-fnos-amd64.fpk` for Intel or AMD systems and `songloft-fnos-arm64.fpk` for ARM64.
+
+1. Install the FPK manually in the fnOS App Center and choose the storage volume for app data.
+2. Grant Songloft access to the existing music folder in the fnOS app settings. Scanning and playback require read access. Writing tags and downloading songs to the library require write access.
+3. Open Songloft, sign in, choose an authorized folder, and click Save and scan. Use the desktop entry for Songloft library settings to change the folder later.
+
+The native package creates a new database on first installation and uses port `58091`. If a Docker instance already uses that port, stop it first. See [building and signing fnOS packages](integrations/fnos/README.en.md).
+
 ### 🐳 Option 2: Docker Deployment
 
 > **ARMv7 users**: An outdated host libseccomp on older Armbian / Debian systems may cause the container to crash at startup. If you see `futexwakeup` / `SIGSEGV`, see the [FAQ troubleshooting steps](https://songloft.hanxi.cc/en/faq#docker-armv7-seccomp).

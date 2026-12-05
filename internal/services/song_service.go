@@ -101,7 +101,8 @@ type SongService struct {
 	songs               SongRepository
 	tx                  Transactor
 	metadataExtractor   *MetadataExtractor
-	scanner             atomic.Pointer[Scanner] // 配置变更时经 SetScanner 原子替换，doScanAndImport 等在 goroutine 中读取
+	scanner             atomic.Pointer[Scanner]             // 配置变更时经 SetScanner 原子替换，doScanAndImport 等在 goroutine 中读取
+	validateScanRoot    func(context.Context, string) error // Optional authorization check, set before startup.
 	scanProgressManager *ScanProgressManager
 	configService       *ConfigService
 	playlistAutoCreator PlaylistAutoCreator
@@ -136,6 +137,24 @@ func NewSongService(
 // SetScanner 更新扫描器引用（配置变更时调用）
 func (s *SongService) SetScanner(scanner *Scanner) {
 	s.scanner.Store(scanner)
+}
+
+func (s *SongService) MusicPath() string {
+	return s.scanner.Load().GetMusicPath()
+}
+
+func (s *SongService) SetScanRootValidator(validate func(context.Context, string) error) {
+	s.validateScanRoot = validate
+}
+
+// ChangeMusicPath serializes a package's library switch with scan and metadata writes.
+func (s *SongService) ChangeMusicPath(change func() error) (busy bool, err error) {
+	s.localWriteMu.Lock()
+	defer s.localWriteMu.Unlock()
+	if s.scanProgressManager.IsScanning() || s.scanProgressManager.GetProgress().Status == ScanStatusCancelling {
+		return true, nil
+	}
+	return false, change()
 }
 
 // SetCacheService 注入 cache 服务,使 Delete/BatchDelete 能联动清理 cache 文件。
@@ -651,7 +670,17 @@ func (s *SongService) scanAndImport(ctx context.Context, reimport bool, scopeRoo
 		}
 	}()
 
-	scanResult, err := s.scanner.Load().ScanFilesWithCueInDirs(ctx, scopeRoots, func(count int) {
+	scanner := s.scanner.Load()
+	if s.validateScanRoot != nil {
+		if err := s.validateScanRoot(ctx, scanner.GetMusicPath()); err != nil {
+			s.scanProgressManager.Fail(err)
+			return
+		}
+		if len(scopeRoots) == 0 {
+			scopeRoots = []string{scanner.GetMusicPath()}
+		}
+	}
+	scanResult, err := scanner.ScanFilesWithCueInDirs(ctx, scopeRoots, func(count int) {
 		s.scanProgressManager.SetDiscoveredFiles(count)
 	})
 	if scanResult != nil {
@@ -731,6 +760,12 @@ func (s *SongService) scanAndImport(ctx context.Context, reimport bool, scopeRoo
 		toProcess = append(toProcess, item)
 	}
 
+	if s.validateScanRoot != nil {
+		if err := s.validateScanRoot(ctx, scanner.GetMusicPath()); err != nil {
+			s.scanProgressManager.Fail(err)
+			return
+		}
+	}
 	cleanedCount := s.cleanStaleRecords(ctx, files, existingPaths, scopeRoots)
 	if cleanedCount > 0 {
 		s.scanProgressManager.SetCleanedFiles(cleanedCount)
@@ -928,6 +963,9 @@ func (s *SongService) runCueProcessing(ctx context.Context, scanResult *ScanResu
 	s.scanProgressManager.BeginSplittingCue()
 	s.processCueFiles(ctx, scanResult.CueFiles, reimport)
 	s.processEmbeddedCueSheets(ctx, files, reimport)
+	if s.validateScanRoot != nil && s.validateScanRoot(ctx, s.scanner.Load().GetMusicPath()) != nil {
+		return
+	}
 	s.cleanStaleCueRecords(ctx, scopeRoots)
 }
 
@@ -1481,6 +1519,15 @@ type CleanResult struct {
 // CleanInvalidSongs 清理无效的本地歌曲
 // 清理条件：文件不存在 或 文件路径在排除目录/路径中
 func (s *SongService) CleanInvalidSongs(ctx context.Context) (*CleanResult, error) {
+	scanner := s.scanner.Load()
+	var authorizedScope []string
+	if s.validateScanRoot != nil {
+		root := scanner.GetMusicPath()
+		if err := s.validateScanRoot(ctx, root); err != nil {
+			return nil, err
+		}
+		authorizedScope = []string{root}
+	}
 	filter := &database.SongFilter{
 		Type:  models.TypeLocal,
 		Limit: models.MaxPaginationLimit,
@@ -1494,14 +1541,13 @@ func (s *SongService) CleanInvalidSongs(ctx context.Context) (*CleanResult, erro
 	result := &CleanResult{}
 	var toDelete []int64
 	for _, song := range songs {
-		if song.CueSourcePath != "" {
+		if song.CueSourcePath != "" || !isUnderScope(song.FilePath, authorizedScope) {
 			continue
 		}
 
 		shouldClean := false
 		reason := ""
 
-		scanner := s.scanner.Load()
 		if _, err := os.Stat(song.FilePath); os.IsNotExist(err) {
 			shouldClean = true
 			reason = "file_not_found"

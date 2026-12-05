@@ -86,7 +86,7 @@ func (a *App) setupAPIV1Router() {
 		hlsHandler,
 		a.playActivity,
 	)
-	songHandler.SetGetMusicPath(a.scanner.GetMusicPath)
+	songHandler.SetGetMusicPath(a.songService.MusicPath)
 	songHandler.SetHLSTranscodeService(a.hlsTranscodeService)
 	songHandler.SetPlayBroadcaster(&playEventBroadcastAdapter{m: a.jsPluginManager})
 	songHandler.SetLyricSearcher(a.jsPluginManager)
@@ -114,6 +114,10 @@ func (a *App) setupAPIV1Router() {
 	// 两条入口都触发同一副作用，保持 admin /configs PUT 与业务 /settings/music-path PUT 行为对齐。
 	musicPathChanged := func() { a.onMusicPathConfigChanged(scanHandler) }
 	scanHandler.SetOnMusicPathChanged(musicPathChanged)
+	if a.config.FNOS {
+		scanHandler.SetMusicPathValidator(validateFNOSMusicPath)
+		a.songService.SetScanRootValidator(validateFNOSMusicPath)
+	}
 	scanHandler.SetOnAutoScanChanged(func(cfg services.AutoScanConfig) {
 		a.autoScanner.ApplyConfig(cfg)
 	})
@@ -310,6 +314,9 @@ func (a *App) setupAPIV1Router() {
 			r.Put("/settings/proxy-private-allowlist", proxyHandler.UpdateProxyAllowlistSetting)
 			r.Get("/settings/music-path", scanHandler.GetMusicPathSetting)
 			r.Put("/settings/music-path", scanHandler.UpdateMusicPathSetting)
+			if a.config.FNOS {
+				r.With(app_middleware.RequireLoginSession).Get("/settings/fnos-library", a.getFNOSLibrary)
+			}
 			r.Get("/settings/scan-playlist-mode", scanHandler.GetPlaylistModeSetting)
 			r.Put("/settings/scan-playlist-mode", scanHandler.UpdatePlaylistModeSetting)
 			r.Get("/settings/scan-auto-create-playlists", scanHandler.GetAutoCreatePlaylistsSetting)
@@ -488,6 +495,10 @@ func (a *App) setupBaseRouter() {
 
 	// 注册前端静态文件服务
 	a.registerWebStatic()
+	if a.config.FNOS {
+		a.router.Get("/fnos/", a.openFNOS)
+		a.router.Get("/fnos/setup", a.serveFNOSSetup)
+	}
 
 	// /music/* 和 /cover/* 静态路由已废弃:
 	// - 客户端统一通过 /api/v1/songs/{id}/play 拉本地音频文件

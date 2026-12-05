@@ -35,6 +35,7 @@ type AppConfig struct {
 	FFmpegPath              string // Bundled executable, supplied by the host
 	FFprobePath             string // Bundled executable, supplied by the host
 	ParentWatchStdin        bool   // 桌面宿主通过继承的 stdin 管道声明父进程生命周期
+	FNOS                    bool   // The native fnOS package enables its library setup routes.
 }
 
 // NewAppConfig 创建 AppConfig（供 mobile 包等非 CLI 入口使用，不依赖 flag.Parse）
