@@ -14,6 +14,7 @@
 
 - `45ebac1` 的 Flutter Apple Bundle 在自托管 Mac 使用 Flutter 3.44.6 和 Xcode 27.1 时，`lipo -verify_arch` 同时校验两个架构失败，逐一校验都通过。换用 Xcode 26.6 命令行工具的 `lipo` 后，Xcode 27.1 仍因 macOS 10.15 部署目标低于其支持的 12.0 拒绝编译。 [自托管构建](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145224824336) · [Flutter 上游修复](https://github.com/flutter/flutter/pull/188625)
 - 保留当前部署目标时，选择带 Xcode 26.6 的构建环境。同一 SHA 改用 GitHub 托管 `macos-latest` 重跑后，macOS 与 iOS Bundle 均通过。Seen 1× (2026-12-05)。 [托管重跑](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145242553605)
+- 基于 `a02764e` 的本地工作流验证中，Flutter 3.44.8 修复了 `lipo` 校验。用单步 `XCODE_XCCONFIG_FILE` 覆盖 Xcode 工程和 CocoaPods 的部署目标。Xcode 27.1 上重放实际打包步骤后，macOS ZIP 的两个应用架构均声明 12.0，签名检查通过。iOS IPA 的主应用和 Live Activity 分别声明 15.0 与 16.2，内置后端和转码符号检查通过。v2.13.15 的旧 IPA 主应用声明 13.0，工作流仅在 Xcode 27 及以上应用 iOS 覆盖。 [Flutter 3.44.8 更新记录](https://github.com/flutter/flutter/blob/3.44.8/CHANGELOG.md#3448)
 
 ### 保存队列要能重试第一次创建请求
 

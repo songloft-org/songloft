@@ -1122,6 +1122,9 @@ jobs:
           && vars.SONGLOFT_USE_SELF_HOSTED_MACOS == 'true'
           && 'songloft-release-mac-arm64'
           || 'macos-latest' }}
+    env:
+      # Flutter 3.44.8 fixes multi-architecture lipo verification on Xcode 27.
+      FLUTTER_VERSION: "3.44.8"
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -1186,7 +1189,9 @@ jobs:
       - name: Build Flutter macOS with embedded backend
         run: |
           cd clients/player-flutter
-          flutter build macos --release \
+          # Match the bundled Go backend's minimum and apply it to every Xcode target, including Pods.
+          printf '%s\n' 'MACOSX_DEPLOYMENT_TARGET = 12.0' > "$RUNNER_TEMP/flutter-bundle-macos.xcconfig"
+          XCODE_XCCONFIG_FILE="$RUNNER_TEMP/flutter-bundle-macos.xcconfig" flutter build macos --release \
             --dart-define=HAS_BACKEND=true \
             --dart-define=FRONTEND_VERSION=${{ needs.prepare.outputs.version_tag }} \
             --dart-define=FRONTEND_BUILD_TIME=${{ needs.prepare.outputs.build_time }} \
@@ -1224,6 +1229,15 @@ jobs:
       - name: Build Flutter iOS with embedded backend (no codesign)
         run: |
           cd clients/player-flutter
+          xcode_major=$(xcodebuild -version | awk 'NR == 1 { print int($2) }')
+          if (( xcode_major >= 27 )); then
+            # Match the SDK's minimum for the app and Pods, and keep Live Activity at 16.2.
+            export XCODE_XCCONFIG_FILE="$RUNNER_TEMP/flutter-bundle-ios.xcconfig"
+            cat > "$XCODE_XCCONFIG_FILE" <<'EOF'
+          SONGLOFT_IOS_MINIMUM_SongloftLiveActivity = 16.2
+          IPHONEOS_DEPLOYMENT_TARGET = $(SONGLOFT_IOS_MINIMUM_$(TARGET_NAME):default=15.0)
+          EOF
+          fi
           flutter build ios --release --no-codesign \
             --dart-define=HAS_BACKEND=true \
             --dart-define=FRONTEND_VERSION=${{ needs.prepare.outputs.version_tag }} \
