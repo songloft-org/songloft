@@ -302,7 +302,7 @@ Download the FPK for your NAS from the Assets section of the Release. Use `songl
 2. Grant Songloft access to the existing music folder in the fnOS app settings. Scanning and playback require read access. Writing tags and downloading songs to the library require write access.
 3. Open Songloft, sign in, choose an authorized folder, and click Save and scan. Use the desktop entry for Songloft library settings to change the folder later.
 
-The native package creates a new database on first installation and uses port `58091`. If a Docker instance already uses that port, stop it first. See [building and signing fnOS packages](integrations/fnos/README.en.md).
+The native package creates a new database on first installation and uses port `58091`. If a Docker instance already uses that port, stop it first. See [building and signing fnOS packages](https://github.com/songloft-org/songloft/blob/main/integrations/fnos/README.en.md).
 
 ### 🐳 Option 2: Docker Deployment
 

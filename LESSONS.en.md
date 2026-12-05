@@ -389,7 +389,8 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 - Evidence: [Pages CI](https://github.com/songloft-org/songloft/actions/runs/41391858600) reports four dead links. The `../clients/...` files exist in the checkout but lie outside the VitePress documentation root and are not included in its synchronization list.
 - Rule and fix: link to a pinned GitHub commit for client documents that are not synchronized. File-existence checks do not replace a full documentation build; retain dead-link validation.
 - Done right: replace all four bilingual links with pushed client commit URLs and run `npm run docs:build`; log: `/tmp/songloft-550-delivery-docs.log`. Final local/CI outcomes are recorded in this delivery.
-- Seen 1× (2026-11-02). Status: documentation link repair, with ordering code unchanged.
+- The fnOS packaging guides in the root READMEs have the same constraint. At `9058e8b`, both READMEs linked to `integrations/fnos/` with relative paths, which became dead links on the generated quick-start pages. Use the appropriate GitHub source link for each unsynchronized guide and verify both generated pages. [Pages CI](https://github.com/songloft-org/songloft/actions/runs/47484138377)
+- Seen 2× (2026-11-02, 2026-12-05).
 
 ### PLAYLIST-002: Built-in identity protection must not prohibit member ordering
 

@@ -389,7 +389,8 @@
 - 证据：[Pages CI](https://github.com/songloft-org/songloft/actions/runs/41391858600) 报 4 个死链接。`../clients/...` 文件虽然在工作区存在，目标却不在 VitePress 文档根下，也未列入同步清单。
 - 规则与修复：跨到未同步的子仓库文档时使用固定提交的 GitHub 源码链接；文件存在性检查不能替代完整文档构建，不关闭死链接校验。
 - Done right：中英四个链接改为已推送子提交；执行 `npm run docs:build` 验证，日志 `/tmp/songloft-550-delivery-docs.log`；最终本地和 CI 结果以本批交付记录为准。
-- Seen 1× (2026-11-02)。状态：文档链接修正，不改变排序代码。
+- 根 README 的飞牛打包说明也受此约束。`9058e8b` 的两种语言 README 相对引用 `integrations/fnos/`，同步后的快速开始页出现死链接。给未同步到站内的打包指南使用对应语言的 GitHub 链接，并验证两个生成页面。 [Pages CI](https://github.com/songloft-org/songloft/actions/runs/47484138377)
+- Seen 2× (2026-11-02、2026-12-05)。
 
 ### PLAYLIST-002：内置身份保护不能禁止成员排序
 

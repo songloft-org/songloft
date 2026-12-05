@@ -302,7 +302,7 @@ $env:ADMIN_PASSWORD = "your_strong_password"
 2. 在 Songloft 的应用设置里给已有音乐目录添加访问权限。扫描和播放需要读权限，写标签和下载到曲库需要写权限。
 3. 打开 Songloft，登录并选中已授权目录，点击「保存并扫描」。以后可以从桌面的「Songloft 曲库设置」更换目录。
 
-原生版首次安装会新建数据库，默认使用 `58091` 端口。若 Docker 版正在占用该端口，先停止 Docker 版。打包和签名见 [飞牛 FPK 构建](integrations/fnos/README.md)。
+原生版首次安装会新建数据库，默认使用 `58091` 端口。若 Docker 版正在占用该端口，先停止 Docker 版。打包和签名见 [飞牛 FPK 构建](https://github.com/songloft-org/songloft/blob/main/integrations/fnos/README.md)。
 
 ### 🐳 方式二：Docker 部署
 
