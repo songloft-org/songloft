@@ -74,6 +74,15 @@ Once the tag is pushed, [`release.yml`](../.github/workflows/release.yml) automa
 4. Creates a GitHub Release and uploads all artifacts
 5. Uses [`requarks/changelog-action`](https://github.com/requarks/changelog-action) to generate a changelog from Conventional Commits, uses it as the Release Notes, and prepends the content to the top of `CHANGELOG.md`, committing it back to `main`
 
+### Self-hosted standby for Windows Bundle
+
+For development builds from `main`, Release can start a GitHub-hosted Windows build first. The external dispatcher runs `node scripts/windows-bundle-dispatch.mjs dispatch-backup` every 30 seconds. After the Windows job has queued for three minutes without a runner assignment, the dispatcher starts a standby build if the matching runner is online and idle. Both attempts use the source and FFmpeg request from the same Release run.
+
+- Create an organization runner group named `songloft-release`. Grant access only to `songloft-org/songloft` and `songloft-org/songloft/.github/workflows/windows-bundle.yml@refs/heads/main`. Run the Windows service with a dedicated work directory, an unprivileged account, and the `songloft-release-win-x64` label.
+- The dispatcher uses the local `gh` login to check the runner group and start standby builds. Keep that login on the dispatcher host. The build service uses the read-only workflow token.
+- Set the repository variable `SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID` to the numeric GitHub ID of the dispatcher account. Set `SONGLOFT_WINDOWS_RUNNER_FALLBACK` to `true` after the Windows runner and dispatcher are ready. Set it to `false` to return new Release runs to direct GitHub-hosted Windows builds.
+- Release checks the artifact SHA-256 and ZIP contents, then accepts the first verified build. The standby build can be canceled independently of Release and its other build jobs. Release tags use the existing GitHub-hosted Windows build path.
+
 ## 🔁 submodule-update.sh
 
 Batch-syncs all submodules (`clients/player-flutter` / `plugins/toolchain` / `pkg/tag` / `plugins/src/*` / `jsplugins`, etc.) to their respective main branches:

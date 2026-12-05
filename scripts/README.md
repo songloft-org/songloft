@@ -74,6 +74,15 @@ push tag 后，[`release.yml`](../.github/workflows/release.yml) 会自动：
 4. 创建 GitHub Release 并上传所有产物
 5. 用 [`requarks/changelog-action`](https://github.com/requarks/changelog-action) 基于 Conventional Commits 生成 changelog，作为 Release Notes，并把内容追加到 `CHANGELOG.md` 顶部 commit 回 `main`
 
+### Windows Bundle 自托管备用构建
+
+在主仓库 `main` 的开发构建中，Release 可以先启动 GitHub 托管的 Windows 构建。外部调度器每 30 秒运行一次 `node scripts/windows-bundle-dispatch.mjs dispatch-backup`。如果 Windows job 排队满 3 分钟、尚未分配 runner，且同组的 Windows runner 在线并空闲，调度器用同一轮 Release 的源码和 FFmpeg 构建请求启动备用构建。
+
+- 在组织下创建 `songloft-release` runner group，仅授权 `songloft-org/songloft` 和 `songloft-org/songloft/.github/workflows/windows-bundle.yml@refs/heads/main`。Windows 服务使用独立工作目录、低权限账号和 `songloft-release-win-x64` 标签。
+- 调度器通过本机登录的 `gh` 查询 runner group 并触发备用构建。仅在调度主机上保留相应 GitHub 登录，构建服务使用工作流下发的只读令牌。
+- 将仓库变量 `SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID` 设为调度账号的 GitHub 数字 ID，Windows runner 和调度服务就绪后将 `SONGLOFT_WINDOWS_RUNNER_FALLBACK` 设为 `true`。改为 `false` 后，新 Release 直接使用 GitHub 托管 Windows runner。
+- Release 检查产物的 SHA-256 和 ZIP 内容，采纳首个通过校验的构建。后台构建可以独立取消，Release 及其余打包任务继续按原有流程执行。正式标签使用现有托管 Windows 构建路径。
+
 ## 🔁 submodule-update.sh
 
 批量同步所有子模块（`clients/player-flutter` / `plugins/toolchain` / `pkg/tag` / `plugins/src/*` / `jsplugins` 等）到各自的 main：

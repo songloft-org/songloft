@@ -1,0 +1,209 @@
+name: Windows Bundle
+run-name: Windows Bundle ${{ inputs.release_run_id }}.${{ inputs.release_attempt }} ${{ inputs.execution }}
+
+on:
+  workflow_call:
+    inputs:
+      execution:
+        type: string
+        default: direct
+      release_run_id:
+        type: string
+        default: ''
+      release_attempt:
+        type: string
+        default: ''
+      backend_sha:
+        type: string
+        required: true
+      flutter_sha:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      version_tag:
+        type: string
+        required: true
+      build_time:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      execution:
+        description: Windows runner
+        type: choice
+        options: [hosted, self-hosted]
+        required: true
+      release_run_id:
+        description: Main Release run ID
+        type: string
+        required: true
+      release_attempt:
+        description: Main Release attempt
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GO_VERSION: '1.26'
+  FLUTTER_VERSION: '3.44.6'
+
+jobs:
+  build:
+    name: Flutter Bundle Windows
+    if: >-
+      inputs.execution == 'direct' ||
+      (github.repository == 'songloft-org/songloft' &&
+       github.ref == 'refs/heads/main' &&
+       (inputs.execution == 'hosted' ||
+        (inputs.execution == 'self-hosted' &&
+         vars.SONGLOFT_WINDOWS_RUNNER_FALLBACK == 'true' &&
+         format('{0}', github.actor_id) == vars.SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID)))
+    runs-on: ${{ inputs.execution == 'self-hosted' && 'songloft-release-win-x64' || 'windows-latest' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check out the build workflow tooling
+        if: inputs.execution != 'direct'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow-tools
+          persist-credentials: false
+
+      - name: Download the Release build request
+        if: inputs.execution != 'direct'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.release_run_id }}
+          name: windows-bundle-request-${{ inputs.release_attempt }}
+          path: ${{ runner.temp }}/windows-bundle-request
+
+      - name: Check the Release source and metadata
+        if: inputs.execution != 'direct'
+        id: request
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+          RELEASE_ATTEMPT: ${{ inputs.release_attempt }}
+        run: |
+          node workflow-tools/scripts/windows-bundle-dispatch.mjs read-request $env:RELEASE_RUN_ID $env:RELEASE_ATTEMPT "$env:RUNNER_TEMP/windows-bundle-request/request.json"
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.request.outputs.backend_sha || inputs.backend_sha }}
+          submodules: false
+          persist-credentials: false
+
+      - name: Init submodules
+        shell: bash
+        env:
+          FLUTTER_SHA: ${{ steps.request.outputs.flutter_sha || inputs.flutter_sha }}
+        run: |
+          set -euo pipefail
+          git submodule update --init --recursive -- clients/player-flutter
+          test "$(git -C clients/player-flutter rev-parse HEAD)" = "$FLUTTER_SHA"
+          git submodule update --init --recursive -- pkg/tag
+
+      - name: Download pinned FFmpeg assets
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.release_run_id || github.run_id }}
+          name: ffmpeg-assets
+          path: ${{ runner.temp }}/ffmpeg-release
+      - name: Stage Windows FFmpeg assets
+        shell: pwsh
+        run: node scripts/install-ffmpeg-asset.mjs --resolution "$env:RUNNER_TEMP/ffmpeg-release/ffmpeg-resolution.json" --target windows-x86_64 --output-dir clients/player-flutter/windows/runner/tools
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Build Go backend for Windows
+        env:
+          VERSION: ${{ inputs.version || 'dev' }}
+          BUILD_TIME: ${{ steps.request.outputs.build_time || inputs.build_time }}
+        shell: bash
+        run: |
+          GIT_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -v -tags lite \
+            -ldflags="-s -w -X songloft/internal/version.Version=${VERSION} -X songloft/internal/version.GitCommit=${GIT_COMMIT} -X songloft/internal/version.BuildTime=${BUILD_TIME} -X songloft/internal/version.BuildType=lite" \
+            -o clients/player-flutter/windows/runner/songloft-server.exe .
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Setup NuGet
+        uses: nuget/setup-nuget@v2
+
+      - name: Find CMake on the self-hosted runner
+        if: inputs.execution == 'self-hosted'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Workload.NativeDesktop -property installationPath
+          if (!$install) { throw 'Visual Studio 2022 Desktop development with C++ is required' }
+          $cmake = Join-Path $install 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
+          if (!(Test-Path (Join-Path $cmake 'cmake.exe'))) { throw 'Visual Studio CMake tools are required' }
+          $cmake >> $env:GITHUB_PATH
+
+      - name: Flutter pub get
+        run: |
+          cd clients/player-flutter
+          flutter pub get
+
+      - name: Test Windows WebView window synchronization
+        shell: pwsh
+        run: |
+          cmake -S clients/player-flutter/test/native/windows -B clients/player-flutter/build/native-webview-tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build clients/player-flutter/build/native-webview-tests --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir clients/player-flutter/build/native-webview-tests -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Flutter Windows with embedded backend
+        shell: pwsh
+        env:
+          FRONTEND_VERSION: ${{ inputs.version_tag || 'dev' }}
+          FRONTEND_BUILD_TIME: ${{ steps.request.outputs.build_time || inputs.build_time }}
+          FRONTEND_GIT_COMMIT: ${{ steps.request.outputs.backend_sha || inputs.backend_sha }}
+        run: |
+          cd clients/player-flutter
+          flutter build windows --release --dart-define=HAS_BACKEND=true "--dart-define=FRONTEND_VERSION=$env:FRONTEND_VERSION" "--dart-define=FRONTEND_BUILD_TIME=$env:FRONTEND_BUILD_TIME" "--dart-define=FRONTEND_GIT_COMMIT=$env:FRONTEND_GIT_COMMIT"
+
+      - name: Package ZIP
+        shell: pwsh
+        run: |
+          Copy-Item clients/player-flutter\build\native-webview-tests\Release\webview_hit_test.exe -Destination clients/player-flutter\build\windows\x64\runner\Release\ -ErrorAction Stop
+          foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe')) {
+            if (!(Test-Path "clients/player-flutter/build/windows/x64/runner/Release/tools/$tool")) {
+              throw "Missing bundled $tool"
+            }
+          }
+          Compress-Archive -Path clients/player-flutter\build\windows\x64\runner\Release\* -DestinationPath songloft-bundled-windows-x64.zip
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundled-windows
+          path: songloft-bundled-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 1

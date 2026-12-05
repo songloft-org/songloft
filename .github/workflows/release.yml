@@ -1338,97 +1338,70 @@ jobs:
           retention-days: 1
 
   build-bundled-flutter-windows:
-    name: Flutter Bundle Windows
+    name: Build Flutter Windows Bundle
     needs: [prepare, quality, resolve-ffmpeg-assets]
-    if: needs.prepare.outputs.should_run == 'true'
-    runs-on: windows-latest
+    if: >-
+      needs.prepare.outputs.should_run == 'true' &&
+      !(github.repository == 'songloft-org/songloft' &&
+        github.ref == 'refs/heads/main' &&
+        vars.SONGLOFT_WINDOWS_RUNNER_FALLBACK == 'true' &&
+        vars.SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID != '')
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/windows-bundle.yml
+    with:
+      backend_sha: ${{ needs.prepare.outputs.backend_sha }}
+      flutter_sha: ${{ needs.prepare.outputs.flutter_sha }}
+      version: ${{ needs.prepare.outputs.version }}
+      version_tag: ${{ needs.prepare.outputs.version_tag }}
+      build_time: ${{ needs.prepare.outputs.build_time }}
+
+  dispatch-bundled-flutter-windows:
+    name: Dispatch Flutter Windows Bundle
+    needs: [prepare, quality, resolve-ffmpeg-assets]
+    if: >-
+      needs.prepare.outputs.should_run == 'true' &&
+      github.repository == 'songloft-org/songloft' &&
+      github.ref == 'refs/heads/main' &&
+      vars.SONGLOFT_WINDOWS_RUNNER_FALLBACK == 'true' &&
+      vars.SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      actions: write
+      contents: read
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          submodules: false
-
-      - name: Init submodules
-        run: |
-          git submodule update --init --recursive -- clients/player-flutter
-          test "$(git -C clients/player-flutter rev-parse HEAD)" = "${{ needs.prepare.outputs.flutter_sha }}"
-          git submodule update --init --recursive -- pkg/tag
-
-      - name: Download pinned FFmpeg assets
-        uses: actions/download-artifact@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
-          name: ffmpeg-assets
-          path: ${{ runner.temp }}/ffmpeg-release
-      - name: Stage Windows FFmpeg assets
-        shell: pwsh
-        run: node scripts/install-ffmpeg-asset.mjs --resolution "$env:RUNNER_TEMP/ffmpeg-release/ffmpeg-resolution.json" --target windows-x86_64 --output-dir clients/player-flutter/windows/runner/tools
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: Build Go backend for Windows
+          node-version: '22'
+      - name: Write Windows Bundle build request
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-          TRACELY_APP_ID: ${{ secrets.TRACELY_APP_ID }}
-          TRACELY_APP_SECRET: ${{ secrets.TRACELY_APP_SECRET }}
-          TRACELY_HOST: ${{ secrets.TRACELY_HOST }}
-        shell: bash
-        run: |
-          GIT_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
-          BUILD_TIME=$(date -u '+%Y-%m-%d_%H:%M:%S')
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -v -tags lite \
-            -ldflags="-s -w -X songloft/internal/version.Version=${VERSION} -X songloft/internal/version.GitCommit=${GIT_COMMIT} -X songloft/internal/version.BuildTime=${BUILD_TIME} -X songloft/internal/version.BuildType=lite" \
-            -o clients/player-flutter/windows/runner/songloft-server.exe .
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+          BACKEND_SHA: ${{ needs.prepare.outputs.backend_sha }}
+          FLUTTER_SHA: ${{ needs.prepare.outputs.flutter_sha }}
+          BUILD_TIME: ${{ needs.prepare.outputs.build_time }}
+        run: node scripts/windows-bundle-dispatch.mjs write-request "$RUNNER_TEMP/request.json"
+      - uses: actions/upload-artifact@v4
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v2
-
-      - name: Flutter pub get
+          name: windows-bundle-request-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/request.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Start the hosted build and collect the first valid Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCHER_ACTOR_ID: ${{ vars.SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID }}
         run: |
-          cd clients/player-flutter
-          flutter pub get
-
-      - name: Test Windows WebView window synchronization
-        shell: pwsh
-        run: |
-          cmake -S clients/player-flutter/test/native/windows -B clients/player-flutter/build/native-webview-tests
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build clients/player-flutter/build/native-webview-tests --config Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ctest --test-dir clients/player-flutter/build/native-webview-tests -C Release --output-on-failure
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Build Flutter Windows with embedded backend
-        run: |
-          cd clients/player-flutter
-          flutter build windows --release --dart-define=HAS_BACKEND=true --dart-define=FRONTEND_VERSION=${{ needs.prepare.outputs.version_tag }} --dart-define=FRONTEND_BUILD_TIME=${{ needs.prepare.outputs.build_time }} --dart-define=FRONTEND_GIT_COMMIT=${{ needs.prepare.outputs.git_commit }}
-
-      - name: Package ZIP
-        shell: pwsh
-        run: |
-          Copy-Item clients/player-flutter\build\native-webview-tests\Release\webview_hit_test.exe -Destination clients/player-flutter\build\windows\x64\runner\Release\ -ErrorAction Stop
-          foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe')) {
-            if (!(Test-Path "clients/player-flutter/build/windows/x64/runner/Release/tools/$tool")) {
-              throw "Missing bundled $tool"
-            }
-          }
-          Compress-Archive -Path clients/player-flutter\build\windows\x64\runner\Release\* -DestinationPath songloft-bundled-windows-x64.zip
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+          node scripts/windows-bundle-dispatch.mjs collect \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/windows-bundle-result"
+      - uses: actions/upload-artifact@v4
         with:
           name: bundled-windows
-          path: songloft-bundled-windows-x64.zip
+          path: ${{ runner.temp }}/windows-bundle-result/songloft-bundled-windows-x64.zip
+          if-no-files-found: error
           retention-days: 1
 
   # ============================================================
@@ -1746,6 +1719,7 @@ jobs:
         build-bundled-flutter-linux,
         build-bundled-flutter-apple,
         build-bundled-flutter-windows,
+        dispatch-bundled-flutter-windows,
         build-bundled-lynx,
       ]
     # always() 会让本 job 在上游 skipped 时也进入判定，故必须显式检查 should_run，
@@ -1762,7 +1736,8 @@ jobs:
       needs.build-bundled-flutter-android.result == 'success' &&
       needs.build-bundled-flutter-linux.result == 'success' &&
       needs.build-bundled-flutter-apple.result == 'success' &&
-      needs.build-bundled-flutter-windows.result == 'success' &&
+      ((needs.build-bundled-flutter-windows.result == 'success' && needs.dispatch-bundled-flutter-windows.result == 'skipped') ||
+       (needs.build-bundled-flutter-windows.result == 'skipped' && needs.dispatch-bundled-flutter-windows.result == 'success')) &&
       needs.build-bundled-lynx.result == 'success'
     runs-on: ubuntu-latest
     permissions:
