@@ -24,6 +24,10 @@ npm run docs:preview
 
 `docs:dev` listens on `http://localhost:3030`. Both `docs:dev` and `docs:build` run `sync`, `fetch-issues`, and `swagger-to-md` before VitePress. Use `docs:preview` for built output; avoid running the dev server during a production build, which makes its watcher process large changes under `.vitepress/dist`.
 
+## GitHub Pages deployment
+
+Pages workflow runs are serialized. GitHub lets the active run finish and keeps the newest pending run. If the deployment step fails, the workflow waits 30 seconds and retries once with the same site artifact. If the retry fails, the workflow reports the failure and retains both deployment logs.
+
 ## Content sources
 
 | Page / file | Source | Where to edit |

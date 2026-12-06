@@ -24,6 +24,10 @@ npm run docs:preview
 
 `docs:dev` 默认监听 `http://localhost:3030`。`docs:dev` / `docs:build` 依次执行 `sync`、`fetch-issues` 和 `swagger-to-md`，再启动 VitePress。预览已构建页面使用 `docs:preview`；不要同时运行开发服务和生产构建，让开发侧文件监听处理 `.vitepress/dist` 的大批变化。
 
+## GitHub Pages 部署
+
+Pages 工作流串行运行。GitHub 让当前运行完成，并保留最新一轮待运行的任务。部署步骤失败后，工作流等待 30 秒，使用同一个站点产物重试一次。重试仍失败时，工作流报错并保留两次部署日志。
+
 ## 内容来源
 
 | 页面 / 文件 | 来源 | 修改位置 |

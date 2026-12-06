@@ -33,6 +33,11 @@
 - GitHub 可在部分作业已运行时把工作流整体标为 `queued`。按父运行 ID 和尝试轮次读取作业，确认 `Dispatch Flutter Windows Bundle` 仍在运行。继续校验工作流路径、仓库、分支、事件、轮次和后端 SHA，拒绝已结束的父运行。受控 CLI 重放中，旧代码拒绝整体为 `queued` 且派发作业运行中的父 Release，新代码读取构建信息，并拒绝已经结束的派发作业。 [Actions 作业接口](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt)
 - 验证基线 `da3d000` 加本地工作树，脚本和测试的哈希清单摘要前 12 位为 `bd5c22d85e85`。Linux x86_64 和 Node 22.17.1 上，`node --test scripts/tests/*.test.mjs` 通过 98 项。GitHub 托管与自托管打包待同一修复提交验收。Seen 1× (2026-12-06)。
 
+### GitHub Pages 应完成正在运行的部署
+
+- Issue 事件相继取消了主仓库 `da0cedb` 和 `f82f1ea` 的 push 部署。`da0cedb` 的最后一轮成功上传了约 19 MB 的站点产物，GitHub Pages 创建部署后返回 `deployment_failed`。服务未提供更具体的失败原因。后续 `f82f1ea` 部署成功，中英文主页都返回 HTTP 200。 [失败运行](https://github.com/songloft-org/songloft/actions/runs/47618157454) · [恢复运行](https://github.com/songloft-org/songloft/actions/runs/47622546678)
+- Pages 并发组允许进行中的运行完成，并由 GitHub 保留最新一轮排队任务。部署步骤失败时等待 30 秒，使用同一轮产物重试一次。第二次失败由工作流上报。以 `f82f1ea` 加本地改动验证，工作流和两份说明文件的哈希清单摘要前 12 位为 `2b8cb4ebbbf8`。Linux x86_64、Node 22.17.1 下通过 `actionlint`、本地工作流结构检查和 `npm run docs:build`，构建无 Issue 数据。新配置待远端 CI 验收。Seen 1× (2026-12-06)。 [GitHub Actions 并发说明](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency)
+
 ### 飞牛原生包使用静态媒体工具
 
 - Songloft 飞牛 FPK 在 `c1dabf7` 工作树验证时，桌面 ARM64 Release 的 FFmpeg 与 FFprobe 要求 `GLIBC_2.38`，x86_64 产物依赖额外的宿主共享库。原生包用同架构的固定 OCI 层摘要取出静态工具，并用 `readelf` 检查 ELF 架构、解释器与动态依赖。
