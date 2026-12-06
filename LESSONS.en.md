@@ -14,6 +14,7 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 - The logs in [songloft-org/songloft#618](https://github.com/songloft-org/songloft/issues/618) show a refused query to `[::1]:53` for `account.xiaomi.com`. On an Android 14 emulator without `/etc/resolv.conf`, the static Linux build at `a07d8c4` reproduced the same error through a JS plugin's `fetch` call.
 - Build for Termux with the Android NDK and CGO enabled. Check that both ARM64 release binaries link to Android's `linker64` and `getaddrinfo`. On the same emulator, the Android x86_64 build reached the Xiaomi account domain over HTTPS and received HTTP 200. Forcing the Go resolver reproduced the failure. ARM64 Termux device testing is pending. Seen 1× (2026-12-06).
+- The first release run at `30bf767` failed on the Ubuntu 26.04 runner because `sdkmanager` was missing from `PATH`. Use `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager` to install the pinned NDK version. [First release run](https://github.com/songloft-org/songloft/actions/runs/47610397701/job/145959199975)
 
 ### Check download endpoints and service-account permissions for self-hosted Windows packaging
 

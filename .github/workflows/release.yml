@@ -479,7 +479,7 @@ jobs:
         env:
           NDK_VERSION: "28.2.13676358"
         run: |
-          sdkmanager --install "ndk;${NDK_VERSION}"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;${NDK_VERSION}"
           CC="$ANDROID_HOME/ndk/${NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
           test -x "$CC"
           echo "CC=$CC" >> "$GITHUB_ENV"

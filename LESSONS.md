@@ -14,6 +14,7 @@
 
 - [songloft-org/songloft#618](https://github.com/songloft-org/songloft/issues/618) 的日志记录了向 `[::1]:53` 查询 `account.xiaomi.com` 被拒绝。Android 14 模拟器没有 `/etc/resolv.conf`，基线 `a07d8c4` 的静态 Linux 构建通过 JS 插件 `fetch` 复现了同样的错误。
 - Termux 使用启用 CGO 的 Android NDK 构建。发布时检查 ARM64 完整版和精简版均链接 Android 的 `linker64` 与 `getaddrinfo`。同一模拟器里的 Android x86_64 构建通过插件访问小米账号域名得到 HTTP 200，强制使用 Go 解析器后再次复现失败。ARM64 Termux 真机待验。Seen 1× (2026-12-06)。
+- 提交 `30bf767` 的首轮发布在 Ubuntu 26.04 runner 上因 `PATH` 找不到 `sdkmanager` 而失败。通过 `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager` 安装固定版本的 NDK。 [首次发布日志](https://github.com/songloft-org/songloft/actions/runs/47610397701/job/145959199975)
 
 ### Windows 自托管打包要检查依赖下载地址和服务账号权限
 
