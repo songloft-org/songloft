@@ -118,6 +118,7 @@ Songloft 提供三种版本，满足不同使用场景：
 | 🐧 Linux | x86_64 | [songloft-linux-amd64](https://github.com/songloft-org/songloft/releases/latest/download/songloft-linux-amd64) |
 | 🐧 Linux | ARM64 | [songloft-linux-arm64](https://github.com/songloft-org/songloft/releases/latest/download/songloft-linux-arm64) |
 | 🐧 Linux | ARMv7 | [songloft-linux-armv7](https://github.com/songloft-org/songloft/releases/latest/download/songloft-linux-armv7) |
+| 🤖 Android（Termux） | ARM64 | [songloft-android-arm64](https://github.com/songloft-org/songloft/releases/latest/download/songloft-android-arm64) |
 | 🍎 macOS | x86_64 (Intel) | [songloft-darwin-amd64](https://github.com/songloft-org/songloft/releases/latest/download/songloft-darwin-amd64) |
 | 🍎 macOS | ARM64 (Apple Silicon) | [songloft-darwin-arm64](https://github.com/songloft-org/songloft/releases/latest/download/songloft-darwin-arm64) |
 | 🪟 Windows | x86_64 | [songloft-windows-amd64.exe](https://github.com/songloft-org/songloft/releases/latest/download/songloft-windows-amd64.exe) |
@@ -132,6 +133,7 @@ Songloft 提供三种版本，满足不同使用场景：
 | 🐧 Linux | x86_64 | [songloft-linux-amd64-lite](https://github.com/songloft-org/songloft/releases/latest/download/songloft-linux-amd64-lite) |
 | 🐧 Linux | ARM64 | [songloft-linux-arm64-lite](https://github.com/songloft-org/songloft/releases/latest/download/songloft-linux-arm64-lite) |
 | 🐧 Linux | ARMv7 | [songloft-linux-armv7-lite](https://github.com/songloft-org/songloft/releases/latest/download/songloft-linux-armv7-lite) |
+| 🤖 Android（Termux） | ARM64 | [songloft-android-arm64-lite](https://github.com/songloft-org/songloft/releases/latest/download/songloft-android-arm64-lite) |
 | 🍎 macOS | x86_64 (Intel) | [songloft-darwin-amd64-lite](https://github.com/songloft-org/songloft/releases/latest/download/songloft-darwin-amd64-lite) |
 | 🍎 macOS | ARM64 (Apple Silicon) | [songloft-darwin-arm64-lite](https://github.com/songloft-org/songloft/releases/latest/download/songloft-darwin-arm64-lite) |
 | 🪟 Windows | x86_64 | [songloft-windows-amd64-lite.exe](https://github.com/songloft-org/songloft/releases/latest/download/songloft-windows-amd64-lite.exe) |
@@ -277,6 +279,17 @@ ADMIN_USERNAME=admin ADMIN_PASSWORD='your_strong_password' ./songloft
 > ```bash
 > xattr -d com.apple.quarantine ./songloft
 > ```
+
+#### 🤖 Android（Termux）
+
+在 Android 7.0 及以上的 ARM64 设备上，从 Release 页面下载 `songloft-android-arm64`。这个构建使用 Android 系统 DNS。请把可执行文件放在 Termux 主目录下。升级已有安装时，沿用原来的工作目录、数据库和音乐路径。
+
+```bash
+chmod +x songloft-android-arm64
+./songloft-android-arm64
+```
+
+需要媒体探测或转码时，用 `pkg install ffmpeg` 安装 Termux 的媒体工具。
 
 #### 🪟 Windows
 

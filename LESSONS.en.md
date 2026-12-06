@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Use Android's system DNS in Termux releases
+
+- The logs in [songloft-org/songloft#618](https://github.com/songloft-org/songloft/issues/618) show a refused query to `[::1]:53` for `account.xiaomi.com`. On an Android 14 emulator without `/etc/resolv.conf`, the static Linux build at `a07d8c4` reproduced the same error through a JS plugin's `fetch` call.
+- Build for Termux with the Android NDK and CGO enabled. Check that both ARM64 release binaries link to Android's `linker64` and `getaddrinfo`. On the same emulator, the Android x86_64 build reached the Xiaomi account domain over HTTPS and received HTTP 200. Forcing the Go resolver reproduced the failure. ARM64 Termux device testing is pending. Seen 1× (2026-12-06).
+
 ### Check download endpoints and service-account permissions for self-hosted Windows packaging
 
 - On the self-hosted machine for the Windows Flutter Bundle at `4740c15`, the GitHub Release asset request succeeded. Requests to Google's Flutter storage and `proxy.golang.org` timed out. Check the toolchain endpoints, package registries, and pinned SDK version from the build host before registration.

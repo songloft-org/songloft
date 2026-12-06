@@ -426,6 +426,9 @@ jobs:
             goarch: arm
             goarm: "7"
             suffix: linux-armv7
+          - goos: android
+            goarch: arm64
+            suffix: android-arm64
           - goos: darwin
             goarch: amd64
             suffix: darwin-amd64
@@ -466,9 +469,20 @@ jobs:
         run: go mod download
 
       - name: Install UPX
+        if: matrix.goos != 'android'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq upx
+
+      - name: Set up the Android NDK compiler
+        if: matrix.goos == 'android'
+        env:
+          NDK_VERSION: "28.2.13676358"
+        run: |
+          sdkmanager --install "ndk;${NDK_VERSION}"
+          CC="$ANDROID_HOME/ndk/${NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          test -x "$CC"
+          echo "CC=$CC" >> "$GITHUB_ENV"
 
       - name: Build binaries (full + lite)
         env:
@@ -489,6 +503,14 @@ jobs:
             EXTRA_TAGS=lite BUILD_TYPE=lite
 
           ls -lh songloft-${SUFFIX}*
+
+      - name: Verify Android system resolver linkage
+        if: matrix.goos == 'android'
+        run: |
+          for binary in songloft-android-arm64 songloft-android-arm64-lite; do
+            readelf --wide --program-headers "$binary" | grep -F '[Requesting program interpreter: /system/bin/linker64]'
+            readelf --wide --dyn-syms "$binary" | grep -E 'UND[[:space:]]+getaddrinfo(@|$)'
+          done
 
       - name: Generate version.json
         if: matrix.gen_version_json == true
