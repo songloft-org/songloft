@@ -283,6 +283,58 @@ func TestImportLocalSongNoFile(t *testing.T) {
 	}
 }
 
+func TestImportLocalSongFromOtherMusicFolder(t *testing.T) {
+	db := testutil.OpenMemoryDB(t)
+	svc := NewBackupService(db)
+	ctx := context.Background()
+
+	// 本机的音乐目录是 /app/music，备份来自 /home/me/Music
+	for _, s := range []models.Song{
+		{Type: models.TypeLocal, Title: "Intro", Duration: 120, FilePath: "/app/music/Band/Album/01 Intro.flac", Format: "flac"},
+		{Type: models.TypeLocal, Title: "Intro", Duration: 95, FilePath: "/app/music/Other/Album/01 Intro.flac", Format: "flac"},
+		{Type: models.TypeLocal, Title: "Song", Duration: 200, FilePath: "/app/music/Band/Album/02 Song.flac", Format: "flac"},
+	} {
+		if err := db.SongRepository().Create(ctx, &s); err != nil {
+			t.Fatalf("create song: %v", err)
+		}
+	}
+
+	data := &models.BackupData{
+		Version: models.BackupVersion,
+		Playlists: []models.BackupPlaylist{
+			{
+				Name: "本地歌单",
+				Type: models.PlaylistTypeNormal,
+				Songs: []models.BackupSong{
+					{Type: models.TypeLocal, Title: "Song", Duration: 200, FilePath: "/home/me/Music/Band/Album/02 Song.flac"},
+					{Type: models.TypeLocal, Title: "Intro", Duration: 120, FilePath: "/home/me/Music/Band/Album/01 Intro.flac"},
+					// 同名文件不止一首，且时长不同：不能猜
+					{Type: models.TypeLocal, Title: "Intro", Duration: 300, FilePath: "/home/me/Music/01 Intro.flac"},
+				},
+			},
+		},
+	}
+
+	result, err := svc.Import(ctx, data)
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	if result.SongsMatched != 2 {
+		t.Errorf("SongsMatched = %d, want 2", result.SongsMatched)
+	}
+	pl, err := db.PlaylistRepository().FindByName(ctx, "本地歌单")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	songs, err := db.PlaylistSongRepository().GetSongs(ctx, pl.ID)
+	if err != nil {
+		t.Fatalf("GetSongs: %v", err)
+	}
+	if len(songs) != 2 || songs[0].FilePath != "/app/music/Band/Album/02 Song.flac" || songs[1].FilePath != "/app/music/Band/Album/01 Intro.flac" {
+		t.Errorf("playlist songs = %+v, want 02 Song then the Band 01 Intro", songs)
+	}
+}
+
 func TestImportUnsupportedVersion(t *testing.T) {
 	db := testutil.OpenMemoryDB(t)
 	svc := NewBackupService(db)

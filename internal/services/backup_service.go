@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"strings"
 	"time"
 
@@ -216,8 +217,9 @@ func (s *BackupService) Import(ctx context.Context, data *models.BackupData) (*m
 			return fmt.Errorf("load local paths: %w", err)
 		}
 
+		local := newLocalSongs(localPaths)
 		for _, bp := range data.Playlists {
-			if err := s.importPlaylist(ctx, uow, &bp, localPaths, result, tagMap); err != nil {
+			if err := s.importPlaylist(ctx, uow, &bp, local, result, tagMap); err != nil {
 				return fmt.Errorf("import playlist %q: %w", bp.Name, err)
 			}
 		}
@@ -233,13 +235,13 @@ func (s *BackupService) importPlaylist(
 	ctx context.Context,
 	uow *database.UnitOfWork,
 	bp *models.BackupPlaylist,
-	localPaths map[string]database.LocalPathInfo,
+	local *localSongs,
 	result *models.ImportResult,
 	tagMap map[int64]int64,
 ) error {
 	songIDs := make([]int64, 0, len(bp.Songs))
 	for _, bs := range bp.Songs {
-		songID, err := s.matchOrCreateSong(ctx, uow, &bs, localPaths, result)
+		songID, err := s.matchOrCreateSong(ctx, uow, &bs, local, result)
 		if err != nil {
 			return err
 		}
@@ -303,14 +305,14 @@ func (s *BackupService) matchOrCreateSong(
 	ctx context.Context,
 	uow *database.UnitOfWork,
 	bs *models.BackupSong,
-	localPaths map[string]database.LocalPathInfo,
+	local *localSongs,
 	result *models.ImportResult,
 ) (int64, error) {
 	switch bs.Type {
 	case models.TypeLocal:
-		if info, ok := localPaths[bs.FilePath]; ok {
+		if songID, ok := local.find(bs.FilePath, bs.Duration); ok {
 			result.SongsMatched++
-			return info.SongID, nil
+			return songID, nil
 		}
 		slog.Debug("跳过本地歌曲（文件不在库中）", "file_path", bs.FilePath)
 		return 0, nil
@@ -430,4 +432,50 @@ func backupToSong(bs *models.BackupSong) *models.Song {
 		SourceData:      bs.SourceData,
 		DedupKey:        bs.DedupKey,
 	}
+}
+
+// localSongs finds the local song of a backup entry. The backup has the absolute
+// path on the machine it was made on, and the music folder can be mounted at another
+// path here (Docker /app/music, a desktop folder, a new disk).
+type localSongs struct {
+	byPath map[string]database.LocalPathInfo
+	// trailing path parts ("Artist/Album/01.flac", "Album/01.flac", "01.flac") of every
+	// local song; several songs with the same trailing parts are not used
+	byTail map[string][]database.LocalPathInfo
+}
+
+func newLocalSongs(paths map[string]database.LocalPathInfo) *localSongs {
+	local := &localSongs{byPath: paths, byTail: map[string][]database.LocalPathInfo{}}
+	for path, info := range paths {
+		parts := splitBackupPath(path)
+		for i := range parts {
+			tail := strings.Join(parts[i:], "/")
+			local.byTail[tail] = append(local.byTail[tail], info)
+		}
+	}
+	return local
+}
+
+// find matches the exact path first, then the longest trailing part of the path that
+// belongs to a single local song with the same duration.
+func (l *localSongs) find(path string, duration float64) (int64, bool) {
+	if info, ok := l.byPath[path]; ok {
+		return info.SongID, true
+	}
+	parts := splitBackupPath(path)
+	for i := range parts {
+		infos := l.byTail[strings.Join(parts[i:], "/")]
+		if len(infos) == 0 {
+			continue
+		}
+		if len(infos) == 1 && math.Abs(infos[0].Duration-duration) < 1 {
+			return infos[0].SongID, true
+		}
+		return 0, false
+	}
+	return 0, false
+}
+
+func splitBackupPath(path string) []string {
+	return strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' })
 }
