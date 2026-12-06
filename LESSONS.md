@@ -27,6 +27,12 @@
 - 中文 Windows 的 MSVC 按代码页 936 读取无 BOM 的 UTF-8 源码时，`flutter_window.cpp` 触发 `C4819`。给 runner 设置 `CL=/utf-8` 后，用服务账号编译含中文和 emoji 的 C++ 字面量，确认编译结果保留预期码点。 [Windows 编译失败日志](https://github.com/songloft-org/songloft/actions/runs/47494465138/attempts/3) · [MSVC 编码选项](https://learn.microsoft.com/en-us/cpp/build/reference/utf-8-set-source-and-executable-character-sets-to-utf-8?view=msvc-170)
 - 主仓库 `a92e5ce` 的 Windows Flutter Bundle 在 `songloft-release-win-x64` 上通过完整构建和三项原生测试，上传的 ZIP 含 Flutter 主程序、Go 后端、WebView 测试程序及 FFmpeg、FFprobe。 [Windows 自托管验收](https://github.com/songloft-org/songloft/actions/runs/47494465138/job/145634764066)
 
+### Windows Bundle 按 Release 尝试轮次核对派发作业
+
+- `7a85fa5` 和 `da3d000` 的 hosted worker 在来源校验时报 `Windows Bundle requires an active main Release`。Actions 作业记录显示出错时派发作业正在运行。旧错误未记录被拒绝的字段，无法确认这两次调用读到的工作流状态。 [首次失败](https://github.com/songloft-org/songloft/actions/runs/47611064583/job/145960621085) · [再次失败](https://github.com/songloft-org/songloft/actions/runs/47616145123/job/145976594651)
+- GitHub 可在部分作业已运行时把工作流整体标为 `queued`。按父运行 ID 和尝试轮次读取作业，确认 `Dispatch Flutter Windows Bundle` 仍在运行。继续校验工作流路径、仓库、分支、事件、轮次和后端 SHA，拒绝已结束的父运行。受控 CLI 重放中，旧代码拒绝整体为 `queued` 且派发作业运行中的父 Release，新代码读取构建信息，并拒绝已经结束的派发作业。 [Actions 作业接口](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt)
+- 验证基线 `da3d000` 加本地工作树，脚本和测试的哈希清单摘要前 12 位为 `bd5c22d85e85`。Linux x86_64 和 Node 22.17.1 上，`node --test scripts/tests/*.test.mjs` 通过 98 项。GitHub 托管与自托管打包待同一修复提交验收。Seen 1× (2026-12-06)。
+
 ### 飞牛原生包使用静态媒体工具
 
 - Songloft 飞牛 FPK 在 `c1dabf7` 工作树验证时，桌面 ARM64 Release 的 FFmpeg 与 FFprobe 要求 `GLIBC_2.38`，x86_64 产物依赖额外的宿主共享库。原生包用同架构的固定 OCI 层摘要取出静态工具，并用 `readelf` 检查 ELF 架构、解释器与动态依赖。

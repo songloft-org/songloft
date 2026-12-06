@@ -14,6 +14,7 @@ const runnerLabel = 'songloft-release-win-x64';
 const packageName = 'songloft-bundled-windows-x64.zip';
 const pollInterval = 15_000;
 const queueThreshold = 180_000;
+const dispatcherJobName = 'Dispatch Flutter Windows Bundle';
 const runPattern = /^Windows Bundle (\d+)\.(\d+) (hosted|self-hosted)$/;
 const runTitle = (id, attempt, execution) => `Windows Bundle ${id}.${attempt} ${execution}`;
 
@@ -56,13 +57,22 @@ const launch = (api, id, attempt, execution) => repoApi(api, `actions/workflows/
   inputs: { release_run_id: String(id), release_attempt: String(attempt), execution },
 });
 
-function trustedParent(run, attempt) {
-  return run.path === '.github/workflows/release.yml'
-    && run.head_repository?.full_name === repository
-    && run.head_branch === 'main'
-    && ['push', 'workflow_dispatch'].includes(run.event)
-    && String(run.run_attempt) === String(attempt)
-    && run.status === 'in_progress';
+async function parentReleaseProblem(api, run, id, attempt) {
+  if (run.path !== '.github/workflows/release.yml') return `parent workflow path is ${run.path}`;
+  if (run.head_repository?.full_name !== repository) return 'parent repository does not match';
+  if (run.head_branch !== 'main') return `parent branch is ${run.head_branch}`;
+  if (!['push', 'workflow_dispatch'].includes(run.event)) return `parent event is ${run.event}`;
+  if (String(run.run_attempt) !== String(attempt)) return 'parent run attempt does not match';
+  if (run.status !== 'in_progress' && run.status !== 'queued') {
+    return `parent run status is ${run.status}`;
+  }
+
+  // Other queued jobs can make the workflow appear queued while the dispatcher is running.
+  for (let page = 1; ; page++) {
+    const result = await repoApi(api, `actions/runs/${id}/attempts/${attempt}/jobs?per_page=100&page=${page}`);
+    if (result.jobs.some(job => job.name === dispatcherJobName && job.status === 'in_progress')) return;
+    if (result.jobs.length < 100) return 'Windows dispatcher job is not running in this attempt';
+  }
 }
 
 async function queuedJob(api, runId, now) {
@@ -97,7 +107,7 @@ export async function dispatchBackup(api, { now = Date.now(), log = console.log 
     const backupTitle = runTitle(id, attempt, 'self-hosted');
     if (runs.some(run => run.display_title === backupTitle)) continue;
     if (!await queuedJob(api, hosted.id, now)) continue;
-    if (!trustedParent(await getRun(api, id), attempt)) continue;
+    if (await parentReleaseProblem(api, await getRun(api, id), id, attempt)) continue;
     if (!await windowsAvailable(api)) return false;
     if ((await listBuilds(api)).some(run => run.display_title === backupTitle)) continue;
     if (!await queuedJob(api, hosted.id, now)) continue;
@@ -133,10 +143,11 @@ function validateRequest(request, sha) {
   }
 }
 
-async function readRequest(api, id, attempt, path, output) {
+export async function readRequest(api, id, attempt, path, output) {
   releaseKey(id, attempt);
   const parent = await getRun(api, id);
-  if (!trustedParent(parent, attempt)) throw new Error('Windows Bundle requires an active main Release');
+  const problem = await parentReleaseProblem(api, parent, id, attempt);
+  if (problem) throw new Error(`Windows Bundle requires an active main Release: ${problem}`);
   const request = JSON.parse(await readFile(path, 'utf8'));
   validateRequest(request, parent.head_sha);
   const { backend_sha, flutter_sha, build_time } = request;

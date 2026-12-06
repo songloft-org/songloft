@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { collectBuild, dispatchBackup } from '../windows-bundle-dispatch.mjs';
+import { collectBuild, dispatchBackup, readRequest } from '../windows-bundle-dispatch.mjs';
 
 const now = Date.parse('2026-12-05T10:10:00Z');
 const hosted = {
@@ -29,7 +29,9 @@ const parent = {
   event: 'push',
   run_attempt: 3,
   status: 'in_progress',
+  head_sha: 'a'.repeat(40),
 };
+const dispatcherJob = { name: 'Dispatch Flutter Windows Bundle', status: 'in_progress' };
 const runner = {
   status: 'online',
   busy: false,
@@ -43,12 +45,20 @@ const runnerGroup = {
   selected_workflows: ['songloft-org/songloft/.github/workflows/windows-bundle.yml@refs/heads/main'],
 };
 
-function fixtures({ jobs = [job], runners = [runner], release = parent, builds = [[hosted]], groups = [runnerGroup] } = {}) {
+function fixtures({
+  jobs = [job], runners = [runner], release = parent, builds = [[hosted]], groups = [runnerGroup],
+  dispatcherJobs = [dispatcherJob],
+} = {}) {
   const dispatches = [];
   let jobReads = 0;
   let listReads = 0;
   const api = async (path, body) => {
     if (path.endsWith('/actions/runs/12')) return release;
+    const attemptPage = /\/actions\/runs\/12\/attempts\/3\/jobs\?per_page=100&page=(\d+)$/.exec(path);
+    if (attemptPage) {
+      const start = (Number(attemptPage[1]) - 1) * 100;
+      return { jobs: dispatcherJobs.slice(start, start + 100) };
+    }
     if (path.endsWith('/actions/runs/20/jobs')) {
       return { jobs: [jobs[Math.min(jobReads++, jobs.length - 1)]] };
     }
@@ -76,6 +86,12 @@ test('dispatches a matching idle runner for an official job queued over three mi
   ]);
 });
 
+test('dispatches a standby while the parent is queued and its Windows dispatcher is active', async () => {
+  const { api, dispatches } = fixtures({ release: { ...parent, status: 'queued' } });
+  assert.equal(await dispatchBackup(api, options), true);
+  assert.equal(dispatches.length, 1);
+});
+
 for (const [name, configuration] of [
   ['the official job has queued for less than three minutes', {
     jobs: [{ ...job, created_at: '2026-12-05T10:08:00Z' }],
@@ -93,6 +109,15 @@ for (const [name, configuration] of [
   ['the parent Release was canceled or superseded', { release: { ...parent, status: 'completed' } }],
   ['the parent Release is for a different attempt', { release: { ...parent, run_attempt: 4 } }],
   ['the request refers to a run on a PR branch', { release: { ...parent, head_branch: 'test', event: 'pull_request' } }],
+  ['the parent run belongs to a different workflow', { release: { ...parent, path: '.github/workflows/tests.yml' } }],
+  ['the parent run has a different head repository', { release: { ...parent, head_repository: { full_name: 'fork/songloft' } } }],
+  ['the Windows dispatcher job has already finished', {
+    dispatcherJobs: [{ ...dispatcherJob, status: 'completed' }],
+  }],
+  ['only an unrelated parent job is running', {
+    release: { ...parent, status: 'queued' },
+    dispatcherJobs: [{ name: 'Lynx Bundle (ios)', status: 'in_progress' }],
+  }],
 ]) {
   test(`leaves the official build running when ${name}`, async () => {
     const { api, dispatches } = fixtures(configuration);
@@ -100,6 +125,41 @@ for (const [name, configuration] of [
     assert.deepEqual(dispatches, []);
   });
 }
+
+test('the worker reads a queued parent when its active dispatcher is listed on the next page', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'windows-request-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const requestPath = join(directory, 'request.json');
+  const output = join(directory, 'output');
+  const request = {
+    backend_sha: parent.head_sha,
+    flutter_sha: 'b'.repeat(40),
+    build_time: '2026-12-06_06:05:00',
+  };
+  await writeFile(requestPath, JSON.stringify(request));
+  const { api } = fixtures({
+    release: { ...parent, status: 'queued' },
+    dispatcherJobs: [...Array(100).fill({ name: 'Another build', status: 'queued' }), dispatcherJob],
+  });
+  await readRequest(api, '12', '3', requestPath, output);
+  assert.equal(await readFile(output, 'utf8'),
+    Object.entries(request).map(([key, value]) => `${key}=${value}\n`).join(''));
+});
+
+test('the worker rejects a request for a different source SHA', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'windows-request-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const requestPath = join(directory, 'request.json');
+  const output = join(directory, 'output');
+  await writeFile(requestPath, JSON.stringify({
+    backend_sha: 'c'.repeat(40),
+    flutter_sha: 'b'.repeat(40),
+    build_time: '2026-12-06_06:05:00',
+  }));
+  const { api } = fixtures();
+  await assert.rejects(readRequest(api, '12', '3', requestPath, output), /Invalid Windows Bundle request or release source SHA/);
+  await assert.rejects(readFile(output, 'utf8'), { code: 'ENOENT' });
+});
 
 async function collector(t, { officialRuns, standbyRuns, corrupt = [] }) {
   const directory = await mkdtemp(join(tmpdir(), 'windows-bundle-'));
