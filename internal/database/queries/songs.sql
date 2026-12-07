@@ -67,7 +67,7 @@ UPDATE songs SET plugin_entry_path = ?, source_data = ?, updated_at = CURRENT_TI
 WHERE id = ?;
 
 -- name: ListLocalSongPaths :many
-SELECT id, file_path, duration, cue_source_path, lyric_source, file_modified_at FROM songs WHERE type = 'local';
+SELECT id, file_path, duration, file_size, cue_source_path, lyric_source, file_modified_at FROM songs WHERE type = 'local';
 
 -- name: ListIndexedLocalTracks :many
 SELECT id, file_path, title, artist, album FROM songs

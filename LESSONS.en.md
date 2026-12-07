@@ -83,6 +83,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 - Apply the same JSON byte limit to imports and exports. Check the completed export in a temporary file before sending a download. Two isolated instances configured for 128 MiB imported, exported, and restored a 68.01 MiB file with matching content digests. Importing the same file with a 64 MiB limit returned 413. Seen 1× (2026-12-04).
 - The same review used a SQLite trigger to fail song creation in the second playlist and verified rollback of the earlier playlist and tag. Multipart parsing stops at the closing boundary and retains its request limit.
 
+### Match moved tracks by full relative path and file details
+
+- In [songloft-org/songloft#624](https://github.com/songloft-org/songloft/pull/624), `751d466` could match by filename and approximate duration after an exact path miss. An HTTP export and import regression with two SQLite libraries showed that it added an unrelated track from a different directory to the playlist and copied the source tag onto it.
+- Require the full path relative to the destination library, a unique candidate, matching file size, and valid durations for fallback matching. Count unmatched local entries as skipped. On Linux amd64, `TestBackupHTTPMovedLocalSongs` verifies the order and tags of two restored tracks, the unrelated track, and counts on repeat import. Seen 1× (2026-12-07).
+
 ### Batch ID lookups before bulk writes
 
 - The playlist add endpoint at baseline `6297cdb` batched inserts but passed every ID to SQLite in one validation query. `TestAddLargeQueueToPlaylist` sends 32,767 IDs through the HTTP handler and real in-memory SQLite, covering the parameter limit and duplicates across batches.

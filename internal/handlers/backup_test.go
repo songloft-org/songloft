@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -90,6 +91,88 @@ func TestBackupHTTPRoundTrip(t *testing.T) {
 	tags, err := target.SongTagRepository().GetByPlaylistID(ctx, restored.ID)
 	if err != nil || len(tags) != 1 || tags[0].Name != "shared" || tags[0].ID == tagID {
 		t.Fatalf("restored tags %+v, error %v", tags, err)
+	}
+}
+
+func TestBackupHTTPMovedLocalSongs(t *testing.T) {
+	ctx := context.Background()
+	source := testutil.OpenMemoryDB(t)
+	target := testutil.OpenMemoryDB(t)
+	root := filepath.Join(t.TempDir(), "music")
+	playlist := &models.Playlist{Name: "Moved library", Type: models.PlaylistTypeNormal}
+	if err := source.PlaylistRepository().Create(ctx, playlist); err != nil {
+		t.Fatal(err)
+	}
+	tagID, err := source.SongTagRepository().Create(ctx, "restored tag", "#ff0000")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var targetIDs []int64
+	for i, track := range []struct{ sourcePath, targetPath string }{
+		{`D:\Music\Band\Album\02 Song.flac`, "Band/Album/02 Song.flac"},
+		{`D:\Music\Band\Album\01 Intro.flac`, "Band/Album/01 Intro.flac"},
+		{`D:\Music\Missing\Album\03 Finale.flac`, "Different/Album/03 Finale.flac"},
+	} {
+		original := models.Song{Type: models.TypeLocal, Title: "Track", FilePath: track.sourcePath, Duration: 120.5, FileSize: 1000}
+		destination := original
+		destination.FilePath = filepath.Join(root, filepath.FromSlash(track.targetPath))
+		destination.Duration = 120
+		if err := source.SongRepository().Create(ctx, &original); err != nil {
+			t.Fatal(err)
+		}
+		if err := target.SongRepository().Create(ctx, &destination); err != nil {
+			t.Fatal(err)
+		}
+		if err := source.PlaylistSongRepository().AddSong(ctx, playlist.ID, original.ID, i+1); err != nil {
+			t.Fatal(err)
+		}
+		if err := source.SongTagRepository().LinkSongTag(ctx, original.ID, tagID); err != nil {
+			t.Fatal(err)
+		}
+		targetIDs = append(targetIDs, destination.ID)
+	}
+
+	exported := httptest.NewRecorder()
+	NewBackupHandler(services.NewBackupService(source), 8192).ExportPlaylists(exported, httptest.NewRequest(http.MethodGet, "/playlists/export", nil))
+	if exported.Code != http.StatusOK {
+		t.Fatalf("export status %d: %s", exported.Code, exported.Body)
+	}
+
+	service := services.NewBackupService(target)
+	service.SetMusicPathProvider(func() string { return root })
+	handler := NewBackupHandler(service, 8192)
+	for _, wantSkipped := range []int{1, 3} {
+		imported := httptest.NewRecorder()
+		handler.ImportPlaylists(imported, backupUpload(t, exported.Body.String()))
+		var result models.ImportResult
+		if err := json.Unmarshal(imported.Body.Bytes(), &result); err != nil || imported.Code != http.StatusOK {
+			t.Fatalf("import status %d: %s, error %v", imported.Code, imported.Body, err)
+		}
+		if result.SongsMatched != 2 || result.SongsSkipped != wantSkipped {
+			t.Errorf("import result %+v, want 2 matched and %d skipped", result, wantSkipped)
+		}
+	}
+
+	restored, err := target.PlaylistRepository().FindByName(ctx, playlist.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	songs, err := target.PlaylistSongRepository().GetSongs(ctx, restored.ID)
+	if err != nil || len(songs) != 2 || songs[0].ID != targetIDs[0] || songs[1].ID != targetIDs[1] {
+		t.Errorf("expected the two moved songs in export order, got %d songs, error %v", len(songs), err)
+	}
+	for i, id := range targetIDs {
+		tags, err := target.SongTagRepository().GetBySongID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i < 2 && (len(tags) != 1 || tags[0].Name != "restored tag") {
+			t.Errorf("moved song %d tags = %+v, want restored tag", id, tags)
+		}
+		if i == 2 && len(tags) != 0 {
+			t.Errorf("unrelated song %d acquired tags %+v", id, tags)
+		}
 	}
 }
 

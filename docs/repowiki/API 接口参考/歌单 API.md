@@ -291,7 +291,7 @@ v2 包含顶层 `tags` 定义与歌曲 / 歌单的 `tag_ids`，导入时按名�
 | `playlists_merged` | 合并到已有歌单的数 |
 | `songs_created` | 新创建的歌曲数 |
 | `songs_matched` | 匹配到已有歌曲的数 |
-| `songs_skipped` | 跳过的歌曲数 |
+| `songs_skipped` | 未能匹配的本地曲目数，加上已在目标歌单中的重复曲目数 |
 
 - **400**: 格式错误/缺少文件/文件无效 | **500**: 导入失败
 

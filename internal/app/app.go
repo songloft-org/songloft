@@ -311,6 +311,7 @@ func (a *App) Init() error {
 	a.playlistService.SetTransactor(db)
 	a.songService = services.NewSongService(db.SongRepository(), db, a.metadataExtractor, a.scanner, a.configService, db.PlaylistRepository())
 	a.backupService = services.NewBackupService(db)
+	a.backupService.SetMusicPathProvider(a.songService.MusicPath)
 	a.playHistoryService = services.NewPlayHistoryService(db)
 	a.songTagService = services.NewSongTagService(db.SongTagRepository(), db)
 	a.songService.SetSongTagService(a.songTagService)

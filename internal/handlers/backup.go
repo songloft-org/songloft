@@ -103,12 +103,12 @@ func (h *BackupHandler) respondTooLarge(w http.ResponseWriter) {
 
 // ImportPlaylists 从 JSON 文件导入歌单数据
 // @Summary 导入歌单备份
-// @Description 从 multipart/form-data 上传的 v1/v2 JSON 备份还原歌单。已有歌单按名称合并、曲目按内容匹配去重；v2 标签按名称匹配并重映射 ID，保留已有绑定与系统标记。
+// @Description 从 multipart/form-data 上传的 v1/v2 JSON 备份还原歌单。已有歌单按名称合并。本地曲目优先按原路径匹配。迁移曲目要求唯一的完整曲库相对路径（至少含一级目录）、相同的已知文件大小和相差小于 1 秒的已知时长。未能匹配的本地曲目及已在歌单中的重复曲目计入 songs_skipped。v2 标签按名称匹配并重映射 ID，保留已有绑定与系统标记。
 // @Tags 数据备份
 // @Accept multipart/form-data
 // @Produce json
 // @Param file formData file true "歌单备份 JSON 文件"
-// @Success 200 {object} models.ImportResult "导入结果（新建/合并歌单数、新建/匹配曲目数）"
+// @Success 200 {object} models.ImportResult "导入结果（新建/合并歌单数、新建/匹配/跳过曲目数）"
 // @Failure 400 {object} map[string]string "请求格式错误或文件无效"
 // @Failure 413 {object} map[string]string "备份或上传请求超过配置上限"
 // @Failure 500 {object} map[string]string "导入失败"

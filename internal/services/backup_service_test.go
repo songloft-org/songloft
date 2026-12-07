@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"songloft/internal/database"
@@ -287,12 +288,15 @@ func TestImportLocalSongFromOtherMusicFolder(t *testing.T) {
 	db := testutil.OpenMemoryDB(t)
 	svc := NewBackupService(db)
 	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "music")
+	svc.SetMusicPathProvider(func() string { return root })
 
-	// 本机的音乐目录是 /app/music，备份来自 /home/me/Music
+	introPath := filepath.Join(root, "Band", "Album", "01 Intro.flac")
+	songPath := filepath.Join(root, "Band", "Album", "02 Song.flac")
 	for _, s := range []models.Song{
-		{Type: models.TypeLocal, Title: "Intro", Duration: 120, FilePath: "/app/music/Band/Album/01 Intro.flac", Format: "flac"},
-		{Type: models.TypeLocal, Title: "Intro", Duration: 95, FilePath: "/app/music/Other/Album/01 Intro.flac", Format: "flac"},
-		{Type: models.TypeLocal, Title: "Song", Duration: 200, FilePath: "/app/music/Band/Album/02 Song.flac", Format: "flac"},
+		{Type: models.TypeLocal, Title: "Intro", Duration: 120, FileSize: 1000, FilePath: introPath, Format: "flac"},
+		{Type: models.TypeLocal, Title: "Intro", Duration: 95, FileSize: 2000, FilePath: filepath.Join(root, "Other", "Album", "01 Intro.flac"), Format: "flac"},
+		{Type: models.TypeLocal, Title: "Song", Duration: 200, FileSize: 3000, FilePath: songPath, Format: "flac"},
 	} {
 		if err := db.SongRepository().Create(ctx, &s); err != nil {
 			t.Fatalf("create song: %v", err)
@@ -300,16 +304,15 @@ func TestImportLocalSongFromOtherMusicFolder(t *testing.T) {
 	}
 
 	data := &models.BackupData{
-		Version: models.BackupVersion,
+		Version: 1,
 		Playlists: []models.BackupPlaylist{
 			{
 				Name: "本地歌单",
 				Type: models.PlaylistTypeNormal,
 				Songs: []models.BackupSong{
-					{Type: models.TypeLocal, Title: "Song", Duration: 200, FilePath: "/home/me/Music/Band/Album/02 Song.flac"},
-					{Type: models.TypeLocal, Title: "Intro", Duration: 120, FilePath: "/home/me/Music/Band/Album/01 Intro.flac"},
-					// 同名文件不止一首，且时长不同：不能猜
-					{Type: models.TypeLocal, Title: "Intro", Duration: 300, FilePath: "/home/me/Music/01 Intro.flac"},
+					{Type: models.TypeLocal, Title: "Song", Duration: 200, FileSize: 3000, FilePath: "/home/me/Music/Band/Album/02 Song.flac"},
+					{Type: models.TypeLocal, Title: "Intro", Duration: 120, FileSize: 1000, FilePath: "/home/me/Music/Band/Album/01 Intro.flac"},
+					{Type: models.TypeLocal, Title: "Intro", Duration: 120, FileSize: 1000, FilePath: "/home/me/Music/01 Intro.flac"},
 				},
 			},
 		},
@@ -319,8 +322,8 @@ func TestImportLocalSongFromOtherMusicFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Import() error = %v", err)
 	}
-	if result.SongsMatched != 2 {
-		t.Errorf("SongsMatched = %d, want 2", result.SongsMatched)
+	if result.SongsMatched != 2 || result.SongsSkipped != 1 {
+		t.Errorf("import result = %+v, want two matched and one skipped", result)
 	}
 	pl, err := db.PlaylistRepository().FindByName(ctx, "本地歌单")
 	if err != nil {
@@ -330,8 +333,60 @@ func TestImportLocalSongFromOtherMusicFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSongs: %v", err)
 	}
-	if len(songs) != 2 || songs[0].FilePath != "/app/music/Band/Album/02 Song.flac" || songs[1].FilePath != "/app/music/Band/Album/01 Intro.flac" {
+	if len(songs) != 2 || songs[0].FilePath != songPath || songs[1].FilePath != introPath {
 		t.Errorf("playlist songs = %+v, want 02 Song then the Band 01 Intro", songs)
+	}
+}
+
+func TestBackupLocalSongMatch(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "Music")
+	const backupPath = `D:\Library\Band\Album\track.flac`
+	for _, tc := range []struct {
+		name, targetPath, sourcePath string
+		sourceSize, targetSize       int64
+		sourceDuration, duration     float64
+		ambiguous                    bool
+		wantMatch, wantIndex         bool
+	}{
+		{name: "moved", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 120.5, duration: 120, wantMatch: true, wantIndex: true},
+		{name: "same path priority", targetPath: "track.flac", wantMatch: true},
+		{name: "root track", targetPath: "track.flac", sourcePath: "/old/Music/track.flac", sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "outside root", targetPath: "../Music2/Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "wrong directory", targetPath: "Other/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "component boundary", targetPath: "Band/Album/track.flac", sourcePath: "/old/music/OtherBand/Album/track.flac", sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "unknown source size", targetPath: "Band/Album/track.flac", sourcePath: backupPath, targetSize: 1000, sourceDuration: 120, duration: 120},
+		{name: "unknown target size", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "different size", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 2000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "unknown source duration", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, duration: 0.5},
+		{name: "unknown target duration", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 0.5, wantIndex: true},
+		{name: "different duration", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 121, duration: 120, wantIndex: true},
+		{name: "ambiguous", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, ambiguous: true, wantIndex: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			targetPath := filepath.Join(root, filepath.FromSlash(tc.targetPath))
+			sourcePath := tc.sourcePath
+			if sourcePath == "" {
+				sourcePath = targetPath
+			}
+			local := localSongs{
+				musicPath: root,
+				byPath: map[string]database.LocalPathInfo{
+					targetPath: {SongID: 1, Duration: tc.duration, FileSize: tc.targetSize},
+				},
+			}
+			if tc.ambiguous {
+				// Both Band/Album/track.flac and Album/track.flac are full relative paths.
+				local.byPath[filepath.Join(root, "Album", "track.flac")] = database.LocalPathInfo{SongID: 2, Duration: 180, FileSize: 4000}
+			}
+			id, matched := local.find(&models.BackupSong{FilePath: sourcePath, Duration: tc.sourceDuration, FileSize: tc.sourceSize})
+			if matched != tc.wantMatch || (matched && id != 1) {
+				t.Errorf("find() = (%d, %t), want match: %t", id, matched, tc.wantMatch)
+			}
+			if indexed := local.byBaseName != nil; indexed != tc.wantIndex {
+				t.Errorf("index built = %t, want %t", indexed, tc.wantIndex)
+			}
+		})
 	}
 }
 

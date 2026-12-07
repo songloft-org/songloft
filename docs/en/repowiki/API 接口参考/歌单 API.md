@@ -291,7 +291,7 @@ Restores playlists from a JSON backup file (multipart/form-data). Existing playl
 | `playlists_merged` | Number merged into existing playlists |
 | `songs_created` | Number of newly created songs |
 | `songs_matched` | Number matched to existing songs |
-| `songs_skipped` | Number of skipped songs |
+| `songs_skipped` | Number of unmatched local tracks plus duplicate tracks already in the destination playlist |
 
 - **400**: Format error / missing file / invalid file | **500**: Import failed
 

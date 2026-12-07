@@ -302,6 +302,7 @@ func (r *SongRepository) FilterOrphanSongIDs(ctx context.Context, ids []int64) (
 type LocalPathInfo struct {
 	SongID         int64
 	Duration       float64
+	FileSize       int64
 	CueSourcePath  string
 	LyricSource    string
 	FileModifiedAt *time.Time
@@ -324,7 +325,13 @@ func (r *SongRepository) ListLocalPaths(ctx context.Context) (map[string]LocalPa
 		if row.CueSourcePath != "" {
 			continue
 		}
-		info := LocalPathInfo{SongID: row.ID, Duration: row.Duration, CueSourcePath: row.CueSourcePath, LyricSource: row.LyricSource}
+		info := LocalPathInfo{
+			SongID:        row.ID,
+			Duration:      row.Duration,
+			FileSize:      row.FileSize,
+			CueSourcePath: row.CueSourcePath,
+			LyricSource:   row.LyricSource,
+		}
 		if row.FileModifiedAt.Valid {
 			t := row.FileModifiedAt.Time
 			info.FileModifiedAt = &t

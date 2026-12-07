@@ -588,13 +588,14 @@ func (q *Queries) ListIndexedLocalTracks(ctx context.Context) ([]ListIndexedLoca
 }
 
 const listLocalSongPaths = `-- name: ListLocalSongPaths :many
-SELECT id, file_path, duration, cue_source_path, lyric_source, file_modified_at FROM songs WHERE type = 'local'
+SELECT id, file_path, duration, file_size, cue_source_path, lyric_source, file_modified_at FROM songs WHERE type = 'local'
 `
 
 type ListLocalSongPathsRow struct {
 	ID             int64
 	FilePath       string
 	Duration       float64
+	FileSize       int64
 	CueSourcePath  string
 	LyricSource    string
 	FileModifiedAt sql.NullTime
@@ -613,6 +614,7 @@ func (q *Queries) ListLocalSongPaths(ctx context.Context) ([]ListLocalSongPathsR
 			&i.ID,
 			&i.FilePath,
 			&i.Duration,
+			&i.FileSize,
 			&i.CueSourcePath,
 			&i.LyricSource,
 			&i.FileModifiedAt,

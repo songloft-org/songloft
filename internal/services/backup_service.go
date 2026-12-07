@@ -8,6 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,12 +19,18 @@ import (
 
 // BackupService 歌单备份还原服务
 type BackupService struct {
-	db *database.DB
+	db           *database.DB
+	getMusicPath func() string
 }
 
 // NewBackupService 创建备份服务
 func NewBackupService(db database.DB) *BackupService {
 	return &BackupService{db: &db}
+}
+
+// SetMusicPathProvider supplies the current target library root for cross-folder restore.
+func (s *BackupService) SetMusicPathProvider(getMusicPath func() string) {
+	s.getMusicPath = getMusicPath
 }
 
 // Export 导出所有歌单及其歌曲元数据
@@ -217,9 +225,12 @@ func (s *BackupService) Import(ctx context.Context, data *models.BackupData) (*m
 			return fmt.Errorf("load local paths: %w", err)
 		}
 
-		local := newLocalSongs(localPaths)
+		local := localSongs{byPath: localPaths}
+		if s.getMusicPath != nil {
+			local.musicPath = s.getMusicPath()
+		}
 		for _, bp := range data.Playlists {
-			if err := s.importPlaylist(ctx, uow, &bp, local, result, tagMap); err != nil {
+			if err := s.importPlaylist(ctx, uow, &bp, &local, result, tagMap); err != nil {
 				return fmt.Errorf("import playlist %q: %w", bp.Name, err)
 			}
 		}
@@ -310,11 +321,12 @@ func (s *BackupService) matchOrCreateSong(
 ) (int64, error) {
 	switch bs.Type {
 	case models.TypeLocal:
-		if songID, ok := local.find(bs.FilePath, bs.Duration); ok {
+		if songID, ok := local.find(bs); ok {
 			result.SongsMatched++
 			return songID, nil
 		}
-		slog.Debug("跳过本地歌曲（文件不在库中）", "file_path", bs.FilePath)
+		result.SongsSkipped++
+		slog.Debug("跳过本地歌曲（未能确认匹配）", "file_path", bs.FilePath)
 		return 0, nil
 
 	case models.TypeRemote, models.TypeRadio:
@@ -434,48 +446,76 @@ func backupToSong(bs *models.BackupSong) *models.Song {
 	}
 }
 
-// localSongs finds the local song of a backup entry. The backup has the absolute
-// path on the machine it was made on, and the music folder can be mounted at another
-// path here (Docker /app/music, a desktop folder, a new disk).
 type localSongs struct {
-	byPath map[string]database.LocalPathInfo
-	// trailing path parts ("Artist/Album/01.flac", "Album/01.flac", "01.flac") of every
-	// local song; several songs with the same trailing parts are not used
-	byTail map[string][]database.LocalPathInfo
+	byPath     map[string]database.LocalPathInfo
+	musicPath  string
+	byBaseName map[string][]localSongCandidate
 }
 
-func newLocalSongs(paths map[string]database.LocalPathInfo) *localSongs {
-	local := &localSongs{byPath: paths, byTail: map[string][]database.LocalPathInfo{}}
-	for path, info := range paths {
-		parts := splitBackupPath(path)
-		for i := range parts {
-			tail := strings.Join(parts[i:], "/")
-			local.byTail[tail] = append(local.byTail[tail], info)
-		}
-	}
-	return local
+type localSongCandidate struct {
+	filePath     string
+	relativePath string
 }
 
-// find matches the exact path first, then the longest trailing part of the path that
-// belongs to a single local song with the same duration.
-func (l *localSongs) find(path string, duration float64) (int64, bool) {
-	if info, ok := l.byPath[path]; ok {
-		return info.SongID, true
+func (l *localSongs) indexCandidates() {
+	l.byBaseName = make(map[string][]localSongCandidate)
+	root, err := filepath.Abs(l.musicPath)
+	if err != nil {
+		return
 	}
-	parts := splitBackupPath(path)
-	for i := range parts {
-		infos := l.byTail[strings.Join(parts[i:], "/")]
-		if len(infos) == 0 {
+	for filePath := range l.byPath {
+		absolutePath, err := filepath.Abs(filePath)
+		if err != nil {
 			continue
 		}
-		if len(infos) == 1 && math.Abs(infos[0].Duration-duration) < 1 {
-			return infos[0].SongID, true
+		relativePath, err := filepath.Rel(root, absolutePath)
+		if err != nil || !filepath.IsLocal(relativePath) || filepath.Dir(relativePath) == "." {
+			continue
 		}
+		name := filepath.Base(relativePath)
+		l.byBaseName[name] = append(l.byBaseName[name], localSongCandidate{
+			filePath:     filePath,
+			relativePath: filepath.ToSlash(relativePath),
+		})
+	}
+}
+
+func (l *localSongs) find(song *models.BackupSong) (int64, bool) {
+	if info, ok := l.byPath[song.FilePath]; ok {
+		return info.SongID, true
+	}
+	if l.musicPath == "" || song.FilePath == "" || song.FileSize <= 0 || song.Duration <= 0 {
 		return 0, false
+	}
+	if l.byBaseName == nil {
+		l.indexCandidates()
+	}
+
+	backupPath := cleanBackupPath(song.FilePath)
+	matchedPath := ""
+	for _, candidate := range l.byBaseName[path.Base(backupPath)] {
+		prefix, ok := strings.CutSuffix(backupPath, candidate.relativePath)
+		if !ok || (prefix != "" && !strings.HasSuffix(prefix, "/")) {
+			continue
+		}
+		if matchedPath != "" {
+			return 0, false
+		}
+		matchedPath = candidate.filePath
+	}
+	if matchedPath != "" {
+		info := l.byPath[matchedPath]
+		if info.FileSize == song.FileSize && info.Duration > 0 && math.Abs(info.Duration-song.Duration) < 1 {
+			return info.SongID, true
+		}
 	}
 	return 0, false
 }
 
-func splitBackupPath(path string) []string {
-	return strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' })
+func cleanBackupPath(filePath string) string {
+	windowsDrive := len(filePath) >= 2 && filePath[1] == ':'
+	if windowsDrive || strings.HasPrefix(filePath, `\\`) || !strings.Contains(filePath, "/") {
+		filePath = strings.ReplaceAll(filePath, `\`, "/")
+	}
+	return path.Clean(filePath)
 }

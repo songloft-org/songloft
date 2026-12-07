@@ -5192,8 +5192,8 @@ paths:
     post:
       consumes:
       - multipart/form-data
-      description: 从 multipart/form-data 上传的 v1/v2 JSON 备份还原歌单。已有歌单按名称合并、曲目按内容匹配去重；v2
-        标签按名称匹配并重映射 ID，保留已有绑定与系统标记。
+      description: 从 multipart/form-data 上传的 v1/v2 JSON 备份还原歌单。已有歌单按名称合并。本地曲目优先按原路径匹配。迁移曲目要求唯一的完整曲库相对路径（至少含一级目录）、相同的已知文件大小和相差小于
+        1 秒的已知时长。未能匹配的本地曲目及已在歌单中的重复曲目计入 songs_skipped。v2 标签按名称匹配并重映射 ID，保留已有绑定与系统标记。
       parameters:
       - description: 歌单备份 JSON 文件
         in: formData
@@ -5204,7 +5204,7 @@ paths:
       - application/json
       responses:
         "200":
-          description: 导入结果（新建/合并歌单数、新建/匹配曲目数）
+          description: 导入结果（新建/合并歌单数、新建/匹配/跳过曲目数）
           schema:
             $ref: '#/definitions/models.ImportResult'
         "400":
