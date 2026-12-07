@@ -1,7 +1,6 @@
 package cue
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"strconv"
@@ -38,9 +37,10 @@ func Parse(content string) (*CUESheet, error) {
 	var currentTrack *CUETrack
 	hasIndex01 := false
 
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+	for content != "" {
+		var line string
+		line, content, _ = strings.Cut(content, "\n")
+		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
@@ -64,10 +64,9 @@ func Parse(content string) (*CUESheet, error) {
 				sheet.Performer = performer
 			}
 		case "FILE":
-			// A track whose INDEX 01 has not been seen yet starts in the new
-			// file; only its pregap (INDEX 00) was in the previous one (EAC
-			// "multiple files with gaps" layout).
-			if currentTrack != nil && currentFile != nil && hasIndex01 {
+			// EAC can put INDEX 00 in the previous file and INDEX 01 here.
+			// Keep the track open only if this FILE block supplies a readable INDEX 01.
+			if currentTrack != nil && currentFile != nil && (hasIndex01 || !continuesTrack(content)) {
 				currentFile.Tracks = append(currentFile.Tracks, *currentTrack)
 				currentTrack = nil
 			}
@@ -82,8 +81,12 @@ func Parse(content string) (*CUESheet, error) {
 			currentTrack = &t
 			hasIndex01 = false
 		case "INDEX":
-			if currentTrack != nil && parseIndex(currentTrack, rest) {
-				hasIndex01 = true
+			if currentTrack != nil {
+				if timestamp := index01Timestamp(rest); timestamp != "" {
+					// Preserve the time fallback for tracks already assigned to a file.
+					currentTrack.Start, _ = parseTime(timestamp)
+					hasIndex01 = true
+				}
 			}
 		case "ISRC":
 			if currentTrack != nil {
@@ -109,6 +112,21 @@ func Parse(content string) (*CUESheet, error) {
 	}
 
 	return sheet, nil
+}
+
+func continuesTrack(content string) bool {
+	for line := range strings.SplitSeq(content, "\n") {
+		cmd, rest := splitCommand(strings.TrimSpace(line))
+		switch cmd {
+		case "FILE", "TRACK":
+			return false
+		case "INDEX":
+			if _, readable := parseTime(index01Timestamp(rest)); readable {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func splitCommand(line string) (cmd, rest string) {
@@ -150,28 +168,28 @@ func parseTrackCommand(rest string) CUETrack {
 	return t
 }
 
-func parseIndex(track *CUETrack, rest string) bool {
+func index01Timestamp(rest string) string {
 	parts := strings.Fields(rest)
 	if len(parts) < 2 {
-		return false
+		return ""
 	}
 	indexNum, _ := strconv.Atoi(parts[0])
 	if indexNum != 1 {
-		return false // 只关心 INDEX 01
+		return ""
 	}
-	track.Start = parseTime(parts[1])
-	return true
+	return parts[1]
 }
 
-func parseTime(s string) CUETime {
+func parseTime(s string) (CUETime, bool) {
 	parts := strings.Split(s, ":")
 	if len(parts) != 3 {
-		return CUETime{}
+		return CUETime{}, false
 	}
-	m, _ := strconv.Atoi(parts[0])
-	sec, _ := strconv.Atoi(parts[1])
-	f, _ := strconv.Atoi(parts[2])
-	return CUETime{Minutes: m, Seconds: sec, Frames: f}
+	minutes, minuteErr := strconv.Atoi(parts[0])
+	seconds, secondErr := strconv.Atoi(parts[1])
+	frames, frameErr := strconv.Atoi(parts[2])
+	timestamp := CUETime{Minutes: minutes, Seconds: seconds, Frames: frames}
+	return timestamp, minuteErr == nil && secondErr == nil && frameErr == nil
 }
 
 func unquote(s string) string {

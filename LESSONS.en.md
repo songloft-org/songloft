@@ -422,6 +422,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 - Done right: an isolated Go overlay of the old parser makes new parsing and real SQLite persistence regressions fail; the fix passes. A temporary backend's HTTP scan and reimport verify all 16 tracks. Final identities, commands, logs and boundaries: [verification record](docs/en/issue-554.md).
 - Seen 1× (2026-11-03). Status: local fix and verification; no commit, push or release.
 
+### CUE-002: The new file needs INDEX 01 to continue a track
+
+- Scope: multi-file CUE scanning, songloft-org/songloft#625. Merge commit `a7d39ef` moves a track without `INDEX 01` to the next file. An HTTP scan of two generated FLACs assigned both tracks to the second file and gave the first track a zero duration.
+- Rule and verification: continue the track only when the new `FILE` block supplies a readable `INDEX 01` timestamp before the next `TRACK`, `FILE`, or end of sheet. Tests for all three boundaries and a malformed timestamp fail on the merge commit and pass after the fix. HTTP scans and SQLite checks cover older CUEs with a missing index or a malformed timestamp, an EAC CUE with pregaps appended to previous files, and a standard single-file CUE. Seen 1× (2026-12-07).
+
 ### DOC-001: A repository-relative file is not necessarily a documentation-site route
 
 - Scope: parent VitePress pages linking to client verification records, songloft-org/songloft#550; commit `24b05df18c03630968fd0aead904d1f68a349809`.

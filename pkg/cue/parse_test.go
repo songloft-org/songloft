@@ -136,7 +136,7 @@ func TestParseMultiFileGapsAppended(t *testing.T) {
     TITLE "Song 2"
     INDEX 00 00:28:00
 FILE "02.flac" WAVE
-    INDEX 01 00:00:00
+    INDEX 01 00:01:15
   TRACK 03 AUDIO
     TITLE "Song 3"
     INDEX 00 00:28:00
@@ -151,11 +151,80 @@ FILE "03.flac" WAVE
 	if len(sheet.Files) != 3 {
 		t.Fatalf("expected 3 files, got %d", len(sheet.Files))
 	}
-	for i, want := range []string{"Song 1", "Song 2", "Song 3"} {
+	for i, want := range []struct {
+		filename string
+		title    string
+		start    CUETime
+	}{
+		{filename: "01.flac", title: "Song 1"},
+		{filename: "02.flac", title: "Song 2", start: CUETime{Seconds: 1, Frames: 15}},
+		{filename: "03.flac", title: "Song 3"},
+	} {
 		f := sheet.Files[i]
-		if len(f.Tracks) != 1 || f.Tracks[0].Title != want {
-			t.Errorf("%s: expected only %q, got %+v", f.Filename, want, f.Tracks)
+		if f.Filename != want.filename || len(f.Tracks) != 1 ||
+			f.Tracks[0].Title != want.title || f.Tracks[0].Start != want.start {
+			t.Errorf("file %d: want %+v, got %+v", i+1, want, f)
 		}
+	}
+}
+
+func TestParseMultiFileWithoutUsableIndex01(t *testing.T) {
+	const prefix = `FILE "01.flac" WAVE
+  TRACK 01 AUDIO
+    TITLE "Song 1"
+FILE "02.flac" WAVE
+`
+	for _, tc := range []struct {
+		name        string
+		suffix      string
+		trackCounts []int
+	}{
+		{
+			name: "next track",
+			suffix: `  TRACK 02 AUDIO
+    INDEX 01 00:00:00
+`,
+			trackCounts: []int{1, 1},
+		},
+		{
+			name: "another file",
+			suffix: `    INDEX 00 00:00:00
+FILE "03.flac" WAVE
+    INDEX 01 00:00:00
+`,
+			trackCounts: []int{1, 0, 0},
+		},
+		{
+			name:        "end of sheet",
+			trackCounts: []int{1, 0},
+		},
+		{
+			name:        "unreadable timestamp",
+			suffix:      "    INDEX 01 00:xx:00\n",
+			trackCounts: []int{1, 0},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sheet, err := Parse(prefix + tc.suffix)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(sheet.Files) != len(tc.trackCounts) {
+				t.Fatalf("expected %d files, got %d", len(tc.trackCounts), len(sheet.Files))
+			}
+			for i, want := range tc.trackCounts {
+				f := sheet.Files[i]
+				if len(f.Tracks) != want {
+					t.Errorf("%s: expected %d tracks, got %+v", f.Filename, want, f.Tracks)
+				}
+			}
+			if first := sheet.Files[0]; len(first.Tracks) == 1 {
+				track := first.Tracks[0]
+				if track.Number != 1 || track.Title != "Song 1" || !track.Start.IsZero() {
+					t.Errorf("%s: unexpected track %+v", first.Filename, track)
+				}
+			}
+		})
 	}
 }
 
