@@ -254,7 +254,7 @@
     "name": "我的最爱", "type": "normal", "description": "收藏", "labels": [],
     "songs": [
       {"type":"local", "title":"夜曲", "artist":"周杰伦", "album":"十一月的萧邦",
-       "duration":253.5, "file_path":"/music/夜曲.mp3", "format":"mp3"}
+       "duration":253.5, "file_size":5043210, "file_path":"/music/夜曲.mp3", "relative_path":"夜曲.mp3", "format":"mp3"}
     ]
   }]
 }
@@ -272,6 +272,7 @@ v2 包含顶层 `tags` 定义与歌曲 / 歌单的 `tag_ids`，导入时按名�
 
 - **认证**: Bearer Token
 - **表单字段**: `file`（file，必填，JSON 备份文件）
+- **查询参数** `source_music_path` 可填写旧曲库根目录，沿用备份中 `file_path` 的路径写法。它用于从 `file_path` 提取完整相对路径，并优先于备份中的 `relative_path`。旧备份跨目录恢复时需要这一参数。
 - **文件限制**: 最大 32MB
 - **200**:
 

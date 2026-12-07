@@ -34,6 +34,7 @@ type BackupSong struct {
 	Album           string    `json:"album"`
 	Duration        float64   `json:"duration"`
 	FilePath        string    `json:"file_path"`
+	RelativePath    string    `json:"relative_path,omitempty"`
 	URL             string    `json:"url"`
 	CoverURL        string    `json:"cover_url"`
 	FileSize        int64     `json:"file_size"`

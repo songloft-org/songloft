@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math"
-	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -16,6 +16,8 @@ import (
 	"songloft/internal/database"
 	"songloft/internal/models"
 )
+
+var ErrInvalidBackupMusicPath = errors.New("旧曲库目录格式无效")
 
 // BackupService 歌单备份还原服务
 type BackupService struct {
@@ -31,6 +33,18 @@ func NewBackupService(db database.DB) *BackupService {
 // SetMusicPathProvider supplies the current target library root for cross-folder restore.
 func (s *BackupService) SetMusicPathProvider(getMusicPath func() string) {
 	s.getMusicPath = getMusicPath
+}
+
+func (s *BackupService) musicRoot() string {
+	if s.getMusicPath != nil {
+		if root := s.getMusicPath(); root != "" {
+			absolute, err := filepath.Abs(root)
+			if err == nil {
+				return absolute
+			}
+		}
+	}
+	return ""
 }
 
 // Export 导出所有歌单及其歌曲元数据
@@ -125,6 +139,7 @@ func (s *BackupService) WriteExport(ctx context.Context, w io.Writer) error {
 
 func (s *BackupService) visitBackupPlaylists(ctx context.Context, visit func(models.BackupPlaylist) error) error {
 	db := *s.db
+	musicRoot := s.musicRoot()
 	playlists, err := db.PlaylistRepository().List(ctx, &database.PlaylistFilter{
 		Limit: 0,
 	})
@@ -141,6 +156,9 @@ func (s *BackupService) visitBackupPlaylists(ctx context.Context, visit func(mod
 		backupSongs := make([]models.BackupSong, 0, len(songs))
 		for _, song := range songs {
 			bs := songToBackup(song)
+			if musicRoot != "" && song.Type == models.TypeLocal && song.CueSourcePath == "" {
+				bs.RelativePath = libraryRelativePath(musicRoot, song.FilePath)
+			}
 			tags, err := db.SongTagRepository().GetBySongID(ctx, song.ID)
 			if err != nil {
 				return err
@@ -189,13 +207,22 @@ func (s *BackupService) backupTags(ctx context.Context) ([]models.BackupTag, err
 
 // Import 从备份数据导入歌单，同名歌单合并歌曲
 func (s *BackupService) Import(ctx context.Context, data *models.BackupData) (*models.ImportResult, error) {
+	return s.ImportFromMusicPath(ctx, data, "")
+}
+
+// ImportFromMusicPath restores a backup using an optional explicit source root.
+func (s *BackupService) ImportFromMusicPath(ctx context.Context, data *models.BackupData, sourceMusicPath string) (*models.ImportResult, error) {
 	if data.Version != 1 && data.Version != models.BackupVersion {
 		return nil, fmt.Errorf("不支持的备份版本: %d", data.Version)
+	}
+	source, err := parseBackupSourceRoot(sourceMusicPath)
+	if err != nil {
+		return nil, err
 	}
 
 	result := &models.ImportResult{}
 
-	err := (*s.db).RunInTx(ctx, func(ctx context.Context, uow *database.UnitOfWork) error {
+	err = (*s.db).RunInTx(ctx, func(ctx context.Context, uow *database.UnitOfWork) error {
 		tagMap := make(map[int64]int64)
 		if data.Version >= 2 {
 			for _, tag := range data.Tags {
@@ -225,10 +252,7 @@ func (s *BackupService) Import(ctx context.Context, data *models.BackupData) (*m
 			return fmt.Errorf("load local paths: %w", err)
 		}
 
-		local := localSongs{byPath: localPaths}
-		if s.getMusicPath != nil {
-			local.musicPath = s.getMusicPath()
-		}
+		local := localSongs{byPath: localPaths, musicRoot: s.musicRoot(), source: source}
 		for _, bp := range data.Playlists {
 			if err := s.importPlaylist(ctx, uow, &bp, &local, result, tagMap); err != nil {
 				return fmt.Errorf("import playlist %q: %w", bp.Name, err)
@@ -448,35 +472,38 @@ func backupToSong(bs *models.BackupSong) *models.Song {
 
 type localSongs struct {
 	byPath     map[string]database.LocalPathInfo
-	musicPath  string
-	byBaseName map[string][]localSongCandidate
+	musicRoot  string
+	source     backupSourceRoot
+	byRelative map[string]database.LocalPathInfo
 }
 
-type localSongCandidate struct {
-	filePath     string
-	relativePath string
-}
-
-func (l *localSongs) indexCandidates() {
-	l.byBaseName = make(map[string][]localSongCandidate)
-	root, err := filepath.Abs(l.musicPath)
-	if err != nil {
-		return
+func libraryRelativePath(root, filePath string) string {
+	if filePath == "" {
+		return ""
 	}
-	for filePath := range l.byPath {
-		absolutePath, err := filepath.Abs(filePath)
-		if err != nil {
+	absolutePath, err := filepath.Abs(filePath)
+	if err != nil {
+		return ""
+	}
+	relative, err := filepath.Rel(root, absolutePath)
+	if err != nil || relative == "." || !filepath.IsLocal(relative) {
+		return ""
+	}
+	return filepath.ToSlash(relative)
+}
+
+func (l *localSongs) indexRelativePaths() {
+	l.byRelative = make(map[string]database.LocalPathInfo)
+	for filePath, info := range l.byPath {
+		relative := libraryRelativePath(l.musicRoot, filePath)
+		if relative == "" {
 			continue
 		}
-		relativePath, err := filepath.Rel(root, absolutePath)
-		if err != nil || !filepath.IsLocal(relativePath) || filepath.Dir(relativePath) == "." {
-			continue
+		if _, exists := l.byRelative[relative]; exists {
+			// Different database paths can resolve to the same relative path.
+			info = database.LocalPathInfo{}
 		}
-		name := filepath.Base(relativePath)
-		l.byBaseName[name] = append(l.byBaseName[name], localSongCandidate{
-			filePath:     filePath,
-			relativePath: filepath.ToSlash(relativePath),
-		})
+		l.byRelative[relative] = info
 	}
 }
 
@@ -484,38 +511,67 @@ func (l *localSongs) find(song *models.BackupSong) (int64, bool) {
 	if info, ok := l.byPath[song.FilePath]; ok {
 		return info.SongID, true
 	}
-	if l.musicPath == "" || song.FilePath == "" || song.FileSize <= 0 || song.Duration <= 0 {
+	if l.musicRoot == "" || song.FileSize <= 0 || song.Duration <= 0 {
 		return 0, false
 	}
-	if l.byBaseName == nil {
-		l.indexCandidates()
+	relative := song.RelativePath
+	if l.source.prefix != "" {
+		relative = l.source.relativePath(song.FilePath)
 	}
-
-	backupPath := cleanBackupPath(song.FilePath)
-	matchedPath := ""
-	for _, candidate := range l.byBaseName[path.Base(backupPath)] {
-		prefix, ok := strings.CutSuffix(backupPath, candidate.relativePath)
-		if !ok || (prefix != "" && !strings.HasSuffix(prefix, "/")) {
-			continue
-		}
-		if matchedPath != "" {
-			return 0, false
-		}
-		matchedPath = candidate.filePath
+	if relative == "." || !fs.ValidPath(relative) {
+		return 0, false
 	}
-	if matchedPath != "" {
-		info := l.byPath[matchedPath]
-		if info.FileSize == song.FileSize && info.Duration > 0 && math.Abs(info.Duration-song.Duration) < 1 {
-			return info.SongID, true
-		}
+	if l.byRelative == nil {
+		l.indexRelativePaths()
+	}
+	info := l.byRelative[relative]
+	if info.SongID > 0 && info.FileSize == song.FileSize && info.Duration > 0 && math.Abs(info.Duration-song.Duration) < 1 {
+		return info.SongID, true
 	}
 	return 0, false
 }
 
-func cleanBackupPath(filePath string) string {
-	windowsDrive := len(filePath) >= 2 && filePath[1] == ':'
-	if windowsDrive || strings.HasPrefix(filePath, `\\`) || !strings.Contains(filePath, "/") {
+type backupSourceRoot struct {
+	prefix  string
+	windows bool
+}
+
+func parseBackupSourceRoot(root string) (backupSourceRoot, error) {
+	if root == "" {
+		return backupSourceRoot{}, nil
+	}
+	// The source path follows the source machine's conventions.
+	drive := hasBackupDrive(root)
+	windows := drive || strings.HasPrefix(root, `\\`) || strings.HasPrefix(root, "//") ||
+		(!strings.Contains(root, "/") && strings.Contains(root, `\`))
+	if windows {
+		root = strings.ReplaceAll(root, `\`, "/")
+	}
+	if strings.ContainsRune(root, 0) || (drive && (len(root) < 3 || root[2] != '/')) {
+		return backupSourceRoot{}, ErrInvalidBackupMusicPath
+	}
+	root = strings.TrimRight(root, "/")
+	return backupSourceRoot{prefix: strings.TrimPrefix(root, "./") + "/", windows: windows}, nil
+}
+
+func hasBackupDrive(name string) bool {
+	return len(name) >= 2 && name[1] == ':' &&
+		((name[0] >= 'A' && name[0] <= 'Z') || (name[0] >= 'a' && name[0] <= 'z'))
+}
+
+func (r backupSourceRoot) relativePath(filePath string) string {
+	if r.windows {
 		filePath = strings.ReplaceAll(filePath, `\`, "/")
 	}
-	return path.Clean(filePath)
+	if r.prefix == "./" {
+		if hasBackupDrive(filePath) || strings.HasPrefix(filePath, `\\`) {
+			return ""
+		}
+		return strings.TrimPrefix(filePath, "./")
+	}
+	relative, ok := strings.CutPrefix(strings.TrimPrefix(filePath, "./"), r.prefix)
+	if !ok {
+		return ""
+	}
+	return relative
 }

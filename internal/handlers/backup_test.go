@@ -98,6 +98,7 @@ func TestBackupHTTPMovedLocalSongs(t *testing.T) {
 	ctx := context.Background()
 	source := testutil.OpenMemoryDB(t)
 	target := testutil.OpenMemoryDB(t)
+	sourceRoot := filepath.Join(t.TempDir(), "old-music")
 	root := filepath.Join(t.TempDir(), "music")
 	playlist := &models.Playlist{Name: "Moved library", Type: models.PlaylistTypeNormal}
 	if err := source.PlaylistRepository().Create(ctx, playlist); err != nil {
@@ -110,11 +111,11 @@ func TestBackupHTTPMovedLocalSongs(t *testing.T) {
 
 	var targetIDs []int64
 	for i, track := range []struct{ sourcePath, targetPath string }{
-		{`D:\Music\Band\Album\02 Song.flac`, "Band/Album/02 Song.flac"},
-		{`D:\Music\Band\Album\01 Intro.flac`, "Band/Album/01 Intro.flac"},
-		{`D:\Music\Missing\Album\03 Finale.flac`, "Different/Album/03 Finale.flac"},
+		{"Band/Album/02 Song.flac", "Band/Album/02 Song.flac"},
+		{"01 Intro.flac", "01 Intro.flac"},
+		{"Missing/Album/03 Finale.flac", "Album/03 Finale.flac"},
 	} {
-		original := models.Song{Type: models.TypeLocal, Title: "Track", FilePath: track.sourcePath, Duration: 120.5, FileSize: 1000}
+		original := models.Song{Type: models.TypeLocal, Title: "Track", FilePath: filepath.Join(sourceRoot, filepath.FromSlash(track.sourcePath)), Duration: 120.5, FileSize: 1000}
 		destination := original
 		destination.FilePath = filepath.Join(root, filepath.FromSlash(track.targetPath))
 		destination.Duration = 120
@@ -134,7 +135,9 @@ func TestBackupHTTPMovedLocalSongs(t *testing.T) {
 	}
 
 	exported := httptest.NewRecorder()
-	NewBackupHandler(services.NewBackupService(source), 8192).ExportPlaylists(exported, httptest.NewRequest(http.MethodGet, "/playlists/export", nil))
+	sourceService := services.NewBackupService(source)
+	sourceService.SetMusicPathProvider(func() string { return sourceRoot })
+	NewBackupHandler(sourceService, 8192).ExportPlaylists(exported, httptest.NewRequest(http.MethodGet, "/playlists/export", nil))
 	if exported.Code != http.StatusOK {
 		t.Fatalf("export status %d: %s", exported.Code, exported.Body)
 	}
@@ -173,6 +176,62 @@ func TestBackupHTTPMovedLocalSongs(t *testing.T) {
 		if i == 2 && len(tags) != 0 {
 			t.Errorf("unrelated song %d acquired tags %+v", id, tags)
 		}
+	}
+}
+
+func TestBackupHTTPLegacySourceMusicPath(t *testing.T) {
+	db := testutil.OpenMemoryDB(t)
+	root := t.TempDir()
+	song := models.Song{
+		Type: models.TypeLocal, FilePath: filepath.Join(root, "Album", "track.flac"),
+		FileSize: 1000, Duration: 120,
+	}
+	if err := db.SongRepository().Create(context.Background(), &song); err != nil {
+		t.Fatal(err)
+	}
+	service := services.NewBackupService(db)
+	service.SetMusicPathProvider(func() string { return root })
+	handler := NewBackupHandler(service, 8192)
+	payload := `{"version":1,"playlists":[{"name":"legacy moved","type":"normal","songs":[` +
+		`{"type":"local","file_path":"D:\\Music\\Album\\track.flac","file_size":1000,"duration":120}]}]}`
+
+	for _, tc := range []struct {
+		root, name, filePath         string
+		wantStatus, matched, skipped int
+	}{
+		{name: "absent", wantStatus: http.StatusOK, skipped: 1},
+		{name: "wrong root", root: `D:\Mus`, wantStatus: http.StatusOK, skipped: 1},
+		{name: "invalid drive-relative root", root: "D:Music", wantStatus: http.StatusBadRequest},
+		{name: "mapped", root: `D:\Music\`, wantStatus: http.StatusOK, matched: 1},
+		{name: "relative library root", root: "./music", filePath: "music/Album/track.flac", wantStatus: http.StatusOK, matched: 1},
+		{name: "current directory root", root: "./", filePath: "Album/track.flac", wantStatus: http.StatusOK, matched: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := strings.Replace(payload, "legacy moved", tc.name, 1)
+			if tc.filePath != "" {
+				fixture = strings.Replace(fixture, `D:\\Music\\Album\\track.flac`, tc.filePath, 1)
+			}
+			request := backupUpload(t, fixture)
+			params := request.URL.Query()
+			if tc.root != "" {
+				params.Set("source_music_path", tc.root)
+			}
+			request.URL.RawQuery = params.Encode()
+			imported := httptest.NewRecorder()
+			handler.ImportPlaylists(imported, request)
+			if imported.Code != tc.wantStatus {
+				t.Fatalf("import status %d: %s", imported.Code, imported.Body)
+			}
+			if imported.Code == http.StatusOK {
+				var result models.ImportResult
+				if err := json.Unmarshal(imported.Body.Bytes(), &result); err != nil {
+					t.Fatal(err)
+				}
+				if result.SongsMatched != tc.matched || result.SongsSkipped != tc.skipped {
+					t.Errorf("import result %+v, want %d matched and %d skipped", result, tc.matched, tc.skipped)
+				}
+			}
+		})
 	}
 }
 

@@ -3214,7 +3214,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "导出所有歌单、曲目关联和共享标签为 v2 JSON 文件；标签引用使用备份内 ID。响应头携带 Content-Disposition 直接触发浏览器下载。",
+                "description": "导出所有歌单、曲目关联和共享标签为 v2 JSON 文件。标签引用使用备份内 ID。当前曲库内的独立本地曲目附带 relative_path。响应头携带 Content-Disposition 触发下载。",
                 "produces": [
                     "application/json"
                 ],
@@ -3308,7 +3308,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "从 multipart/form-data 上传的 v1/v2 JSON 备份还原歌单。已有歌单按名称合并。本地曲目优先按原路径匹配。迁移曲目要求唯一的完整曲库相对路径（至少含一级目录）、相同的已知文件大小和相差小于 1 秒的已知时长。未能匹配的本地曲目及已在歌单中的重复曲目计入 songs_skipped。v2 标签按名称匹配并重映射 ID，保留已有绑定与系统标记。",
+                "description": "从 multipart/form-data 上传的 v1/v2 JSON 备份还原歌单。已有歌单按名称合并。本地曲目优先按原路径匹配。路径变化时，根据备份记录的完整曲库相对路径或明确提供的旧根目录定位唯一曲目，并核对文件大小与时长。未能匹配的本地曲目及已在歌单中的重复曲目计入 songs_skipped。v2 标签按名称匹配并重映射 ID，保留已有绑定与系统标记。",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -3326,6 +3326,12 @@
                         "name": "file",
                         "in": "formData",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "旧曲库根目录，沿用备份中 file_path 的路径写法。用于从原路径提取相对路径，并覆盖备份记录的相对路径",
+                        "name": "source_music_path",
+                        "in": "query"
                     }
                 ],
                 "responses": {

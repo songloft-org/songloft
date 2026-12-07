@@ -254,7 +254,7 @@ Exports all playlists (including track associations) as a JSON file. The `Conten
     "name": "我的最爱", "type": "normal", "description": "收藏", "labels": [],
     "songs": [
       {"type":"local", "title":"夜曲", "artist":"周杰伦", "album":"十一月的萧邦",
-       "duration":253.5, "file_path":"/music/夜曲.mp3", "format":"mp3"}
+       "duration":253.5, "file_size":5043210, "file_path":"/music/夜曲.mp3", "relative_path":"夜曲.mp3", "format":"mp3"}
     ]
   }]
 }
@@ -272,6 +272,7 @@ Restores playlists from a JSON backup file (multipart/form-data). Existing playl
 
 - **Authentication**: Bearer Token
 - **Form field**: `file` (file, required, JSON backup file)
+- **Query parameter** `source_music_path` accepts the original library root in the same path format as `file_path` in the backup. It derives the full relative path from `file_path` and takes precedence over `relative_path`. Use it when restoring older backups to a different root.
 - **File limit**: Maximum 32MB
 - **200**:
 

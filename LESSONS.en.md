@@ -87,6 +87,7 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 - In [songloft-org/songloft#624](https://github.com/songloft-org/songloft/pull/624), `751d466` could match by filename and approximate duration after an exact path miss. An HTTP export and import regression with two SQLite libraries showed that it added an unrelated track from a different directory to the playlist and copied the source tag onto it.
 - Require the full path relative to the destination library, a unique candidate, matching file size, and valid durations for fallback matching. Count unmatched local entries as skipped. On Linux amd64, `TestBackupHTTPMovedLocalSongs` verifies the order and tags of two restored tracks, the unrelated track, and counts on repeat import. Seen 1× (2026-12-07).
+- Rechecking the same change with two running servers used different WAV files of equal size and duration. Commit `1c170cf` treated destination `Greatest Hits/01.wav` as source `Artist A/Greatest Hits/01.wav` and copied its tag. Record the full path relative to the known library root on export. For older backups, use the original path or derive the relative path from the explicitly supplied old root. Replaying the case restored only the correct track and left the unrelated track without the source tag.
 
 ### Batch ID lookups before bulk writes
 

@@ -36,7 +36,7 @@ func NewBackupHandler(backupService *services.BackupService, maxBytes int64) *Ba
 
 // ExportPlaylists 导出所有歌单数据为 JSON 文件
 // @Summary 导出歌单备份
-// @Description 导出所有歌单、曲目关联和共享标签为 v2 JSON 文件；标签引用使用备份内 ID。响应头携带 Content-Disposition 直接触发浏览器下载。
+// @Description 导出所有歌单、曲目关联和共享标签为 v2 JSON 文件。标签引用使用备份内 ID。当前曲库内的独立本地曲目附带 relative_path。响应头携带 Content-Disposition 触发下载。
 // @Tags 数据备份
 // @Produce json
 // @Success 200 {file} binary "歌单备份 JSON 文件"
@@ -103,11 +103,12 @@ func (h *BackupHandler) respondTooLarge(w http.ResponseWriter) {
 
 // ImportPlaylists 从 JSON 文件导入歌单数据
 // @Summary 导入歌单备份
-// @Description 从 multipart/form-data 上传的 v1/v2 JSON 备份还原歌单。已有歌单按名称合并。本地曲目优先按原路径匹配。迁移曲目要求唯一的完整曲库相对路径（至少含一级目录）、相同的已知文件大小和相差小于 1 秒的已知时长。未能匹配的本地曲目及已在歌单中的重复曲目计入 songs_skipped。v2 标签按名称匹配并重映射 ID，保留已有绑定与系统标记。
+// @Description 从 multipart/form-data 上传的 v1/v2 JSON 备份还原歌单。已有歌单按名称合并。本地曲目优先按原路径匹配。路径变化时，根据备份记录的完整曲库相对路径或明确提供的旧根目录定位唯一曲目，并核对文件大小与时长。未能匹配的本地曲目及已在歌单中的重复曲目计入 songs_skipped。v2 标签按名称匹配并重映射 ID，保留已有绑定与系统标记。
 // @Tags 数据备份
 // @Accept multipart/form-data
 // @Produce json
 // @Param file formData file true "歌单备份 JSON 文件"
+// @Param source_music_path query string false "旧曲库根目录，沿用备份中 file_path 的路径写法。用于从原路径提取相对路径，并覆盖备份记录的相对路径"
 // @Success 200 {object} models.ImportResult "导入结果（新建/合并歌单数、新建/匹配/跳过曲目数）"
 // @Failure 400 {object} map[string]string "请求格式错误或文件无效"
 // @Failure 413 {object} map[string]string "备份或上传请求超过配置上限"
@@ -132,7 +133,11 @@ func (h *BackupHandler) ImportPlaylists(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	result, err := h.backupService.Import(r.Context(), data)
+	result, err := h.backupService.ImportFromMusicPath(r.Context(), data, r.URL.Query().Get("source_music_path"))
+	if errors.Is(err, services.ErrInvalidBackupMusicPath) {
+		respondError(w, http.StatusBadRequest, "无效的旧曲库目录", err)
+		return
+	}
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "导入失败", err)
 		return

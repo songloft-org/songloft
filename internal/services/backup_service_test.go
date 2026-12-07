@@ -318,7 +318,7 @@ func TestImportLocalSongFromOtherMusicFolder(t *testing.T) {
 		},
 	}
 
-	result, err := svc.Import(ctx, data)
+	result, err := svc.ImportFromMusicPath(ctx, data, "/home/me/Music")
 	if err != nil {
 		t.Fatalf("Import() error = %v", err)
 	}
@@ -341,49 +341,53 @@ func TestImportLocalSongFromOtherMusicFolder(t *testing.T) {
 func TestBackupLocalSongMatch(t *testing.T) {
 	parent := t.TempDir()
 	root := filepath.Join(parent, "Music")
-	const backupPath = `D:\Library\Band\Album\track.flac`
+	const relative = "Band/Album/track.flac"
 	for _, tc := range []struct {
-		name, targetPath, sourcePath string
+		name, targetPath, backupPath string
 		sourceSize, targetSize       int64
 		sourceDuration, duration     float64
-		ambiguous                    bool
+		ambiguous, exact             bool
 		wantMatch, wantIndex         bool
 	}{
-		{name: "moved", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 120.5, duration: 120, wantMatch: true, wantIndex: true},
-		{name: "same path priority", targetPath: "track.flac", wantMatch: true},
-		{name: "root track", targetPath: "track.flac", sourcePath: "/old/Music/track.flac", sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
-		{name: "outside root", targetPath: "../Music2/Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
-		{name: "wrong directory", targetPath: "Other/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
-		{name: "component boundary", targetPath: "Band/Album/track.flac", sourcePath: "/old/music/OtherBand/Album/track.flac", sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
-		{name: "unknown source size", targetPath: "Band/Album/track.flac", sourcePath: backupPath, targetSize: 1000, sourceDuration: 120, duration: 120},
-		{name: "unknown target size", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
-		{name: "different size", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 2000, sourceDuration: 120, duration: 120, wantIndex: true},
-		{name: "unknown source duration", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, duration: 0.5},
-		{name: "unknown target duration", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 0.5, wantIndex: true},
-		{name: "different duration", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 121, duration: 120, wantIndex: true},
-		{name: "ambiguous", targetPath: "Band/Album/track.flac", sourcePath: backupPath, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, ambiguous: true, wantIndex: true},
+		{name: "moved", backupPath: relative, sourceSize: 1000, targetSize: 1000, sourceDuration: 120.5, duration: 120, wantMatch: true, wantIndex: true},
+		{name: "same path priority", exact: true, wantMatch: true},
+		{name: "no declared relative path", sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120},
+		{name: "outside root", targetPath: "../Music2/" + relative, backupPath: relative, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "shorter directory", targetPath: "Album/track.flac", backupPath: relative, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "invalid relative path", backupPath: "../Music/" + relative, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120},
+		{name: "unknown source size", backupPath: relative, targetSize: 1000, sourceDuration: 120, duration: 120},
+		{name: "unknown target size", backupPath: relative, sourceSize: 1000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "different size", backupPath: relative, sourceSize: 1000, targetSize: 2000, sourceDuration: 120, duration: 120, wantIndex: true},
+		{name: "unknown source duration", backupPath: relative, sourceSize: 1000, targetSize: 1000, duration: 0.5},
+		{name: "unknown target duration", backupPath: relative, sourceSize: 1000, targetSize: 1000, sourceDuration: 0.5, wantIndex: true},
+		{name: "different duration", backupPath: relative, sourceSize: 1000, targetSize: 1000, sourceDuration: 121, duration: 120, wantIndex: true},
+		{name: "ambiguous", backupPath: relative, sourceSize: 1000, targetSize: 1000, sourceDuration: 120, duration: 120, ambiguous: true, wantIndex: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			targetPath := filepath.Join(root, filepath.FromSlash(tc.targetPath))
-			sourcePath := tc.sourcePath
-			if sourcePath == "" {
+			targetRelative := tc.targetPath
+			if targetRelative == "" {
+				targetRelative = relative
+			}
+			targetPath := filepath.Join(root, filepath.FromSlash(targetRelative))
+			sourcePath := filepath.Join(parent, "OldMusic", filepath.FromSlash(relative))
+			if tc.exact {
 				sourcePath = targetPath
 			}
 			local := localSongs{
-				musicPath: root,
+				musicRoot: root,
 				byPath: map[string]database.LocalPathInfo{
 					targetPath: {SongID: 1, Duration: tc.duration, FileSize: tc.targetSize},
 				},
 			}
 			if tc.ambiguous {
-				// Both Band/Album/track.flac and Album/track.flac are full relative paths.
-				local.byPath[filepath.Join(root, "Album", "track.flac")] = database.LocalPathInfo{SongID: 2, Duration: 180, FileSize: 4000}
+				alias := root + string(filepath.Separator) + filepath.FromSlash("./"+relative)
+				local.byPath[alias] = database.LocalPathInfo{SongID: 2, Duration: 180, FileSize: 4000}
 			}
-			id, matched := local.find(&models.BackupSong{FilePath: sourcePath, Duration: tc.sourceDuration, FileSize: tc.sourceSize})
+			id, matched := local.find(&models.BackupSong{FilePath: sourcePath, RelativePath: tc.backupPath, Duration: tc.sourceDuration, FileSize: tc.sourceSize})
 			if matched != tc.wantMatch || (matched && id != 1) {
 				t.Errorf("find() = (%d, %t), want match: %t", id, matched, tc.wantMatch)
 			}
-			if indexed := local.byBaseName != nil; indexed != tc.wantIndex {
+			if indexed := local.byRelative != nil; indexed != tc.wantIndex {
 				t.Errorf("index built = %t, want %t", indexed, tc.wantIndex)
 			}
 		})
