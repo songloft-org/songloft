@@ -36,6 +36,7 @@ func Parse(content string) (*CUESheet, error) {
 	sheet := &CUESheet{}
 	var currentFile *CUEFile
 	var currentTrack *CUETrack
+	hasIndex01 := false
 
 	scanner := bufio.NewScanner(strings.NewReader(content))
 	for scanner.Scan() {
@@ -63,7 +64,10 @@ func Parse(content string) (*CUESheet, error) {
 				sheet.Performer = performer
 			}
 		case "FILE":
-			if currentTrack != nil && currentFile != nil {
+			// A track whose INDEX 01 has not been seen yet starts in the new
+			// file; only its pregap (INDEX 00) was in the previous one (EAC
+			// "multiple files with gaps" layout).
+			if currentTrack != nil && currentFile != nil && hasIndex01 {
 				currentFile.Tracks = append(currentFile.Tracks, *currentTrack)
 				currentTrack = nil
 			}
@@ -76,9 +80,10 @@ func Parse(content string) (*CUESheet, error) {
 			}
 			t := parseTrackCommand(rest)
 			currentTrack = &t
+			hasIndex01 = false
 		case "INDEX":
-			if currentTrack != nil {
-				parseIndex(currentTrack, rest)
+			if currentTrack != nil && parseIndex(currentTrack, rest) {
+				hasIndex01 = true
 			}
 		case "ISRC":
 			if currentTrack != nil {
@@ -145,16 +150,17 @@ func parseTrackCommand(rest string) CUETrack {
 	return t
 }
 
-func parseIndex(track *CUETrack, rest string) {
+func parseIndex(track *CUETrack, rest string) bool {
 	parts := strings.Fields(rest)
 	if len(parts) < 2 {
-		return
+		return false
 	}
 	indexNum, _ := strconv.Atoi(parts[0])
 	if indexNum != 1 {
-		return // 只关心 INDEX 01
+		return false // 只关心 INDEX 01
 	}
 	track.Start = parseTime(parts[1])
+	return true
 }
 
 func parseTime(s string) CUETime {
