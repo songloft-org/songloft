@@ -125,6 +125,40 @@ FILE "disc2.flac" WAVE
 	}
 }
 
+// EAC "multiple files with gaps": each pregap (INDEX 00) is appended to the
+// previous file, and the track's INDEX 01 follows the next FILE line.
+func TestParseMultiFileGapsAppended(t *testing.T) {
+	content := `FILE "01.flac" WAVE
+  TRACK 01 AUDIO
+    TITLE "Song 1"
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    TITLE "Song 2"
+    INDEX 00 00:28:00
+FILE "02.flac" WAVE
+    INDEX 01 00:00:00
+  TRACK 03 AUDIO
+    TITLE "Song 3"
+    INDEX 00 00:28:00
+FILE "03.flac" WAVE
+    INDEX 01 00:00:00
+`
+	sheet, err := Parse(content)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+
+	if len(sheet.Files) != 3 {
+		t.Fatalf("expected 3 files, got %d", len(sheet.Files))
+	}
+	for i, want := range []string{"Song 1", "Song 2", "Song 3"} {
+		f := sheet.Files[i]
+		if len(f.Tracks) != 1 || f.Tracks[0].Title != want {
+			t.Errorf("%s: expected only %q, got %+v", f.Filename, want, f.Tracks)
+		}
+	}
+}
+
 func TestParseEmpty(t *testing.T) {
 	_, err := Parse("")
 	if err == nil {
