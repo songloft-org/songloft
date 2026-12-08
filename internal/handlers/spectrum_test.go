@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -42,6 +45,46 @@ func TestSpectrumHandler_GetSpectrumServesFile(t *testing.T) {
 	}
 	if ct := w.Header().Get("Content-Type"); ct != "application/octet-stream" {
 		t.Errorf("content-type %q", ct)
+	}
+}
+
+func TestSpectrumHandler_GetSpectrumJSON(t *testing.T) {
+	dir := t.TempDir()
+	svc := services.NewSpectrumService(dir)
+	stub := make([]byte, 14+32)
+	copy(stub, "SPC1")
+	for i := 14; i < len(stub); i++ {
+		stub[i] = byte(i)
+	}
+	if err := os.WriteFile(svc.Path(456), stub, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := NewSpectrumHandler(svc, nil, nil)
+	r := chi.NewRouter()
+	r.Get("/songs/{id}/spectrum.json", h.GetSpectrumJSON)
+	req := httptest.NewRequest(http.MethodGet, "/songs/456/spectrum.json", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	// 解析 JSON 里的 base64，还原后应与原文件一致
+	var resp struct {
+		Format string `json:"format"`
+		Data   string `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("json: %v", err)
+	}
+	if resp.Format != "spc1" {
+		t.Errorf("format %q", resp.Format)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(resp.Data)
+	if err != nil {
+		t.Fatalf("base64: %v", err)
+	}
+	if !bytes.Equal(decoded, stub) {
+		t.Errorf("decoded %d bytes, want %d", len(decoded), len(stub))
 	}
 }
 

@@ -179,6 +179,7 @@ func (a *App) setupAPIV1Router() {
 			r.Get("/songs/stats", songHandler.GetLibraryStats)
 			r.Get("/songs/{id}", songHandler.GetSong)
 			r.Get("/songs/{id}/spectrum", spectrumHandler.GetSpectrum)
+			r.Get("/songs/{id}/spectrum.json", spectrumHandler.GetSpectrumJSON)
 			r.Get("/spectra/status", spectrumHandler.GetSpectrumStatus)
 			r.Post("/spectra/generate", spectrumHandler.StartSpectra)
 			r.Post("/spectra/cancel", spectrumHandler.CancelSpectra)

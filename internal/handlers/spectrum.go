@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -55,35 +56,57 @@ func (h *SpectrumHandler) resolveSource(song *models.Song) (string, float64, flo
 	return path, 0, 0
 }
 
-// GetSpectrum GET /api/v1/songs/{id}/spectrum — 返回 SPC1 二进制。
-// 文件不存在时按需触发一次生成（同步，通常 <2s），仍失败则 404。
-func (h *SpectrumHandler) GetSpectrum(w http.ResponseWriter, r *http.Request) {
+// spectrumBytes 确保频谱已生成并返回二进制。
+func (h *SpectrumHandler) spectrumBytes(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil || id <= 0 {
 		respondError(w, http.StatusBadRequest, "invalid song id", err)
-		return
+		return nil, false
 	}
 	if !h.spectrum.Exists(id) {
 		song, err := h.songs.GetByID(r.Context(), id)
 		if err != nil || song == nil {
 			respondError(w, http.StatusNotFound, "song not found", err)
-			return
+			return nil, false
 		}
 		path, start, end := h.resolveSource(song)
 		if err := h.spectrum.Generate(r.Context(), id, path, start, end, false); err != nil {
 			respondError(w, http.StatusNotFound, "spectrum unavailable", err)
-			return
+			return nil, false
 		}
 	}
 	buf, err := h.spectrum.Read(id)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "read spectrum failed", err)
+		return nil, false
+	}
+	return buf, true
+}
+
+// GetSpectrum GET /api/v1/songs/{id}/spectrum — 返回 SPC1 二进制。
+func (h *SpectrumHandler) GetSpectrum(w http.ResponseWriter, r *http.Request) {
+	buf, ok := h.spectrumBytes(w, r)
+	if !ok {
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(buf)
+}
+
+// GetSpectrumJSON GET /api/v1/songs/{id}/spectrum.json — base64 编码的 SPC1。
+// 给只能处理文本响应的客户端（Lynx transport body 为 string）使用。
+func (h *SpectrumHandler) GetSpectrumJSON(w http.ResponseWriter, r *http.Request) {
+	buf, ok := h.spectrumBytes(w, r)
+	if !ok {
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	respondJSON(w, http.StatusOK, map[string]string{
+		"format": "spc1",
+		"data":   base64.StdEncoding.EncodeToString(buf),
+	})
 }
 
 // GetSpectrumStatus GET /api/v1/spectra/status
