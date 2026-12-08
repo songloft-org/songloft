@@ -10,6 +10,16 @@
 
 ## 条目
 
+### 用真实向导验证插件清单
+
+- 修改脚手架时，用实际向导生成各相关模板，并让 builder 校验生成的清单。核对叠加层输出的字段以及向导自动生成的入口名。
+- `plugin-toolchain` 基线 `bded4c3` 实测生成的 Lynx 清单将选中的 `persistent-storage` 覆盖成 `storage`，向导还接受了 builder 拒绝的 `1audit_lynx`。修复后实际生成 Lynx、Vanilla 和 Vue 项目，确认勾选权限进入清单和 ZIP，非法入口名在向导中被拒绝，数字开头的目录名得到有效的默认入口名。Seen 1× (2026-12-08)。
+
+### 对照宿主权限检查验证插件打包
+
+- 权限名以宿主 `AllPermissions` 和实际运行时检查为准。工具链对未知名称记录告警，检查清单格式时仍拒绝非字符串和空权限值。说明通配符覆盖范围时核对宿主的实际匹配行为。
+- `plugin-toolchain` 基线 `bded4c3` 的 CLI 拒绝声明 `events` 的插件。修复后，构建和校验都告警并成功，ZIP 保留原清单声明。宿主基线 `f7430af` 的匹配测试确认 `fs.*` 仅匹配 `fs`，访问曲库和外部目录分别需要 `fs:music` 和 `fs:external`。Seen 1× (2026-12-08)。 [Issue](https://github.com/songloft-org/plugin-toolchain/issues/10)
+
 ### Termux 发布包要使用 Android 系统 DNS
 
 - [songloft-org/songloft#618](https://github.com/songloft-org/songloft/issues/618) 的日志记录了向 `[::1]:53` 查询 `account.xiaomi.com` 被拒绝。Android 14 模拟器没有 `/etc/resolv.conf`，基线 `a07d8c4` 的静态 Linux 构建通过 JS 插件 `fetch` 复现了同样的错误。

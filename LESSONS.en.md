@@ -10,6 +10,16 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Verify plugin manifests through the real scaffolding wizard
+
+- When changing the scaffolder, use the actual wizard to generate the affected templates and run the builder against their manifests. Check the fields written by template overlays and the wizard's generated entry path.
+- At `plugin-toolchain` baseline `bded4c3`, the Lynx manifest replaced the selected `persistent-storage` permission with `storage`. The wizard also accepted `1audit_lynx`, which the builder rejected. After the fix, generating Lynx, Vanilla, and Vue projects confirmed that selected permissions reached the manifest and ZIP, the wizard rejected invalid entry paths, and directory names starting with a digit received valid default entry paths. Seen 1× (2026-12-08).
+
+### Verify plugin packaging against the host's permission checks
+
+- Use the host's `AllPermissions` and runtime checks as the source of truth for permission names. The toolchain warns about unknown names and still rejects non-string or empty permission values during manifest validation. Check the host's actual matching behavior before documenting the scope of a wildcard.
+- The CLI at `plugin-toolchain` baseline `bded4c3` rejected plugins declaring `events`. With the fix, both build and validation warn and succeed, and the ZIP preserves the original declarations. A matching test against host baseline `f7430af` confirmed that `fs.*` grants `fs`. The music library and external directories require `fs:music` and `fs:external`, respectively. Seen 1× (2026-12-08). [Issue](https://github.com/songloft-org/plugin-toolchain/issues/10)
+
 ### Use Android's system DNS in Termux releases
 
 - The logs in [songloft-org/songloft#618](https://github.com/songloft-org/songloft/issues/618) show a refused query to `[::1]:53` for `account.xiaomi.com`. On an Android 14 emulator without `/etc/resolv.conf`, the static Linux build at `a07d8c4` reproduced the same error through a JS plugin's `fetch` call.

@@ -675,6 +675,10 @@ async function playlistsExample() {
 
 目录同步可使用 `await songloft.songs.create(inputs, { probeMetadata: false })`（`songs.write`），仅导入歌曲信息，不触发后台音频探测。省略选项时保持原有自动补齐元数据行为。该选项不下载文件，也不改变播放时的地址解析。旧宿主缺少原子接口时，应停止同步并提示升级，不要退回「先清空、后添加」。
 
+### songloft.events — 播放事件
+
+使用 `songloft.events.onPlayEvent(handler)` 订阅播放事件，使用 `songloft.events.offPlayEvent()` 取消订阅。两个方法均无需在 `plugin.json` 中声明权限。
+
 ### songloft.events — 歌单成员变更
 
 包含 #563 支持的宿主提供 `onPlaylistSongsChange(handler)` / `offPlaylistSongsChange()`，两者均返回 Promise。订阅需要 `playlists.read`（或 `playlists.*`）权限；每个插件只有一个处理器，再次注册会替换处理器。服务端 QuickJS 订阅不依赖设置页 WebView 是否打开。
@@ -1041,7 +1045,7 @@ globalThis.onHTTPRequest = (req: HTTPRequest) => router.handle(req);
 | `persistent-storage` | 读写卸载插件后仍保留的持久化存储 |
 | `net` | 使用网络 socket（UDP / 出站 TCP）及可取消的分块 HTTP 请求 |
 | `net:insecure-tls` | 允许 `fetch` 带 `X-Fetch-Insecure` 跳过 TLS 证书校验（自签 / 裸 IP 访问的自建设备）。**不被 `net` 覆盖，必须单独声明** |
-| `fs.*` | 文件系统通配符（覆盖 `fs`、`fs:music`、`fs:external`） |
+| `fs.*` | 文件系统通配符（覆盖 `fs`）；访问曲库或外部目录时，分别声明 `fs:music` 或 `fs:external` |
 
 > 注意：网络请求 (`fetch`)、定时器 (`setTimeout/setInterval`)、日志等能力**无需权限声明**，是默认宿主能力。
 
@@ -1671,10 +1675,10 @@ async function useTranslation(text) {
 
 ### 新增权限的同步清单
 
-新增权限常量必须同步三处，否则插件根本无法使用：
+新增权限常量必须同步三处：
 
 1. 宿主 `internal/jsplugin/permissions.go` 的 `AllPermissions`
-2. `plugins/toolchain/packages/plugin-builder/src/manifest.ts` 的 `VALID_PERMISSIONS`——它在 build 时硬失败（`unknown permission: xxx`），漏了这处插件连产物都出不来
+2. `plugins/toolchain/packages/plugin-builder/src/manifest.ts` 的 `VALID_PERMISSIONS`。构建和校验遇到未知权限名时输出告警并继续。
 3. `plugins/toolchain/packages/create-songloft-plugin/src/index.ts` 的 `AVAILABLE_PERMISSIONS`（脚手架勾选列表）
 
 `ValidatePermissions` 对未知权限**只 warn 不拒绝**：它挂在安装/更新的必经路径上，拒绝会让声明新权限的插件在旧宿主上直接装不上。`minHostVersion` 是纯信息字段，宿主从不强制；新权限仍需等宿主版本铺开后再发插件。

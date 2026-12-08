@@ -676,6 +676,10 @@ Hosts containing #558 support provide `await songloft.playlists.replaceSongs(pla
 
 Directory sync may call `await songloft.songs.create(inputs, { probeMetadata: false })` (`songs.write`) to import records without background audio probing. Omitting this option preserves automatic metadata completion. It does not download files or change playback resolution. If the atomic method is missing on older hosts, stop sync and request an upgrade instead of falling back to clear-then-add.
 
+### songloft.events — Playback events
+
+Call `songloft.events.onPlayEvent(handler)` to subscribe to playback events and `songloft.events.offPlayEvent()` to unsubscribe. Both methods work without a permission declaration in `plugin.json`.
+
 ### songloft.events — Playlist membership changes
 
 Hosts containing #563 support provide `onPlaylistSongsChange(handler)` / `offPlaylistSongsChange()`, both returning Promises. Subscription requires `playlists.read` (or `playlists.*`). Each plugin has one handler; registering again replaces it. This server-side QuickJS subscription works independently of an open settings WebView.
@@ -1042,7 +1046,7 @@ Consistent with `AllPermissions` in the backend's `internal/jsplugin/permissions
 | `persistent-storage` | Read/write persistent storage that remains after the plugin is uninstalled |
 | `net` | Use network sockets (UDP / outbound TCP) and cancellable HTTP body reads |
 | `net:insecure-tls` | Allow `fetch` to skip TLS certificate verification via `X-Fetch-Insecure` (self-signed / bare-IP access to self-hosted devices). **Not covered by `net`; must be declared separately** |
-| `fs.*` | File system wildcard (covers `fs`, `fs:music`, `fs:external`) |
+| `fs.*` | File system wildcard (covers `fs`). Declare `fs:music` or `fs:external` explicitly to access the music library or external directories. |
 
 > Note: capabilities such as network requests (`fetch`), timers (`setTimeout/setInterval`), and logging **require no permission declaration**; they are default host capabilities.
 
@@ -1672,10 +1676,10 @@ These constraints target maintainers changing the host's `internal/jsplugin`; pl
 
 ### New permission sync checklist
 
-A new permission constant must be added in three places, or plugins cannot use it at all:
+A new permission constant must be added in three places:
 
 1. `AllPermissions` in the host's `internal/jsplugin/permissions.go`
-2. `VALID_PERMISSIONS` in `plugins/toolchain/packages/plugin-builder/src/manifest.ts` — **this one hard-fails at build time** (`unknown permission: xxx`), so missing it means the plugin cannot even produce an artifact
+2. `VALID_PERMISSIONS` in `plugins/toolchain/packages/plugin-builder/src/manifest.ts`. Build and validation warn about unknown permission names and continue.
 3. `AVAILABLE_PERMISSIONS` in `plugins/toolchain/packages/create-songloft-plugin/src/index.ts` (the scaffold's checklist)
 
 `ValidatePermissions` deliberately **only warns on unknown permissions rather than rejecting**: it sits on the mandatory install/update path, and rejecting would make a plugin declaring a new permission uninstallable on older hosts. `minHostVersion` is purely informational and never enforced; still wait for host adoption before shipping a plugin that needs the new permission.
