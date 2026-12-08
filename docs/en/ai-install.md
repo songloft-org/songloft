@@ -51,7 +51,7 @@ If you cannot find container support, ask the assistant to check your model and 
 
 ### Install the native fnOS package
 
-1. Open **Assets** on the [stable Songloft release](https://github.com/songloft-org/songloft/releases/latest). Look for `songloft-fnos-amd64.fpk` for 64-bit Intel or AMD, or `songloft-fnos-arm64.fpk` for ARM64. Ask your assistant to verify that the file was actually published. Use the Docker route if there is no suitable stable FPK.
+1. Open **Assets** on the [stable Songloft release](https://github.com/songloft-org/songloft/releases/latest). Look for `songloft-fnos-amd64.fpk` for 64-bit Intel or AMD, or `songloft-fnos-arm64.fpk` for ARM64. Stable releases initially provide unsigned test FPKs. Ask your assistant to verify that the file was published. Use Docker if the matching FPK is missing or your device cannot install the test package.
 2. Open App Center and choose manual installation. Upload the FPK, choose a storage volume, and set your Songloft administrator username, password and port. The default port is `58091`. If another service uses it, choose a free port.
 3. In the fnOS app settings for Songloft, grant access to your music folder. Read access is enough for scanning and playback.
 4. Open Songloft from the fnOS desktop and sign in. Select the authorized folder and choose **Save and Scan**. To change folders later, open `/fnos/setup` at your Songloft address. Adjust the username, password or port from the fnOS app settings.

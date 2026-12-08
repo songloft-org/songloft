@@ -22,8 +22,7 @@ For ARM64, replace `amd64` with `arm64` and run the package smoke test on ARM64 
 
 ## GitHub releases
 
-- Development builds from `main` or manual dispatch attach two unsigned FPKs to the [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev) and retain them as workflow artifacts. Use them for manual installation on test devices. App Center submissions use signed stable packages.
-- Before pushing the first official tag, create a `fnos-release` Environment in the GitHub repository settings. Restrict deployments to `v*` tags and add the fnOS developer PEM secrets `FNOS_FPK_PRIVATE_KEY` and `FNOS_FPK_CERTIFICATE`.
-- Official tags build and verify both signed packages. The GitHub Release includes both files and records their hashes in `checksums.txt`. Submit to the fnOS App Center through the developer console.
+- Development builds from `main` or manual dispatch attach two unsigned FPKs to the [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev) and retain them as workflow artifacts. The FPK version is `0.0.<run number>`.
+- Stable `vX.Y.Z` releases also attach two unsigned FPKs, versioned as `X.Y.Z`. Use these packages for manual installation on test devices. Each stable and dev release lists both package hashes in `checksums.txt`.
 
-The certificate must be issued through the fnOS developer platform. Confirm ownership of the `songloft-native` package ID before submission. [fnOS signing guide](https://developer.fnnas.com/docs/quick-started/app-signing/)
+For an fnOS App Center submission, build signed packages with `build.py --signed` and provide the fnOS developer PEM key and certificate through `FNOS_FPK_PRIVATE_KEY` and `FNOS_FPK_CERTIFICATE`. Confirm ownership of the `songloft-native` package ID before submission. [fnOS signing guide](https://developer.fnnas.com/docs/quick-started/app-signing/)

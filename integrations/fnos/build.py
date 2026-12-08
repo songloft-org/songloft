@@ -88,7 +88,7 @@ def pack(fnpack, stage, signed):
     key = env.pop("FNOS_FPK_PRIVATE_KEY", "")
     cert = env.pop("FNOS_FPK_CERTIFICATE", "")
     if not key or not cert:
-        raise ValueError("Configure FNOS_FPK_PRIVATE_KEY and FNOS_FPK_CERTIFICATE for the stable release")
+        raise ValueError("Configure FNOS_FPK_PRIVATE_KEY and FNOS_FPK_CERTIFICATE to sign the FPK")
     with os.fdopen(os.memfd_create("fnos-key"), "w+b") as key_file, \
             os.fdopen(os.memfd_create("fnos-cert"), "w+b") as cert_file:
         for pem, material in ((key_file, key), (cert_file, cert)):

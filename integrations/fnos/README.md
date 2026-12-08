@@ -22,8 +22,7 @@ ARM64 将命令中的 `amd64` 换成 `arm64`，在 ARM64 Linux 上执行对应 F
 
 ## GitHub 发布
 
-- `main` 和手动开发构建把两个未签名包发布到 [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev) 的 Assets，同时保留该轮 Actions Artifacts。测试设备可手动安装，应用中心上架使用正式版签名包。
-- 首次打正式 tag 之前，在 GitHub 仓库设置中创建 `fnos-release` Environment，部署限制只允许 `v*` tag，添加飞牛开发者 PEM 私钥 `FNOS_FPK_PRIVATE_KEY` 和证书 `FNOS_FPK_CERTIFICATE`。
-- 正式 tag 构建并验证两种签名包。两个包随 GitHub Release 发布，并一起纳入 `checksums.txt`。应用中心上架使用开发者后台提交。
+- `main` 和手动开发构建把两个未签名包发布到 [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev) 的 Assets，同时保留该轮 Actions Artifacts。FPK 版本号为 `0.0.<构建编号>`。
+- `vX.Y.Z` 正式版也发布两个未签名包，FPK 版本号使用 `X.Y.Z`。测试设备可手动安装。正式版和 dev 的两个包均纳入对应 Release 的 `checksums.txt`。
 
-签名证书需由飞牛开发者平台签发。包名 `songloft-native` 应在提交上架前核对归属。 [飞牛签名说明](https://developer.fnnas.com/docs/quick-started/app-signing/)
+提交飞牛应用中心时，使用 `build.py --signed` 构建签名包，并通过环境变量 `FNOS_FPK_PRIVATE_KEY` 和 `FNOS_FPK_CERTIFICATE` 提供飞牛开发者 PEM 私钥和证书。包名 `songloft-native` 应在提交上架前核对归属。 [飞牛签名说明](https://developer.fnnas.com/docs/quick-started/app-signing/)

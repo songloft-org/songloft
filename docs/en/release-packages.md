@@ -13,7 +13,7 @@ While signing is unconfigured, dev Bundles are available as artifacts of the cor
 
 ## fnOS (backend repository)
 
-Stable releases provide signed packages. Dev provides unsigned packages for manual installation on test devices.
+The first stable release after v2.13.15 will include FPKs. Both stable and dev releases initially provide unsigned FPKs for manual installation on test devices. fnOS App Center submissions require signed packages.
 
 | Target | Filename |
 | --- | --- |

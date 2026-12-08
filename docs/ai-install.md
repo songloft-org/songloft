@@ -51,7 +51,7 @@ NAS 是家里用来存文件、通常一直开机的设备。用 NAS 或 Docker 
 
 ### 飞牛原生安装
 
-1. 在 [Songloft 正式 Release](https://github.com/songloft-org/songloft/releases/latest) 展开 **Assets**。Intel / AMD 64 位设备找 `songloft-fnos-amd64.fpk`，ARM64 找 `songloft-fnos-arm64.fpk`。让 AI 核实实际发布的文件；缺对应架构的正式包时回到 Docker 路线。
+1. 在 [Songloft 正式 Release](https://github.com/songloft-org/songloft/releases/latest) 展开 **Assets**。Intel / AMD 64 位设备找 `songloft-fnos-amd64.fpk`，ARM64 找 `songloft-fnos-arm64.fpk`。正式 Release 暂以未签名测试包提供 FPK。请 AI 核实实际发布的文件。如果缺少对应架构的 FPK，或设备无法试装，使用 Docker。
 2. 在飞牛「应用中心」选手动安装，上传 FPK，选择存储卷，填写 Songloft 管理员用户名、密码和端口。端口默认是 `58091`，已被占用时可选其他空闲端口。
 3. 在飞牛的 Songloft 应用设置里授权实际的音乐文件夹。只扫描和播放时，读取权限就够。
 4. 点飞牛桌面的 Songloft 图标，用刚设置的账号登录。选中授权目录，点「保存并扫描」。以后可到实际 Songloft 地址的 `/fnos/setup` 更换目录，到飞牛应用设置调整账号、密码或端口。

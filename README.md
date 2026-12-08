@@ -317,7 +317,9 @@ $env:ADMIN_PASSWORD = "your_strong_password"
 
 ### 飞牛 fnOS 原生安装
 
-从 Release 的 Assets 下载与你的飞牛系统匹配的安装包。Intel / AMD 设备选 `songloft-fnos-amd64.fpk`，ARM64 设备选 `songloft-fnos-arm64.fpk`。dev 提供未签名的测试包。 [正式版](https://github.com/songloft-org/songloft/releases/latest) · [dev](https://github.com/songloft-org/songloft/releases/tag/dev)
+首批正式版 FPK 随 v2.13.15 之后的首个正式版本发布。正式版和 dev 都先提供未签名的 FPK，供测试设备手动安装。 [正式版](https://github.com/songloft-org/songloft/releases/latest) · [dev](https://github.com/songloft-org/songloft/releases/tag/dev)
+
+在 Release 的 Assets 中，Intel / AMD 设备选 `songloft-fnos-amd64.fpk`，ARM64 设备选 `songloft-fnos-arm64.fpk`。
 
 1. 在飞牛应用中心手动安装 FPK，选择存储卷，并在向导中设置 Songloft 管理员用户名、密码和服务端口。
 2. 在 Songloft 的应用设置里给已有音乐目录添加访问权限。扫描和播放需要读权限，写标签和下载到曲库需要写权限。
