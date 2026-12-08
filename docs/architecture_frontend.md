@@ -409,16 +409,19 @@ clients/player-flutter/lib/
 | 屏幕类型 | 宽度范围 | 说明 |
 |---------|---------|------|
 | **Mobile** | < 600px | 底部导航 + 迷你播放器 |
-| **Tablet** | 600 - 900px | 底部导航 + 播放器（更宽） |
-| **Desktop** | 900px+ | 侧边导航 + 播放器 |
+| **Tablet** | ≥ 600px 且 < 900px | 侧边导航栏 + 播放器 |
+| **Desktop** | ≥ 900px | 可折叠侧栏 + 播放器 |
+| **Widescreen** | ≥ 900px 且宽高比 > 2.2:1 | Dock 侧栏布局 |
 
 ### 布局架构
 
 ```
 ShellLayout (ShellRoute builder)
 ├── AdaptiveScaffold
-│   ├── Mobile/Tablet: NavigationBar (底部) + MiniPlayer
-│   └── Desktop: NavigationRail (侧边) + DesktopPlayer (底部)
+│   ├── Mobile: 底部导航
+│   ├── Tablet: NavigationRail
+│   ├── Desktop: 可折叠侧栏
+│   └── Widescreen: 左侧 Dock
 └── 内容区域 (GoRouter child)
 ```
 
@@ -553,7 +556,7 @@ SongloftAudioHandler (extends BaseAudioHandler)
 
 ### 平台适配
 
-- **Android**: 前台服务持续运行（`androidStopForegroundOnPause: false`），兼容 HyperOS3 等激进回收策略
+- **Android**: 前台服务持续运行（`androidStopForegroundOnPause: false`），可缓解部分 Android 系统因回收前台服务而导致的播放中断
 - **Android 13+**: 运行时请求通知权限
 - **会话持久化**：原生和 Web Flutter 客户端统一使用 `SharedPreferences`。
 - **音频后端**: 所有原生平台（Win/Linux/macOS/Android/iOS）统一用 `just_audio_media_kit`（libmpv），支持应用内视频画面，无回退（已移除 kill-switch，不再支持回退 AVPlayer/ExoPlayer）

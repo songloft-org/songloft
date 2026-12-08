@@ -181,6 +181,12 @@ Once configured, you can access it at `http://your-domain/songloft/`. The bundle
 
 Apply login rate limiting at the client-facing Nginx entry point. In this example, the backend sees a loopback peer and exempts it from its own limiter. Use a firewall or port binding to keep direct backend access off the public network. When another proxy or CDN is in front of Nginx, configure trusted addresses there so the limit uses the visitor IP.
 
+### Q: How do I restore playlists after moving the music library?
+
+Scan the files in the new library first, then import the playlist JSON in your client’s data settings. Standalone local tracks exported from within the library root carry their full relative paths. Keep the directory structure under the root so the server can match tracks by relative path, file size and duration.
+
+For older backups without relative paths, submit the original library root as `source_music_path` to `POST /api/v1/playlists/import`. Use the same path style as `file_path` in the backup. Import merges playlists with the same name and reports unmatched local tracks and entries already in the target playlist in the skipped count. See the [playlist API](repowiki/API%20接口参考/歌单%20API.md#post-apiv1playlistsimport).
+
 ### Q: How do I change the playlist backup size limit?
 
 Playlist backup import and export share a JSON size limit of 256 MiB by default. Set the positive integer environment variable `SONGLOFT_PLAYLIST_BACKUP_MAX_MIB` and restart the server to adjust it. An oversized backup receives HTTP 413. Allow the corresponding upload size and multipart overhead at any reverse proxy, preferably on the backup import path.
@@ -325,7 +331,7 @@ A: Some radio source sites use Referer / User-Agent hotlink protection, or are b
 - Private addresses remain blocked, and the resource proxy private allowlist does not apply to HLS. Reopen the stream after a server restart to obtain fresh proxy links.
 - Trade-off: **all segments go through the server's bandwidth**, so mind the traffic cost. Turn it off when not needed (it's off by default, in which case the radio `.m3u8` is pulled directly from the source by the client).
 
-### Q: How do I play a live stream with no `.m3u8` suffix, such as Migu IPTV?
+### Q: How do I play a live stream with no `.m3u8` suffix?
 
 When adding or editing a radio station, keep the original stream URL and select **HLS** under **Radio playback mode**. Enable **Video content** to see the picture. The client decodes H.265 (HEVC), so support depends on the device and browser.
 

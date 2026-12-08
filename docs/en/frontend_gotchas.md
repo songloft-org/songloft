@@ -153,4 +153,4 @@ The complete Docker headless Chrome workflow is in [AI Development · Frontend U
 
 - Plugin common assets and theme bridge: `internal/jsplugin/assets/` (`theme.css` / `components.css` / `common.js`), `injectHTMLHead`.
 - Play activity / prefetch transcoding: prefetch transcoding must not be canceled by activating the current song via `playactivity.Activate` (`Activate` skips `CatPrefetch`); otherwise the next track's prefetch ffmpeg is SIGKILLed and playback still transcodes in real time.
-- Sources without duration (e.g. WebDAV): `song.duration=0` makes miot speakers not advance tracks (advancing relies on server-side duration); probe and backfill on import (`RefreshSong` with bounded concurrency after `AddRemoteSongs`).
+- Sources without duration (e.g. WebDAV): `song.duration=0` makes smart speakers not advance tracks (advancing relies on server-side duration); probe and backfill on import (`RefreshSong` with bounded concurrency after `AddRemoteSongs`).

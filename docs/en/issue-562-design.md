@@ -12,7 +12,7 @@ Status: implemented, locally verified and reviewed; the user authorized commit, 
 
 ## 2. Pre-change implementation and constraints
 
-Inspected revisions: main `22cd87edf308b53ad6301e0b8a418bd8a6e784a2`; Lynx `2a18bb57819886a2c9b2c0476bdf51a127f09ae1`; Flutter `59bc9c7def13e73ced81df045cf77e3ce32f0426`; Navidrome `04d87b0d79c880d1e648d056375a680e97d78802`; MIoT `1379528daab3841e7e3ca0edb05d14046ff14a17`.
+Inspected revisions: main `22cd87edf308b53ad6301e0b8a418bd8a6e784a2`; Lynx `2a18bb57819886a2c9b2c0476bdf51a127f09ae1`; Flutter `59bc9c7def13e73ced81df045cf77e3ce32f0426`; Navidrome `04d87b0d79c880d1e648d056375a680e97d78802`; smart speaker plugin `1379528daab3841e7e3ca0edb05d14046ff14a17`.
 
 | Current behavior | Evidence | Design implication |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ Use a fixed allocation order, such as connection ID then remote ID, so repeated 
 
 Show the unique name as the main title, with source tags on a second line or in category navigation; support scrolling long titles. Prioritize source and connection tags when space is limited, with remaining tags in details. Hide recognized internal sync markers from the description UI while preserving their stored values for ownership checks.
 
-No name-related schema migration is needed. Name lookups retain their return types, and MIoT does not need a new duplicate-name selection flow. Existing backup name merging, scanner naming, and built-in favorites rules remain; their independent limitations are outside this change.
+No name-related schema migration is needed. Name lookups retain their return types, and the smart speaker plugin does not need a new duplicate-name selection flow. Existing backup name merging, scanner naming, and built-in favorites rules remain; their independent limitations are outside this change.
 
 Shared tags still need portable backup support: extend the format with definitions and song/playlist bindings, then map them to local IDs on import. Never copy cross-instance `tag:12` references directly. Keep compatibility with old backups without inventing missing definitions; do not write unresolved references. Cross-instance plugin ownership and raw IDs remain subject to the existing backup contract; matching display tags do not establish ownership.
 
@@ -156,7 +156,7 @@ These are the implementation areas based on the current paths. The complete desi
 | Navidrome plugin | `src/sync.ts`, `model.ts`, `main.ts`, relevant configuration UI, `tests/sync.test.mjs` | Source tags, conflict suffixes, stable naming state, preview, and verified managed-name migration |
 | SDK, copy, and generated output | `plugins/toolchain/packages/plugin-sdk/src/global.d.ts`, relevant package versions / lockfiles, client localization resources, `docs/swagger.json`, `swagger.yaml`, `docs.go`, bilingual user documentation | Bridge types, dependency compatibility, copy, API contracts, and verification records |
 
-Add meaningful backend, plugin, and client regressions. Keep the unique-name index, built-in identities, and existing song-tag relationships; add neither `playlist_tag_links` nor a display-name column. This change does not require rewriting MIoT, WebDAV, or TV workflows.
+Add meaningful backend, plugin, and client regressions. Keep the unique-name index, built-in identities, and existing song-tag relationships; add neither `playlist_tag_links` nor a display-name column. This change does not require rewriting the smart speaker plugin, WebDAV, or TV workflows.
 
 ## 8. Implementation order and verification
 

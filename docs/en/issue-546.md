@@ -53,4 +53,4 @@ The Chinese UI was retested with an isolated account and synthetic media: creati
 
 ## Not run
 
-The reporter's Synology, actual Home Assistant / ESPHome firmware, MIoT speakers, and Android/iOS/HarmonyOS/desktop native host builds and devices were not tested. Browser/shared-code checks do not replace those acceptance checks. This batch is authorized for commit, push and a reply to #546, delivering child repositories before parent gitlinks. Formal release and Issue closure are outside authorization. GitHub delivery records govern actual SHAs, CI and the reply.
+The reporter's Synology, actual Home Assistant / ESPHome firmware, smart speakers, and Android/iOS/HarmonyOS/desktop native host builds and devices were not tested. Browser/shared-code checks do not replace those acceptance checks. This batch is authorized for commit, push and a reply to #546, delivering child repositories before parent gitlinks. Formal release and Issue closure are outside authorization. GitHub delivery records govern actual SHAs, CI and the reply.

@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`159899a`](https://github.com/songloft-org/songloft/commit/159899a23cbf680cc6cf545fc11586bdeacf5fa4) - **ci**: 记录 Flutter Windows 依赖下载排查 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`7bfcd38`](https://github.com/songloft-org/songloft/commit/7bfcd38c62e706429eae16ad970f90a1d430be76) - **lessons**: 记录自动下载格式匹配与转码超时经验 *(commit by [@edwinhuish](https://github.com/edwinhuish))*
 - [`e00f919`](https://github.com/songloft-org/songloft/commit/e00f9195ee8c30f0b098655eddeb68b5670b5317) - **ci**: 记录子模块推送检查和 Gradle 缓存经验 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`d22cb6f`](https://github.com/songloft-org/songloft/commit/d22cb6fa750b9cba1429034912c95a3d8723e850) - **miot**: 同步旧版 WebKit 歌单加载排查记录 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`d22cb6f`](https://github.com/songloft-org/songloft/commit/d22cb6fa750b9cba1429034912c95a3d8723e850) - **speaker**: 同步旧版 WebKit 歌单加载排查记录 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`3d751d1`](https://github.com/songloft-org/songloft/commit/3d751d1c864516f2fe6b935aceb3e0b0a37f8352) - **plugin**: 说明 Lynx 非 SIMD 路径与 HTML 插件兼容 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
@@ -86,7 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`03d1630`](https://github.com/songloft-org/songloft/commit/03d1630a88301ebfaa872381a2bec46b1def7e17) - **radio**: 支持音箱 MP3 播放和 FLV 纯音频续流 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`42ab636`](https://github.com/songloft-org/songloft/commit/42ab636aa58558d1a7d84759a2faf37e749d7fb1) - **clients**: 同步 Lynx 元数据重置行修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`5b3e292`](https://github.com/songloft-org/songloft/commit/5b3e292ee37a949660b0143a672e87311c0b437d) - **clients**: 同步 Firefox 插件布局修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`bcbd41c`](https://github.com/songloft-org/songloft/commit/bcbd41c89352644e20df5f686532069340c9de3b) - **plugins**: 同步 MIoT 播放参数兼容 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`bcbd41c`](https://github.com/songloft-org/songloft/commit/bcbd41c89352644e20df5f686532069340c9de3b) - **plugins**: 同步 智能音箱播放参数兼容 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`4f76731`](https://github.com/songloft-org/songloft/commit/4f7673140b14dbed64d8f48d7cb040d7e73735ff) - **radio**: 提前拉取下一段直播流以缩短续流静音 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`5bf65dd`](https://github.com/songloft-org/songloft/commit/5bf65ddf47ed5f104e81e38be51573013f609b18) - **clients**: 同步 Web 插件切换残影修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`52d79e6`](https://github.com/songloft-org/songloft/commit/52d79e661abe45242d2e7947312b32509506f69e) - **radio**: 修复电台播放路径与封面请求 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -96,7 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`5b0e300`](https://github.com/songloft-org/songloft/commit/5b0e3004118b196f893a97ce1f5d4f4decd57014) - **clients**: 同步 Flutter 播放栏状态修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`b5eec98`](https://github.com/songloft-org/songloft/commit/b5eec980c16cc10876bc51e7d534c022787bd5d9) - **clients**: 同步 Lynx 播放定位快捷按钮 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`452c0c7`](https://github.com/songloft-org/songloft/commit/452c0c7998dbb5386ebf5709dda0bfdce67f0823) - **library**: 防止编辑歌曲时覆盖无关文件标签 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`bfd4207`](https://github.com/songloft-org/songloft/commit/bfd420710c908d45319fd745fcceb7668d0e32dc) - **miot**: 同步定时任务日期高亮修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`bfd4207`](https://github.com/songloft-org/songloft/commit/bfd420710c908d45319fd745fcceb7668d0e32dc) - **speaker**: 同步定时任务日期高亮修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`95ec3f6`](https://github.com/songloft-org/songloft/commit/95ec3f6c2543a0b4acbe95545204859465adfbca) - **lynx**: 同步插件页迷你播放栏菜单修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`c43bbb0`](https://github.com/songloft-org/songloft/commit/c43bbb0fa4eb4be144dc87e63eadf15dae3ef34d) - **lynx**: 同步导航依赖修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`98d8b2f`](https://github.com/songloft-org/songloft/commit/98d8b2f221efc5d1893b906dc32d9b42bef0b274) - **web**: 同步 Lynx 启动白屏修复 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -108,15 +108,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`961b0ee`](https://github.com/songloft-org/songloft/commit/961b0ee6f614cf16c3680adb307e163316f5bb26) - update CHANGELOG for v2.13.13 *(commit by [@github-actions[bot]](https://github.com/apps/github-actions))*
 - [`51caf81`](https://github.com/songloft-org/songloft/commit/51caf81a5aa44b7c4f8dc89bf0585bbf17753ad5) - 同步子模块下载文档 [skip ci] *(commit by [@hanxi](https://github.com/hanxi))*
 - [`47458a9`](https://github.com/songloft-org/songloft/commit/47458a95dae6f8e5560814c6c71dc4267bea62f8) - **download**: 统一使用滚动的正式版和 dev 链接 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`285e9a8`](https://github.com/songloft-org/songloft/commit/285e9a8ea3c7e7aab9a48b99a683cc021c4d076e) - **miot**: 同步 X08E 起播失败排查记录 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`285e9a8`](https://github.com/songloft-org/songloft/commit/285e9a8ea3c7e7aab9a48b99a683cc021c4d076e) - **speaker**: 同步 X08E 起播失败排查记录 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
-- [`f7f663f`](https://github.com/songloft-org/songloft/commit/f7f663f2926a13bbb27250ee91162454d1c50845) - **plugins**: 同步 MiOT 延迟停止弹窗修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`f7f663f`](https://github.com/songloft-org/songloft/commit/f7f663f2926a13bbb27250ee91162454d1c50845) - **plugins**: 同步智能音箱插件延迟停止弹窗修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`fd6b2cb`](https://github.com/songloft-org/songloft/commit/fd6b2cb5bebdb70c878a5a94a8736fb08af0a954) - **clients**: 同步 Lynx 插件音效和 SDK 2.25.0 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`1735473`](https://github.com/songloft-org/songloft/commit/1735473ab41256fff525b5ac1a9c4a48fb7df28a) - **clients**: 同步 iOS 音效验收补修 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`3b2813d`](https://github.com/songloft-org/songloft/commit/3b2813d06a097950eb5ce2447bb17484da271ec9) - **plugins**: 同步 MIoT 电台 MP3 入口收敛 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`3b2813d`](https://github.com/songloft-org/songloft/commit/3b2813d06a097950eb5ce2447bb17484da271ec9) - **plugins**: 同步智能音箱插件电台 MP3 入口收敛 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`92f7b12`](https://github.com/songloft-org/songloft/commit/92f7b1232e4702d553f2ae920c7c5f98cb4a1338) - **lynx**: 同步曲库标题栏修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`00162dd`](https://github.com/songloft-org/songloft/commit/00162ddf2763469f0552d4fd195fa5bb11848772) - **plugins**: 同步 MIoT 首页音箱选择修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`00162dd`](https://github.com/songloft-org/songloft/commit/00162ddf2763469f0552d4fd195fa5bb11848772) - **plugins**: 同步智能音箱插件首页音箱选择修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`9812394`](https://github.com/songloft-org/songloft/commit/9812394758be193e056fa4b5a86d3a18e0cc52a7) - **lynx**: 同步曲库搜索补全修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`0ed7f39`](https://github.com/songloft-org/songloft/commit/0ed7f396be4851081ffd35f6b3e7b8bdcee01ee4) - **lynx**: 同步鸿蒙热更新兼容修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`bdea92f`](https://github.com/songloft-org/songloft/commit/bdea92ff3e3d22b43ad11033234636e316f798a6) - **plugins**: 同步智能音箱外部搜索修复 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -124,9 +124,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`258ed2b`](https://github.com/songloft-org/songloft/commit/258ed2b14d3f54558b4ef28c1ab876d88a2fdd90) - **plugins**: 同步智能音箱 v2026.11.23.2 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`3685017`](https://github.com/songloft-org/songloft/commit/36850170877cadb33f99c125c92411243257449e) - **lynx**: 同步全平台依赖升级 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`3b800e4`](https://github.com/songloft-org/songloft/commit/3b800e42d1a28fdf8c80a9b9f6a274cfb09a5cb3) - **lynx**: 同步原生宿主版本校验 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`2b7fa6d`](https://github.com/songloft-org/songloft/commit/2b7fa6d72a38e26c451a63a5abf0dee8be1ee57e) - **plugins**: 同步 MIoT 子模块 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`2b7fa6d`](https://github.com/songloft-org/songloft/commit/2b7fa6d72a38e26c451a63a5abf0dee8be1ee57e) - **plugins**: 同步智能音箱插件子模块 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`de57086`](https://github.com/songloft-org/songloft/commit/de570863dce056ddef5a769e60f4fa70ef169cb9) - **submodules**: 同步 Flutter 投屏修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`a0849e5`](https://github.com/songloft-org/songloft/commit/a0849e5d5f15c48d361063f34006dde018222baf) - **plugins**: 同步 MIoT 子模块 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`a0849e5`](https://github.com/songloft-org/songloft/commit/a0849e5d5f15c48d361063f34006dde018222baf) - **plugins**: 同步智能音箱插件子模块 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`97b8d63`](https://github.com/songloft-org/songloft/commit/97b8d63327041e4cb14f35a05f2ad52f7ab9fdbb) - **plugins**: 同步智能音箱 v2026.11.30.2 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`b3ed580`](https://github.com/songloft-org/songloft/commit/b3ed580f4fd8cea68e6e7a8c4b9cfcbc93b8261b) - **clients**: 同步 Flutter 与 Lynx 客户端发布版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`a58fe65`](https://github.com/songloft-org/songloft/commit/a58fe65c366c2b7c220119c855327b1a1a47e835) - release version 2.13.14 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -157,7 +157,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`336e286`](https://github.com/songloft-org/songloft/commit/336e2867ab94ba33282b5c2650dda3666da1ba9f) - **library**: 全部播放排除电台和有声书 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`e25a43c`](https://github.com/songloft-org/songloft/commit/e25a43c01223b89cd5dd2f74c763269b266bed03) - **player-lynx**: 固定桌面发布包文件名 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`c817931`](https://github.com/songloft-org/songloft/commit/c817931435f19ecb1a5330943bd686c9dc0843c3) - **bundle**: 同步动态监听端口 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`ae2d130`](https://github.com/songloft-org/songloft/commit/ae2d130a1f0c830c166e5d76bfb656ae5a63e4cb) - **miot**: 更新 Android 滑块修复指针 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`ae2d130`](https://github.com/songloft-org/songloft/commit/ae2d130a1f0c830c166e5d76bfb656ae5a63e4cb) - **speaker**: 更新 Android 滑块修复指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`3db64f1`](https://github.com/songloft-org/songloft/commit/3db64f19974ab1b21e9c66f3eb335d9d2e60e3ed) - **lynx**: 更新拖动布局修复指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`7a368e4`](https://github.com/songloft-org/songloft/commit/7a368e4d638fb423e669143bfd5da287d57052e0) - **cover**: 禁用封面 Range 响应 songloft-org/songloft[#586](https://github.com/songloft-org/songloft/pull/586) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`50ee82b`](https://github.com/songloft-org/songloft/commit/50ee82b39f694734f6e5f04125c51fc7ac5e83a8) - **release**: 保持 previous release 测试脚本边界 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -210,14 +210,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`81204e2`](https://github.com/songloft-org/songloft/commit/81204e279428db3565f4c33df176a76f7fbf4514) - **plugins**: 同步智能音箱排障记录 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`3f2554f`](https://github.com/songloft-org/songloft/commit/3f2554fb97adbcb4cefe65eac41d44ff30d4e284) - **submodules**: 同步插件工具链 Lynx 回退页版本化 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`5f5b486`](https://github.com/songloft-org/songloft/commit/5f5b48609dcf4159adb19ed4092bd44d6e466105) - **submodules**: 同步 miot 插件升级 plugin-builder 2.22.0 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`463911f`](https://github.com/songloft-org/songloft/commit/463911fa7c84b9bb8fa5aff83d42bdec3eac2f68) - **submodules**: 同步 MIoT 前端交互优化 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`3c0ef98`](https://github.com/songloft-org/songloft/commit/3c0ef98d19d466e18a771e91277f6f49593d536f) - **submodules**: 同步 MIoT 界面与播放进度修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`d7d5b36`](https://github.com/songloft-org/songloft/commit/d7d5b36f17f9e0cbf0c60b0b4f9c50da99b67529) - **submodules**: 同步 MIoT 玻璃弹层与设备栏修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`a3d32f7`](https://github.com/songloft-org/songloft/commit/a3d32f70544e64686ba6ea570307f12689915cee) - **submodules**: 同步 MIoT Web 歌曲列表快滑修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`463911f`](https://github.com/songloft-org/songloft/commit/463911fa7c84b9bb8fa5aff83d42bdec3eac2f68) - **submodules**: 同步智能音箱插件前端交互优化 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`3c0ef98`](https://github.com/songloft-org/songloft/commit/3c0ef98d19d466e18a771e91277f6f49593d536f) - **submodules**: 同步智能音箱插件界面与播放进度修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`d7d5b36`](https://github.com/songloft-org/songloft/commit/d7d5b36f17f9e0cbf0c60b0b4f9c50da99b67529) - **submodules**: 同步智能音箱插件玻璃弹层与设备栏修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`a3d32f7`](https://github.com/songloft-org/songloft/commit/a3d32f70544e64686ba6ea570307f12689915cee) - **submodules**: 同步智能音箱插件 Web 歌曲列表快滑修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`7665468`](https://github.com/songloft-org/songloft/commit/7665468d2b20ed0885fbf6da501fad23a7321f0a) - **submodules**: 同步 Lynx 歌曲列表和导航启动修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`25a7197`](https://github.com/songloft-org/songloft/commit/25a71974574848770912f99616c0d6242177a058) - **submodules**: 同步 MIoT 单曲循环起播失败修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`25a7197`](https://github.com/songloft-org/songloft/commit/25a71974574848770912f99616c0d6242177a058) - **submodules**: 同步智能音箱插件单曲循环起播失败修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`f75be9e`](https://github.com/songloft-org/songloft/commit/f75be9eaf8a9e4918408b741cc253f03b9e4c4e1) - **submodules**: 同步 Lynx 插件图标冷启动修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`fb2b875`](https://github.com/songloft-org/songloft/commit/fb2b875dd5af746087b1a2e90bdb3f608613e625) - **submodules**: 同步 MIoT 窄屏文字重叠修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`fb2b875`](https://github.com/songloft-org/songloft/commit/fb2b875dd5af746087b1a2e90bdb3f608613e625) - **submodules**: 同步智能音箱插件窄屏文字重叠修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6e6d67b`](https://github.com/songloft-org/songloft/commit/6e6d67b02242688fb119791c4228491a8524edff) - **release**: 将 Bundle 打包迁至客户端仓库 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`9e55202`](https://github.com/songloft-org/songloft/commit/9e552024e141805f60b79879245b98c2349a5102) - **submodules**: 同步客户端最新后端打包流程 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`5b2a57b`](https://github.com/songloft-org/songloft/commit/5b2a57b68520bc7a7b5b870eb551e225d677cf8f) - **submodules**: 同步 Flutter Bundle 接口校验修复 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -228,7 +228,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`b79ba86`](https://github.com/songloft-org/songloft/commit/b79ba86d4bc0f724f2dd92a8818411854042a965) - **clients**: 更新 Lynx 验收记录指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`a64525c`](https://github.com/songloft-org/songloft/commit/a64525caa41eb29ca961daef9fecdc7b6502be31) - **clients**: 更新桌面开发版文档指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`dff636c`](https://github.com/songloft-org/songloft/commit/dff636c8905f0fae717a78a97f40d892d1247a07) - **clients**: 重命名 Flutter 客户端仓库与子模块 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`df29a52`](https://github.com/songloft-org/songloft/commit/df29a528bc70c66d74a68690d2d9c4288086c3ed) - **plugin**: 更新 MIoT 插件 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`df29a52`](https://github.com/songloft-org/songloft/commit/df29a528bc70c66d74a68690d2d9c4288086c3ed) - **plugin**: 更新 智能音箱插件 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6899aaf`](https://github.com/songloft-org/songloft/commit/6899aaf359e8410fb5bc3dfa258da1ff642ff3c9) - **clients**: 同步 Flutter 与 Lynx 客户端发布版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`57a9f6b`](https://github.com/songloft-org/songloft/commit/57a9f6b8f20da1f018154488c8c8f8e6f26885d5) - release version 2.13.13 *(commit by [@hanxi](https://github.com/hanxi))*
 
@@ -262,9 +262,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`ebdbdde`](https://github.com/songloft-org/songloft/commit/ebdbddedde6c47dc3ec8919b9be2f4e88815faab) - 同步中英文文档站并更新 Lynx 修复指针 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
-- [`4df1e97`](https://github.com/songloft-org/songloft/commit/4df1e97b3a7874d08d1d74ce799baa9295b512b4) - **deps**: 更新 MIoT 插件 HD 问答修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`4df1e97`](https://github.com/songloft-org/songloft/commit/4df1e97b3a7874d08d1d74ce799baa9295b512b4) - **deps**: 更新 智能音箱插件 HD 问答修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d5935c4`](https://github.com/songloft-org/songloft/commit/d5935c42d57dce17add89762e5a455a891d39bf0) - **toolchain**: 同步 v2.20.0 及 npm 发布恢复支持 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`6b3f38c`](https://github.com/songloft-org/songloft/commit/6b3f38c923cf15358a1e7156c6290cac9d43b8c2) - **miot**: 同步语音匹配阈值插件 v2026.11.15.1 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`6b3f38c`](https://github.com/songloft-org/songloft/commit/6b3f38c923cf15358a1e7156c6290cac9d43b8c2) - **speaker**: 同步语音匹配阈值插件 v2026.11.15.1 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`7180df3`](https://github.com/songloft-org/songloft/commit/7180df38176ca7b44c1a7d8cf2b3ec269d35ac7d) - **lynx**: 同步插件状态保留与输入事件修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`5e42210`](https://github.com/songloft-org/songloft/commit/5e422105250ee58b0b09ef095076206f32de46d9) - **plugins**: 更新智能音箱 Lynx 版本和 SDK 引用 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`00dbe3c`](https://github.com/songloft-org/songloft/commit/00dbe3c708a3bf194625c554446532fa9e3112ed) - **plugins**: 同步智能音箱节假日数据版本 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -278,7 +278,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`f1c4936`](https://github.com/songloft-org/songloft/commit/f1c4936d5a6dda299dd26cc3178beb61d5e71dce) - **navidrome**: 接入独立同步插件并规范自动发布 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`c686994`](https://github.com/songloft-org/songloft/commit/c686994c13cb4a6611a29ef410b3f13236516158) - **playlist**: 共享标签并优化歌单封面与布局 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`cda7928`](https://github.com/songloft-org/songloft/commit/cda7928858f2e99045f7b76f8f3ba691e10b48da) - **jsplugin**: 广播歌单成员变更并同步客户端收藏 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`4c7550c`](https://github.com/songloft-org/songloft/commit/4c7550ccf1cd3566c6cfa227d8280ee6eb3c6fd3) - **miot**: 同步全部歌曲虚拟歌单插件 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`4c7550c`](https://github.com/songloft-org/songloft/commit/4c7550ccf1cd3566c6cfa227d8280ee6eb3c6fd3) - **speaker**: 同步全部歌曲虚拟歌单插件 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`e879a53`](https://github.com/songloft-org/songloft/commit/e879a5348d78e326397526aa63c06e50d7158711) - **playback**: 增加歌单续播状态与有声书标记 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :bug: Bug Fixes
@@ -286,8 +286,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`2b7c11d`](https://github.com/songloft-org/songloft/commit/2b7c11daea37a0f612e69c81638adc96f4fa06a1) - **jsplugin**: 空闲驱逐保留播放事件订阅并在广播时唤醒被驱逐插件 *(PR [#560](https://github.com/songloft-org/songloft/pull/560) by [@deerwan](https://github.com/deerwan))*
 - [`3c1c93a`](https://github.com/songloft-org/songloft/commit/3c1c93a91d004e467855352a08b49af222057532) - **client**: 同步手机歌曲行排版优化 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`b35fc09`](https://github.com/songloft-org/songloft/commit/b35fc09e52bf4404ba9dfb1e7e999066ae844b1d) - **plugins**: 同步 Navidrome 元数据修复版本 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`22cd87e`](https://github.com/songloft-org/songloft/commit/22cd87edf308b53ad6301e0b8a418bd8a6e784a2) - **miot**: 同步无触发词问答设置说明与发布版本 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`493e02b`](https://github.com/songloft-org/songloft/commit/493e02b37bcd42a120133c515b718580aaad0415) - **miot**: 同步分组起播时差修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`22cd87e`](https://github.com/songloft-org/songloft/commit/22cd87edf308b53ad6301e0b8a418bd8a6e784a2) - **speaker**: 同步无触发词问答设置说明与发布版本 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`493e02b`](https://github.com/songloft-org/songloft/commit/493e02b37bcd42a120133c515b718580aaad0415) - **speaker**: 同步分组起播时差修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6115afb`](https://github.com/songloft-org/songloft/commit/6115afb969ff1f4b7ced0fbe39d223350adb9e5c) - **playback**: 同步大歌单队列分批加载修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`3ad14b4`](https://github.com/songloft-org/songloft/commit/3ad14b4a8aed4b82eb912366ff80212a2947c4b8) - **hls**: 为跨域播放资源生成签名代理链接 *(PR [#567](https://github.com/songloft-org/songloft/pull/567) by [@hanxi](https://github.com/hanxi))*
 
@@ -300,7 +300,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### :wrench: Chores
 - [`518953c`](https://github.com/songloft-org/songloft/commit/518953c4edcc87d73342bf03e0f7cb6b1207e654) - **plugins**: 更新智能音箱 Responses 搜索与连接测试 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`7089a9b`](https://github.com/songloft-org/songloft/commit/7089a9b032591dd305b26e1d22636bc9f6562f8b) - **miot**: 同步 AI 触发词与连续追问修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`7089a9b`](https://github.com/songloft-org/songloft/commit/7089a9b032591dd305b26e1d22636bc9f6562f8b) - **speaker**: 同步 AI 触发词与连续追问修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`25e8a8a`](https://github.com/songloft-org/songloft/commit/25e8a8adbc5e9c622b58993a57f231815115fca9) - **clients**: 同步 Flutter 与 Lynx 客户端发布版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`19fbcab`](https://github.com/songloft-org/songloft/commit/19fbcabfe4cc2fe7bcb6c9d4fa73d6b601bbb1bd) - release version 2.13.10 *(commit by [@hanxi](https://github.com/hanxi))*
 
@@ -339,10 +339,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`ee5d16a`](https://github.com/songloft-org/songloft/commit/ee5d16ab38552ea0416f86a1cf9679e57a3f7a40) - **playlist**: 修正排序验证记录的跨仓库链接 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
-- [`69c9d7c`](https://github.com/songloft-org/songloft/commit/69c9d7c5bc10a1a0f5bae4d94e5c314c717584dd) - **miot**: 更新多音箱 DLNA 插件至 2026.11.1.1 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`80b45c2`](https://github.com/songloft-org/songloft/commit/80b45c2df63b4b72be863839a2d379f65d7aac13) - **miot**: 同步分组 DLNA 和逐目标开关 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`5b90995`](https://github.com/songloft-org/songloft/commit/5b9099547ba292e9022378feb91d0a3c9e41fea0) - **miot**: 同步停止后自动播放调查文档 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`60a237d`](https://github.com/songloft-org/songloft/commit/60a237d4331247909ea15fabdbc1e45fb771c348) - **miot**: 同步全屏播放器歌手提示修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`69c9d7c`](https://github.com/songloft-org/songloft/commit/69c9d7c5bc10a1a0f5bae4d94e5c314c717584dd) - **speaker**: 更新多音箱 DLNA 插件至 2026.11.1.1 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`80b45c2`](https://github.com/songloft-org/songloft/commit/80b45c2df63b4b72be863839a2d379f65d7aac13) - **speaker**: 同步分组 DLNA 和逐目标开关 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`5b90995`](https://github.com/songloft-org/songloft/commit/5b9099547ba292e9022378feb91d0a3c9e41fea0) - **speaker**: 同步停止后自动播放调查文档 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`60a237d`](https://github.com/songloft-org/songloft/commit/60a237d4331247909ea15fabdbc1e45fb771c348) - **speaker**: 同步全屏播放器歌手提示修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`9ac9f4b`](https://github.com/songloft-org/songloft/commit/9ac9f4b3f83a6ad0e7753c444b9bbe8b91268225) - release version 2.13.8 *(commit by [@hanxi](https://github.com/hanxi))*
 
 
@@ -364,14 +364,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :memo: Documentation Changes
 - [`0c56e4b`](https://github.com/songloft-org/songloft/commit/0c56e4b34d5f4b8d832014d255408e7984b361af) - update CHANGELOG for v2.13.5 *(commit by [@github-actions[bot]](https://github.com/apps/github-actions))*
 - [`66ab846`](https://github.com/songloft-org/songloft/commit/66ab8462a5c164106f450e6a065cc52e5edd914d) - **color**: 同步歌词前景色相保留与过渡对比度说明 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`af5a4b3`](https://github.com/songloft-org/songloft/commit/af5a4b3873ba72e9918ddf661da87ae563448d36) - **miot**: 同步闹钟续播调查记录 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`af5a4b3`](https://github.com/songloft-org/songloft/commit/af5a4b3873ba72e9918ddf661da87ae563448d36) - **speaker**: 同步闹钟续播调查记录 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
-- [`52b8ae4`](https://github.com/songloft-org/songloft/commit/52b8ae4ebaa44fb370b23f820d68fa3af547e0e2) - **miot**: 同步自动切歌尾部采样优化 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`52b8ae4`](https://github.com/songloft-org/songloft/commit/52b8ae4ebaa44fb370b23f820d68fa3af547e0e2) - **speaker**: 同步自动切歌尾部采样优化 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`0d66746`](https://github.com/songloft-org/songloft/commit/0d66746f317698ae7280bc244dfa0a17cb3adc48) - **lynx**: 同步功能补齐、MV 字幕与手机桌面小组件 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`9823835`](https://github.com/songloft-org/songloft/commit/9823835ec70a6856feee1dac22fd577b1beb1ea9) - **plugins**: 同步 MIoT 语音定时续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`f0af4fd`](https://github.com/songloft-org/songloft/commit/f0af4fd2817ac240e0203c2001c69d5601c21903) - **plugins**: 同步 MIoT 全零状态设备误判修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`64e1672`](https://github.com/songloft-org/songloft/commit/64e1672d9100eedaf542f600e19dc2e27e580eda) - **plugins**: 同步 MIoT 插件 v2026.10.23.0 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`9823835`](https://github.com/songloft-org/songloft/commit/9823835ec70a6856feee1dac22fd577b1beb1ea9) - **plugins**: 同步智能音箱插件语音定时续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`f0af4fd`](https://github.com/songloft-org/songloft/commit/f0af4fd2817ac240e0203c2001c69d5601c21903) - **plugins**: 同步智能音箱插件全零状态设备误判修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`64e1672`](https://github.com/songloft-org/songloft/commit/64e1672d9100eedaf542f600e19dc2e27e580eda) - **plugins**: 同步 智能音箱插件 v2026.10.23.0 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`09be4af`](https://github.com/songloft-org/songloft/commit/09be4af695afc4fcc4f89b727c3dd9e87f100c0a) - **lynx**: 同步 [#536](https://github.com/songloft-org/songloft/pull/536) 修复与 mini player 按钮对齐 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`bd5ce4e`](https://github.com/songloft-org/songloft/commit/bd5ce4e0334d3805a25f0ff6ac8901cac598b51b) - release version 2.13.6 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`137586f`](https://github.com/songloft-org/songloft/commit/137586f3b75ac382c2437cbe3b6cae32d6ba2c3e) - **clients**: 同步 Flutter 与 Lynx 客户端发布版本 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -380,13 +380,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`0dc276b`](https://github.com/songloft-org/songloft/commit/0dc276bf5c9dea7a391c75c162c074113a826351) - **clients**: 更新 Lynx mini player 更多菜单弹层修复指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`737fcfe`](https://github.com/songloft-org/songloft/commit/737fcfeb0cbcb083a7e35035e0395bb77201d099) - **clients**: 更新 Lynx iOS PWA 状态栏配色修复指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`866fc37`](https://github.com/songloft-org/songloft/commit/866fc377c43561ba1ad8addb4cb22e96aa53f990) - **plugins**: 同步音箱音量步进按钮版本 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`ccfcdf9`](https://github.com/songloft-org/songloft/commit/ccfcdf92426969dbc489876057978eddc7b24736) - **miot**: 同步设备默认全选版本 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`ccfcdf9`](https://github.com/songloft-org/songloft/commit/ccfcdf92426969dbc489876057978eddc7b24736) - **speaker**: 同步设备默认全选版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`041d34d`](https://github.com/songloft-org/songloft/commit/041d34d7e9387b60ed8126022071f731a7268aa6) - **plugins**: 更新智能音箱独立歌曲续播版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`fa66bce`](https://github.com/songloft-org/songloft/commit/fa66bce724df68ab6df2dfc36687522751de3ebd) - **player**: 同步中断恢复候选补丁 (Ref songloft-org/songloft-player[#52](https://github.com/songloft-org/songloft/pull/52)) *(commit by [@hanxi](https://github.com/hanxi))*
-- [`aa24184`](https://github.com/songloft-org/songloft/commit/aa24184d4fe460144f1b13d72290cc7034c40b22) - **miot**: 同步百炼联网搜索插件版本 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`aa24184`](https://github.com/songloft-org/songloft/commit/aa24184d4fe460144f1b13d72290cc7034c40b22) - **speaker**: 同步百炼联网搜索插件版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`b4ceafa`](https://github.com/songloft-org/songloft/commit/b4ceafab36c6d6ec6e29df260f95a081f8c0acd5) - **lynx**: 同步歌单分页与鼠标滚动修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`5c15214`](https://github.com/songloft-org/songloft/commit/5c15214b3274bf2a00677ee98b379a8dcdd76820) - **clients**: 同步精简发布说明与安装入口 (Ref songloft-org/songloft-player[#53](https://github.com/songloft-org/songloft/pull/53)) *(commit by [@hanxi](https://github.com/hanxi))*
-- [`d4602dc`](https://github.com/songloft-org/songloft/commit/d4602dccde3dedbf244424425f73c082fa1c94bb) - **miot**: 同步自定义 AI 请求头修复版本 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`d4602dc`](https://github.com/songloft-org/songloft/commit/d4602dccde3dedbf244424425f73c082fa1c94bb) - **speaker**: 同步自定义 AI 请求头修复版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`b3ba2ed`](https://github.com/songloft-org/songloft/commit/b3ba2edf712ec0c3fc510e009a508e5311d13413) - **clients**: 同步 Flutter 与 Lynx 客户端发布版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`deaf634`](https://github.com/songloft-org/songloft/commit/deaf6342e0bac964eb8db7ddcb9ff825575b85b7) - release version 2.13.7 *(commit by [@hanxi](https://github.com/hanxi))*
 
@@ -416,7 +416,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`f9c17dc`](https://github.com/songloft-org/songloft/commit/f9c17dc9ee6a98652a929c238be142e2b33fd817) - **release**: 补齐失败版本遗漏的变更记录并修正日志起点 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`aedbe1e`](https://github.com/songloft-org/songloft/commit/aedbe1e53846b4c31197b3ccd0f4d839a7e2f617) - **player**: 同步大播放队列性能修复 [#525](https://github.com/songloft-org/songloft/pull/525) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`83783fb`](https://github.com/songloft-org/songloft/commit/83783fb053ce65a2294df0fe5c6a32a4bcff36a8) - **player**: 同步 Lynx 大播放队列性能修复 [#525](https://github.com/songloft-org/songloft/pull/525) *(commit by [@hanxi](https://github.com/hanxi))*
-- [`389c80c`](https://github.com/songloft-org/songloft/commit/389c80c4cc361b5c8a77f930492800109b9bf4d1) - **miot**: 同步三秒整点报时探测插件 [#481](https://github.com/songloft-org/songloft/pull/481) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`389c80c`](https://github.com/songloft-org/songloft/commit/389c80c4cc361b5c8a77f930492800109b9bf4d1) - **speaker**: 同步三秒整点报时探测插件 [#481](https://github.com/songloft-org/songloft/pull/481) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`12d77f4`](https://github.com/songloft-org/songloft/commit/12d77f463723d7871b9c895d6b149eabdcb7346e) - **build**: 同步 Lynx Web 归档校验修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`eebd27d`](https://github.com/songloft-org/songloft/commit/eebd27d84577ca2de037b6b7db176b13d48c91c6) - **build**: 仅为 Go 嵌入启用前端 base 标签 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`a1d01de`](https://github.com/songloft-org/songloft/commit/a1d01de31d93ecabe908b73d0740576a9f57a753) - **web**: 同步安卓 Chrome 输入与底栏修复 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -433,9 +433,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`5665e96`](https://github.com/songloft-org/songloft/commit/5665e968f4249883178844b09948a43d338aeeaa) - **agents**: 精简入口并外移专题细节至 docs *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
-- [`483ea6f`](https://github.com/songloft-org/songloft/commit/483ea6f7a458d6adf05437dc6e45c69c10f70269) - **miot**: 同步识别失败提示修复至 v2026.10.16.1（Ref [#526](https://github.com/songloft-org/songloft/pull/526)） *(commit by [@hanxi](https://github.com/hanxi))*
-- [`8a58673`](https://github.com/songloft-org/songloft/commit/8a58673d3fef26080f5f12af066cc37d4805c592) - **miot**: 同步 TTS 超时修复与 v2026.10.16.2（Ref songloft-org/songloft-plugin-miot[#119](https://github.com/songloft-org/songloft/pull/119)） *(commit by [@hanxi](https://github.com/hanxi))*
-- [`58e120a`](https://github.com/songloft-org/songloft/commit/58e120a60a9419b4b831f6704999afcabc441a36) - **miot**: 同步项目地址修复与 v2026.10.16.3（Ref songloft-org/songloft-plugin-miot[#119](https://github.com/songloft-org/songloft/pull/119)） *(commit by [@hanxi](https://github.com/hanxi))*
+- [`483ea6f`](https://github.com/songloft-org/songloft/commit/483ea6f7a458d6adf05437dc6e45c69c10f70269) - **speaker**: 同步识别失败提示修复至 v2026.10.16.1（Ref [#526](https://github.com/songloft-org/songloft/pull/526)） *(commit by [@hanxi](https://github.com/hanxi))*
+- [`8a58673`](https://github.com/songloft-org/songloft/commit/8a58673d3fef26080f5f12af066cc37d4805c592) - **speaker**: 同步 TTS 超时修复与 v2026.10.16.2（Ref songloft-org/songloft-plugin-miot[#119](https://github.com/songloft-org/songloft/pull/119)） *(commit by [@hanxi](https://github.com/hanxi))*
+- [`58e120a`](https://github.com/songloft-org/songloft/commit/58e120a60a9419b4b831f6704999afcabc441a36) - **speaker**: 同步项目地址修复与 v2026.10.16.3（Ref songloft-org/songloft-plugin-miot[#119](https://github.com/songloft-org/songloft/pull/119)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d59b12e`](https://github.com/songloft-org/songloft/commit/d59b12e373525e5dea546ba6531931a01af42c8e) - **player**: 同步封面背景辅助功能说明（Ref [#523](https://github.com/songloft-org/songloft/pull/523)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`07d0c0a`](https://github.com/songloft-org/songloft/commit/07d0c0a986c54c082e841de31b3fd24d8a9b14f3) - **player**: 更新客户端指针至 e49f245 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`32ca05c`](https://github.com/songloft-org/songloft/commit/32ca05ccab18a68133ab1ccb776460610c835726) - **plugins**: 更新 miot 插件指针至 53f3840 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -460,17 +460,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :bug: Bug Fixes
 - [`85a5137`](https://github.com/songloft-org/songloft/commit/85a5137730ceb8253f7f28702624a2dce9f17d8e) - **jsplugin**: 同步玻璃辅助功能偏好与客户端子模块 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`b769236`](https://github.com/songloft-org/songloft/commit/b769236b93ccadc3cf4f486248c935b9854ea4e7) - **jsplugin**: 更新智能音箱插件以支持简繁体匹配 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`82a64ea`](https://github.com/songloft-org/songloft/commit/82a64ea7d1e57f650881010c5d07a00ae9a95b58) - **jsplugin**: 更新 MIot 子模块以修复提前切歌 ([#495](https://github.com/songloft-org/songloft/issues/495)) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`82a64ea`](https://github.com/songloft-org/songloft/commit/82a64ea7d1e57f650881010c5d07a00ae9a95b58) - **jsplugin**: 更新智能音箱插件子模块以修复提前切歌 ([#495](https://github.com/songloft-org/songloft/issues/495)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`32ff4ca`](https://github.com/songloft-org/songloft/commit/32ff4ca8002d898fdf79012772610e2c8e45f3f1) - **jsruntime**: 修复定时器句柄复用导致的插件监听停滞 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`015391e`](https://github.com/songloft-org/songloft/commit/015391ed52904b08b77874bbeabb9ecf588bb821) - **config**: 修复未设置配置时反复输出警告的问题 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`899664b`](https://github.com/songloft-org/songloft/commit/899664bb412e940ca58d8f65789f6c3a6cb8605c) - **play**: 补充 Range 诊断并同步 MIoT 续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`8867c86`](https://github.com/songloft-org/songloft/commit/8867c863f46c2729038d2228fa5f3d51a751c9ec) - **miot**: 更新切歌与打断续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`c71b59f`](https://github.com/songloft-org/songloft/commit/c71b59f77bbb0755522d3a5c9148afe892c043f5) - **miot**: 同步曲末停止后切歌等待修复 [#495](https://github.com/songloft-org/songloft/issues/495) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`899664b`](https://github.com/songloft-org/songloft/commit/899664bb412e940ca58d8f65789f6c3a6cb8605c) - **play**: 补充 Range 诊断并同步智能音箱插件续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`8867c86`](https://github.com/songloft-org/songloft/commit/8867c863f46c2729038d2228fa5f3d51a751c9ec) - **speaker**: 更新切歌与打断续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`c71b59f`](https://github.com/songloft-org/songloft/commit/c71b59f77bbb0755522d3a5c9148afe892c043f5) - **speaker**: 同步曲末停止后切歌等待修复 [#495](https://github.com/songloft-org/songloft/issues/495) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`8a53dc7`](https://github.com/songloft-org/songloft/commit/8a53dc79b8359f0300a719fe73ce748dacdbb357) - **player**: 同步 Windows WebView2 位置通知与测试包诊断工具 [#499](https://github.com/songloft-org/songloft/issues/499) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`9dc1d85`](https://github.com/songloft-org/songloft/commit/9dc1d852fbd360e145c034f4468139ba65679ec7) - **clients**: 同步退出、通知与滑块修复（Ref [#520](https://github.com/songloft-org/songloft/issues/520)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`9e380ed`](https://github.com/songloft-org/songloft/commit/9e380ed70f0445742141c36a07fca4ba709108a0) - **jsplugin**: 停止插件时等待字节码缓存写入完成 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`ca01cdf`](https://github.com/songloft-org/songloft/commit/ca01cdface852acdf31a32b992a5b54b2e44d73f) - **playlist**: 修正歌单拼音排序 [#524](https://github.com/songloft-org/songloft/pull/524) *(commit by [@hanxi](https://github.com/hanxi))*
-- [`bafbe5c`](https://github.com/songloft-org/songloft/commit/bafbe5cb8f9123de5724e9e7573bcc5d37914354) - **miot**: 同步整点报时续播加速插件 v2026.10.15.7（Ref [#481](https://github.com/songloft-org/songloft/pull/481)） *(commit by [@hanxi](https://github.com/hanxi))*
+- [`bafbe5c`](https://github.com/songloft-org/songloft/commit/bafbe5cb8f9123de5724e9e7573bcc5d37914354) - **speaker**: 同步整点报时续播加速插件 v2026.10.15.7（Ref [#481](https://github.com/songloft-org/songloft/pull/481)） *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :white_check_mark: Tests
 - [`cffffe3`](https://github.com/songloft-org/songloft/commit/cffffe39a05f32df6651e3e47acefb4692b8b533) - **jsplugin**: 用就绪握手稳定 WebSocket 并发回归（Ref [#520](https://github.com/songloft-org/songloft/pull/520)） *(commit by [@hanxi](https://github.com/hanxi))*
@@ -482,7 +482,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`e251973`](https://github.com/songloft-org/songloft/commit/e25197337b007a924abeefef86b5dca65f7217cb) - **ai**: 补齐关联 Issue 推送后的回复确认流程 [#495](https://github.com/songloft-org/songloft/issues/495) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`83c16cb`](https://github.com/songloft-org/songloft/commit/83c16cbe8ffdb3fbb5312cffa8fe24c54bc0f55a) - **clients**: 添加社区桌面客户端 Songloft Desktop 入口 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6d8e6a6`](https://github.com/songloft-org/songloft/commit/6d8e6a685eea4b3e7958b138211dd34e0ae80533) - **ai**: 记录插件后台缓存与测试清理竞态 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`5c5b1f7`](https://github.com/songloft-org/songloft/commit/5c5b1f7027704696e0abcc016c73fcacef309810) - **miot**: 同步循环播放调查与复测记录（Ref [#495](https://github.com/songloft-org/songloft/issues/495)） *(commit by [@hanxi](https://github.com/hanxi))*
+- [`5c5b1f7`](https://github.com/songloft-org/songloft/commit/5c5b1f7027704696e0abcc016c73fcacef309810) - **speaker**: 同步循环播放调查与复测记录（Ref [#495](https://github.com/songloft-org/songloft/issues/495)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`7d2ecb7`](https://github.com/songloft-org/songloft/commit/7d2ecb7197adceadbd87eb0f7d041675191c45cb) - **site**: 更新官方客户端入口并校正双语文档漂移 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`9d008b8`](https://github.com/songloft-org/songloft/commit/9d008b8026abb56a2ee3aae29f71017460bcc1af) - **ai**: 精简规范入口并修复文档侧栏扫描范围 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`91c23df`](https://github.com/songloft-org/songloft/commit/91c23df883b1e0f60575702b95196aabb539b63c) - **lessons**: 记录跨仓库统一发布契约与 gitlink 顺序经验 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -493,15 +493,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :wrench: Chores
 - [`29c8a2a`](https://github.com/songloft-org/songloft/commit/29c8a2a80d9022aae20813d652e84d459910372f) - update songloft-plugin-downloader submodule (fix defineProps ReferenceError) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`1d98aff`](https://github.com/songloft-org/songloft/commit/1d98aff8320c92269aedae422b4645719ca97994) - **player-lynx**: 同步液态玻璃优化子模块 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`398c575`](https://github.com/songloft-org/songloft/commit/398c575b80778a23be2bc2554a928fcadcc522b3) - **miot**: 同步合并发版后的播放器修复提交 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`398c575`](https://github.com/songloft-org/songloft/commit/398c575b80778a23be2bc2554a928fcadcc522b3) - **speaker**: 同步合并发版后的播放器修复提交 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`ecfdf90`](https://github.com/songloft-org/songloft/commit/ecfdf90a32128d50664458e40e1f4f54415b8dc6) - **player**: 同步液态玻璃优化的前端子模块 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`4d0e33f`](https://github.com/songloft-org/songloft/commit/4d0e33f7109ba61092105aef4c2a2e2f5ed738e3) - **lynx**: 同步 Android 胶囊玻璃材质修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`9945b13`](https://github.com/songloft-org/songloft/commit/9945b132b5fc93d75ec847aec85a67b9d1791569) - **plugins**: 同步 MIoT AI 口令分析兼容性修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`a2931c0`](https://github.com/songloft-org/songloft/commit/a2931c0a4019f1f695f4dfe59f69e46bd76fc452) - **plugins**: 同步 MIoT 语音续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`9945b13`](https://github.com/songloft-org/songloft/commit/9945b132b5fc93d75ec847aec85a67b9d1791569) - **plugins**: 同步智能音箱插件 AI 口令分析兼容性修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`a2931c0`](https://github.com/songloft-org/songloft/commit/a2931c0a4019f1f695f4dfe59f69e46bd76fc452) - **plugins**: 同步智能音箱插件语音续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`f42f2b9`](https://github.com/songloft-org/songloft/commit/f42f2b934ced59c52282c253821b9fc36d08d451) - **lynx**: 同步液态玻璃显示与切换动画修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`0b3b1ac`](https://github.com/songloft-org/songloft/commit/0b3b1ac62aae27b8436ce3d070060599bed5a0db) - **player**: 更新客户端以支持 Android 自定义缓存目录 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`f695aac`](https://github.com/songloft-org/songloft/commit/f695aacd0dcbfbfa6a6fe3f3472cfd9078a27ddb) - **player**: 同步下一首播放与随机历史回退功能 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`74b8426`](https://github.com/songloft-org/songloft/commit/74b8426c1ae8c727cd7ab9dfd9ec3c10b8557ff1) - **plugins**: 同步 MIoT 整点报时续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`74b8426`](https://github.com/songloft-org/songloft/commit/74b8426c1ae8c727cd7ab9dfd9ec3c10b8557ff1) - **plugins**: 同步智能音箱插件整点报时续播修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`9702d27`](https://github.com/songloft-org/songloft/commit/9702d27ea4b011c8ad4aed20239b73db809bb92a) - **player-lynx**: 同步弹窗与播放列表玻璃背景修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`afccb15`](https://github.com/songloft-org/songloft/commit/afccb1599e13bfe5099761f036a6de003b4c5f7c) - **player**: 更新插件导航设置子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`7d46a02`](https://github.com/songloft-org/songloft/commit/7d46a0224138d25bb9c54a4cc940e325158d9d14) - **lynx**: 同步 Android 缓存目录支持 ([#510](https://github.com/songloft-org/songloft/issues/510)) *(commit by [@hanxi](https://github.com/hanxi))*
@@ -513,28 +513,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`e29a666`](https://github.com/songloft-org/songloft/commit/e29a666c9733e5ddf35d8015b3d51bc76eee5cdd) - **clients**: 同步导航与插件设置优化 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`0cdf164`](https://github.com/songloft-org/songloft/commit/0cdf164537fdc65471538be64938500cac65d016) - **lynx**: 同步发版提交记录与双语说明 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`5262d3f`](https://github.com/songloft-org/songloft/commit/5262d3f9ca991e95673f13fec1dee96bcf70e564) - **lynx**: 同步 Shell 发版入口 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`0313e11`](https://github.com/songloft-org/songloft/commit/0313e1164cc1dfecaf6a76c2e29c8ecd39d2dcf3) - **miot**: 同步语音口令匹配修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`abeb82e`](https://github.com/songloft-org/songloft/commit/abeb82e1b45ddd853ced0ef4619df22f0ec882eb) - **miot**: 同步小爱回答中断接口插件 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`0313e11`](https://github.com/songloft-org/songloft/commit/0313e1164cc1dfecaf6a76c2e29c8ecd39d2dcf3) - **speaker**: 同步语音口令匹配修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`abeb82e`](https://github.com/songloft-org/songloft/commit/abeb82e1b45ddd853ced0ef4619df22f0ec882eb) - **speaker**: 同步智能音箱插件的语音回答中断接口 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`3b892ab`](https://github.com/songloft-org/songloft/commit/3b892abed0dfb17f9be54117fca0df5770098b06) - **submodules**: 同步 miot 播放器修复与客户端返回键支持 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`e31f394`](https://github.com/songloft-org/songloft/commit/e31f39496c135b9875862bd2a7637d7f0fb86fe2) - **submodules**: 同步 Lynx 与 MIoT 返回键适配 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`e31f394`](https://github.com/songloft-org/songloft/commit/e31f39496c135b9875862bd2a7637d7f0fb86fe2) - **submodules**: 同步 Lynx 与智能音箱插件返回键适配 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d81a1c2`](https://github.com/songloft-org/songloft/commit/d81a1c2469ef980302f16555094fc0d129edecea) - **lynx**: 同步更新说明 Markdown 渲染修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`2d1bc63`](https://github.com/songloft-org/songloft/commit/2d1bc63106566fd8e34b3ca07c1e4e12a92072a2) - **clients**: 同步歌曲信息选择复制功能 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`32b0b5c`](https://github.com/songloft-org/songloft/commit/32b0b5c0bf9758252524b99e1e1fbddc564fb60d) - **player-lynx**: 更新 iOS 后台播放修正的子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`7afba8e`](https://github.com/songloft-org/songloft/commit/7afba8e0e63058edff2335f577632402e0158ace) - **player-lynx**: 同步 Android 与后端更新说明渲染修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`ae9b54e`](https://github.com/songloft-org/songloft/commit/ae9b54ee0f56abc525ec8b2d00798e493f399156) - **player-lynx**: 同步更新说明跨平台验证记录 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`a270fc3`](https://github.com/songloft-org/songloft/commit/a270fc301b17483c4a2b93a7c94ae8394522c64e) - **miot**: 同步 TTS 记录去重与重播修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`a270fc3`](https://github.com/songloft-org/songloft/commit/a270fc301b17483c4a2b93a7c94ae8394522c64e) - **speaker**: 同步 TTS 记录去重与重播修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`106138f`](https://github.com/songloft-org/songloft/commit/106138f27c2afb572b0e9f4546461da2d891b312) - **ai**: 建立连续开发与跨仓库经验复盘流程 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`540bf0c`](https://github.com/songloft-org/songloft/commit/540bf0c76f87f08ba54dec1573cf9922126ad68c) - **miot**: 同步 v2026.10.14 发布指针 [#495](https://github.com/songloft-org/songloft/issues/495) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`540bf0c`](https://github.com/songloft-org/songloft/commit/540bf0c76f87f08ba54dec1573cf9922126ad68c) - **speaker**: 同步 v2026.10.14 发布指针 [#495](https://github.com/songloft-org/songloft/issues/495) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`85eb97b`](https://github.com/songloft-org/songloft/commit/85eb97bcb7446b6940e850ed956907081b4c330c) - **submodules**: 同步 Lynx 后端更新修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`6a526cd`](https://github.com/songloft-org/songloft/commit/6a526cdcc349f608e6261f36760c9f503baaa7a9) - **miot**: 同步 AI 对话等待反馈与页面提示修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`7ed18c7`](https://github.com/songloft-org/songloft/commit/7ed18c72a29ddb97cae360dbc29fe66a4d599f1d) - **miot**: 同步打断后续播与自动切歌修复 [#481](https://github.com/songloft-org/songloft/issues/481) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`6a526cd`](https://github.com/songloft-org/songloft/commit/6a526cdcc349f608e6261f36760c9f503baaa7a9) - **speaker**: 同步 AI 对话等待反馈与页面提示修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`7ed18c7`](https://github.com/songloft-org/songloft/commit/7ed18c72a29ddb97cae360dbc29fe66a4d599f1d) - **speaker**: 同步打断后续播与自动切歌修复 [#481](https://github.com/songloft-org/songloft/issues/481) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6b050ff`](https://github.com/songloft-org/songloft/commit/6b050ff34c52f8140063e373319692814b030ec0) - **clients**: 同步歌词页常亮配置 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`7ef494e`](https://github.com/songloft-org/songloft/commit/7ef494e7915624d614cb5303fffabd72421f21fc) - **miot**: 同步播放恢复修复与 v2026.10.15 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`7ef494e`](https://github.com/songloft-org/songloft/commit/7ef494e7915624d614cb5303fffabd72421f21fc) - **speaker**: 同步播放恢复修复与 v2026.10.15 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`bf1612b`](https://github.com/songloft-org/songloft/commit/bf1612be90ac83809f57aad963587a4ec5944456) - **plugins**: 同步文档免打包规则和验证经验（Ref [#519](https://github.com/songloft-org/songloft/issues/519)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`bc36e20`](https://github.com/songloft-org/songloft/commit/bc36e201574eae04da40e4905105c38ed3041ee2) - **plugins**: 同步旧 WebView 设置滚动修复 [#519](https://github.com/songloft-org/songloft/issues/519) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6e35ee7`](https://github.com/songloft-org/songloft/commit/6e35ee7d9c87d119c61b7e7c92546b92f004f35d) - **plugins**: 同步歌手和歌单外部搜索回退修复（Ref [#522](https://github.com/songloft-org/songloft/issues/522)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`c2ecbf9`](https://github.com/songloft-org/songloft/commit/c2ecbf9f924528b75106daa56f1cfe087f91377f) - release version 2.13.2 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`3bbea95`](https://github.com/songloft-org/songloft/commit/3bbea95fa9eba7519eed1e4e000123923d78e3b4) - **miot**: 同步 v2026.10.15.5 自动切歌修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`3bbea95`](https://github.com/songloft-org/songloft/commit/3bbea95fa9eba7519eed1e4e000123923d78e3b4) - **speaker**: 同步 v2026.10.15.5 自动切歌修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`8252cb7`](https://github.com/songloft-org/songloft/commit/8252cb762e8363283a860c3a091748a0aadb4b02) - **player**: 同步通知播放控件图标优化（Ref [#520](https://github.com/songloft-org/songloft/pull/520)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`9b5ffd9`](https://github.com/songloft-org/songloft/commit/9b5ffd96cdd156cfd12b170a6df02eff5aa0f5f1) - **plugins**: 同步 AI 失败提示与搜索空白回退修复（Ref [#522](https://github.com/songloft-org/songloft/pull/522)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`190c32c`](https://github.com/songloft-org/songloft/commit/190c32c1768a88678edea3de5b1b94c40108c95d) - **clients**: 同步 Flutter 与 Lynx 客户端发布版本 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -547,22 +547,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### :bug: Bug Fixes
 - [`76ae4d3`](https://github.com/songloft-org/songloft/commit/76ae4d3217c6e2a6c85a07c6ffe646340f253a02) - **hls**: seek 流增加 Content-Length 与 Range 支持 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`5670554`](https://github.com/songloft-org/songloft/commit/5670554fa014858b75abab323943554199197309) - **jsplugin**: 同步 MIoT 对话轮询修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`5670554`](https://github.com/songloft-org/songloft/commit/5670554fa014858b75abab323943554199197309) - **jsplugin**: 同步智能音箱插件对话轮询修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`fb0d644`](https://github.com/songloft-org/songloft/commit/fb0d644c92b514e06b357b0c4ed83803b769527a) - **lynx**: 同步安卓通知栏歌词修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`8797dc3`](https://github.com/songloft-org/songloft/commit/8797dc32abac78ffd386c59d0c13bde184ed4e5d) - **jsplugin**: 更新 MIoT 切歌复播修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`5479a2d`](https://github.com/songloft-org/songloft/commit/5479a2dbab49c35563b6c962b60d1b49360ae83b) - **miot**: 同步语音序号口令误匹配修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`7503495`](https://github.com/songloft-org/songloft/commit/7503495707cd318dd2c72b037fd0151e17c29d7b) - **miot**: 同步播放失败标记恢复修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`69bd9e5`](https://github.com/songloft-org/songloft/commit/69bd9e51417bd68e7f29f26d6ec6d02480d9b95a) - **jsplugin**: 同步 MIoT 后台返回后状态恢复修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`8797dc3`](https://github.com/songloft-org/songloft/commit/8797dc32abac78ffd386c59d0c13bde184ed4e5d) - **jsplugin**: 更新智能音箱插件切歌复播修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`5479a2d`](https://github.com/songloft-org/songloft/commit/5479a2dbab49c35563b6c962b60d1b49360ae83b) - **speaker**: 同步语音序号口令误匹配修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`7503495`](https://github.com/songloft-org/songloft/commit/7503495707cd318dd2c72b037fd0151e17c29d7b) - **speaker**: 同步播放失败标记恢复修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`69bd9e5`](https://github.com/songloft-org/songloft/commit/69bd9e51417bd68e7f29f26d6ec6d02480d9b95a) - **jsplugin**: 同步智能音箱插件后台返回后状态恢复修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`ea4f258`](https://github.com/songloft-org/songloft/commit/ea4f258fa0de78174d6081c48d4455dd66edf902) - **jsplugin**: 同步 Lynx Android 插件前台恢复修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`e3d837b`](https://github.com/songloft-org/songloft/commit/e3d837b0437488e68893adb217d0da91474f84a6) - **miot**: 更新插件以修复继续播放单曲循环 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`e3d837b`](https://github.com/songloft-org/songloft/commit/e3d837b0437488e68893adb217d0da91474f84a6) - **speaker**: 更新插件以修复继续播放单曲循环 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`81ea9a5`](https://github.com/songloft-org/songloft/commit/81ea9a50f1e92f42fd23cab0977f5af416abb11c) - **dlna**: 同步投屏接收兼容与客户端控制修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d4cd66b`](https://github.com/songloft-org/songloft/commit/d4cd66b1731e0fbb5d65836d43234e55ec6ac40c) - **jsplugin**: 修复客户端断开后的插件激活 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`395ff17`](https://github.com/songloft-org/songloft/commit/395ff171632c4597c74a4c5ec66f73fd325b19e1) - **docs**: 补齐落地页路由器安装入口 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`b4460b4`](https://github.com/songloft-org/songloft/commit/b4460b4288bbcd8eb8233a4efd6cfc88e8626d87) - **clients**: 同步投屏修复与错误日志优化 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`38631c2`](https://github.com/songloft-org/songloft/commit/38631c2f9e97991fa6e1d60b1c512407ef0ee43c) - **lynx**: 同步 Android 原生插件加载与恢复验收 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`ddd5669`](https://github.com/songloft-org/songloft/commit/ddd56692ff9f646a92371c0f776ff66c6b981416) - **web**: 修复子路径部署时静态资源前缀丢失 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`aa59317`](https://github.com/songloft-org/songloft/commit/aa5931773b71abfbdacf2b34fa1c3ba4d3761ef9) - **metadata**: 同步 MP3 时长精度与 MIoT 尾部切歌修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`4dd7ef4`](https://github.com/songloft-org/songloft/commit/4dd7ef40ef97a884ce51e87d1286df7813d5426e) - **miot**: 同步歌曲搜索状态修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`aa59317`](https://github.com/songloft-org/songloft/commit/aa5931773b71abfbdacf2b34fa1c3ba4d3761ef9) - **metadata**: 同步 MP3 时长精度与智能音箱插件尾部切歌修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`4dd7ef4`](https://github.com/songloft-org/songloft/commit/4dd7ef40ef97a884ce51e87d1286df7813d5426e) - **speaker**: 同步歌曲搜索状态修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`0dadaba`](https://github.com/songloft-org/songloft/commit/0dadabafc5ff7110eef2cea9ef301eccb54ee4ce) - **jsplugin**: 同步客户端跨仓库发布包支持和开发文档 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`09043ab`](https://github.com/songloft-org/songloft/commit/09043ab132b3eb18048cc152332fd75c54b9696c) - **jsplugin**: 同步根清单空哈希兼容和开发文档 *(commit by [@hanxi](https://github.com/hanxi))*
 
@@ -581,7 +581,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`8d44742`](https://github.com/songloft-org/songloft/commit/8d447423bccebcf22460fda58e55950986b4d8a2) - **clients**: 同步两端插件管理入口改进 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`f9a8c21`](https://github.com/songloft-org/songloft/commit/f9a8c21d5600da5e949a427ed4f2f9acd647140e) - **player**: 同步商店无限滚动与底部导航避让修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`28c899b`](https://github.com/songloft-org/songloft/commit/28c899bbdf5e724e94a40d2cbe736ffe2a3d909e) - **lynx**: 同步弹窗布局修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`724b420`](https://github.com/songloft-org/songloft/commit/724b420ad8fd29f3a22651a0372cd886f74b6e15) - **plugins**: 更新 MIot 提前切歌修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`724b420`](https://github.com/songloft-org/songloft/commit/724b420ad8fd29f3a22651a0372cd886f74b6e15) - **plugins**: 更新智能音箱插件提前切歌修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`782a31a`](https://github.com/songloft-org/songloft/commit/782a31a5204bf4b9c141b7176c51e21c0ff9db0d) - **plugins**: 同步 miot 定时任务日志时间修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`eaa1ad2`](https://github.com/songloft-org/songloft/commit/eaa1ad25eeae4701209483e961ccc50fdd967805) - **plugins**: 更新 miot 子模块修复 DLNA 投屏 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`443dc3b`](https://github.com/songloft-org/songloft/commit/443dc3bdde76451f2ca1072bb3bf558971c21b4b) - **player**: 更新客户端子模块以同步 Windows WebView 窗口位置 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -608,14 +608,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`dbdfa6f`](https://github.com/songloft-org/songloft/commit/dbdfa6f69b8b23f51ccf89c7a4431980de84fcd8) - **lynx**: 同步 Web 子路径修复与交付记录 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`96eb82b`](https://github.com/songloft-org/songloft/commit/96eb82bf0327eb0e7bcbd9fba635166b64caa419) - **lynx**: 同步 Android 暂停定位修复与锁屏验收 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`b71861d`](https://github.com/songloft-org/songloft/commit/b71861d78d69c5c9986d1f7d03817a303d3a0a8c) - **lynx**: 同步封面验收与 Firefox 观察文档 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`9cec269`](https://github.com/songloft-org/songloft/commit/9cec269860a6e3cc73f93acca939723a321d11a4) - **plugins**: 同步 MIoT 对话轮询优化 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`9cec269`](https://github.com/songloft-org/songloft/commit/9cec269860a6e3cc73f93acca939723a321d11a4) - **plugins**: 同步智能音箱插件对话轮询优化 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`e9b2315`](https://github.com/songloft-org/songloft/commit/e9b23153e87a8da2764e12095a7d9b6fc1f37809) - **clients**: 同步长歌名滚动开关客户端版本 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`f88076d`](https://github.com/songloft-org/songloft/commit/f88076d492a848fc57590fbf14103e046e4ba87e) - **plugins**: 同步 MIoT 状态查询限流修复 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`f88076d`](https://github.com/songloft-org/songloft/commit/f88076d492a848fc57590fbf14103e046e4ba87e) - **plugins**: 同步智能音箱插件状态查询限流修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`65f6104`](https://github.com/songloft-org/songloft/commit/65f6104bfcd3a0566042f74bf762b2eac537ed5b) - **clients**: 同步 GitHub 社区插件发现与原生修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`454ba85`](https://github.com/songloft-org/songloft/commit/454ba85d305e7cb3907c9eb5da5de64542e9fff0) - **clients**: 同步社区插件发布标签兼容修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`513483e`](https://github.com/songloft-org/songloft/commit/513483e4a1a14550ee65f72d0eaca456645eb9ea) - **clients**: 同步 dev 服务端插件兼容规则 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`37afed3`](https://github.com/songloft-org/songloft/commit/37afed3f3d6ff00b224967c38281aebe71054424) - **lynx**: 同步自动热更新功能子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`d8d41c8`](https://github.com/songloft-org/songloft/commit/d8d41c8158980100921bf8d2b6f15abf4246b57f) - **miot**: 同步播放兼容设置说明 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`d8d41c8`](https://github.com/songloft-org/songloft/commit/d8d41c8158980100921bf8d2b6f15abf4246b57f) - **speaker**: 同步播放兼容设置说明 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`a09bbca`](https://github.com/songloft-org/songloft/commit/a09bbca96edad31b25d0c23f91efc9c0e255f3c4) - release version 2.13.1 *(commit by [@hanxi](https://github.com/hanxi))*
 
 
@@ -664,17 +664,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`c6ed3e6`](https://github.com/songloft-org/songloft/commit/c6ed3e6e3ea4b15ac5f0fa8d702f7858648113ea) - **submodule**: 升级 clients/player 与 clients/player-lynx 至插件排序版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`033964b`](https://github.com/songloft-org/songloft/commit/033964bedacf3df845c487f592492d87fb780fbc) - **submodules**: bump player / player-lynx / tv *(commit by [@hanxi](https://github.com/hanxi))*
 - [`a68fbf3`](https://github.com/songloft-org/songloft/commit/a68fbf38e260602ac1718409eee2936d5e9e70f9) - **home**: bump player 子模块（首页定位到正在播放歌单） *(commit by [@hanxi](https://github.com/hanxi))*
-- [`449d65f`](https://github.com/songloft-org/songloft/commit/449d65f51060c0c762858d9ce820ba60a43915f3) - **miot**: bump 子模块（诊断日志 + X08E 兼容 + v2026.9.16）
-- [`e565c66`](https://github.com/songloft-org/songloft/commit/e565c664fe78d5837cb4188ec4e41f669527e3fe) - **miot**: 更新子模块指针到 bb1e962 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`06f054a`](https://github.com/songloft-org/songloft/commit/06f054a52b9d849dc9618d19e72f959519788b99) - **miot**: bump 子模块（播放时支持从歌单删除歌曲） *(commit by [@hanxi](https://github.com/hanxi))*
+- [`449d65f`](https://github.com/songloft-org/songloft/commit/449d65f51060c0c762858d9ce820ba60a43915f3) - **speaker**: bump 子模块（诊断日志 + X08E 兼容 + v2026.9.16）
+- [`e565c66`](https://github.com/songloft-org/songloft/commit/e565c664fe78d5837cb4188ec4e41f669527e3fe) - **speaker**: 更新子模块指针到 bb1e962 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`06f054a`](https://github.com/songloft-org/songloft/commit/06f054a52b9d849dc9618d19e72f959519788b99) - **speaker**: bump 子模块（播放时支持从歌单删除歌曲） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`4ac6f09`](https://github.com/songloft-org/songloft/commit/4ac6f09f681771780032074c81619cfbd07ab95a) - **submodules**: 更新 5 个子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6adc74e`](https://github.com/songloft-org/songloft/commit/6adc74eb533b7d0229ac03f610d9993c39dd02d3) - **submodules**: 更新 clients/player 指针修复 CI iOS 构建 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`308bac0`](https://github.com/songloft-org/songloft/commit/308bac0d799d54acb9f74f21b60393a034430668) - **miot**: 升级 miot 插件子模块指针，修复定时任务起始歌曲不刷新 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`5cc57f3`](https://github.com/songloft-org/songloft/commit/5cc57f392ccce8cfb3b8f887400d415375acd77b) - **miot**: 升级 miot 插件子模块指针，新增"播放第 N 首"语音口令 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`308bac0`](https://github.com/songloft-org/songloft/commit/308bac0d799d54acb9f74f21b60393a034430668) - **speaker**: 升级 miot 插件子模块指针，修复定时任务起始歌曲不刷新 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`5cc57f3`](https://github.com/songloft-org/songloft/commit/5cc57f392ccce8cfb3b8f887400d415375acd77b) - **speaker**: 升级 miot 插件子模块指针，新增"播放第 N 首"语音口令 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d78fb9e`](https://github.com/songloft-org/songloft/commit/d78fb9ece944f533f5ae401ff756cbf362276547) - **deps**: 升级子模块指针，长歌单添加可拖动滚动条 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`6532d34`](https://github.com/songloft-org/songloft/commit/6532d34dfee1ee0b1ea23ed5267d446b1e91a491) - **miot**: 更新 songloft-plugin-miot 指针至 df0b74c *(commit by [@hanxi](https://github.com/hanxi))*
+- [`6532d34`](https://github.com/songloft-org/songloft/commit/6532d34dfee1ee0b1ea23ed5267d446b1e91a491) - **speaker**: 更新 songloft-plugin-miot 指针至 df0b74c *(commit by [@hanxi](https://github.com/hanxi))*
 - [`eb63aee`](https://github.com/songloft-org/songloft/commit/eb63aee863951ede0b6a497dc6ee3c555e5a555f) - **subs**: 更新 miot 与 player 子模块指针至滚动条修复 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`c5ca49b`](https://github.com/songloft-org/songloft/commit/c5ca49b3ed4cef2613b9600cc43c58690094978c) - **miot**: 更新 miot 插件子模块指针至 89e9bd7（切歌尾部校验修复 [#481](https://github.com/songloft-org/songloft/pull/481)） *(commit by [@hanxi](https://github.com/hanxi))*
+- [`c5ca49b`](https://github.com/songloft-org/songloft/commit/c5ca49b3ed4cef2613b9600cc43c58690094978c) - **speaker**: 更新 miot 插件子模块指针至 89e9bd7（切歌尾部校验修复 [#481](https://github.com/songloft-org/songloft/pull/481)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`7333a06`](https://github.com/songloft-org/songloft/commit/7333a06379df2b5acc57763863cad79d54047181) - **player**: 更新 player 子模块指针至 f705992（单尖括号逐字 LRC 支持 [#483](https://github.com/songloft-org/songloft/pull/483)） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`5f82458`](https://github.com/songloft-org/songloft/commit/5f82458daa65c6f65b10df8b093e17d111714181) - 更新 player/lynx/miot 子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`c70c547`](https://github.com/songloft-org/songloft/commit/c70c5473bac66e609a4ca4b1987664d736eec72b) - 更新 player/miot 子模块指针（插件主题外观与页面样式优化） *(commit by [@hanxi](https://github.com/hanxi))*
@@ -704,7 +704,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`67a22ef`](https://github.com/songloft-org/songloft/commit/67a22ef1606a069120ab2d2ae2e6c2c6df6964be) - **playlist**: CUE 专辑歌单使用目录封面图片 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`38b837e`](https://github.com/songloft-org/songloft/commit/38b837e2f46797e73f959bfa15c62411deb245f4) - **jsplugin**: 修复 HarmonyOS 插件认证问题 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d9c2a78`](https://github.com/songloft-org/songloft/commit/d9c2a784735d82cb83e67b47753816177f9e55a2) - **metadata**: 优化 ffprobe 远程探测并添加 Range 回退 *(PR [#456](https://github.com/songloft-org/songloft/pull/456) by [@deerwan](https://github.com/deerwan))*
-- [`09feebf`](https://github.com/songloft-org/songloft/commit/09feebf7d6cb64d9d2e2a615cd4aa2bd927e1aba) - **mobile**: 内嵌后端监听所有网卡，修复本地模式投屏小爱音箱失败 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`09feebf`](https://github.com/songloft-org/songloft/commit/09feebf7d6cb64d9d2e2a615cd4aa2bd927e1aba) - **mobile**: 内嵌后端监听所有网卡，修复本地模式投屏智能音箱失败 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :zap: Performance Improvements
 - [`c5f6221`](https://github.com/songloft-org/songloft/commit/c5f6221ef8bef97cf3169a37515501cadf291cdf) - **logs**: 日志导出脱敏改并行分块，端点耗时降到七分之一 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -753,7 +753,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`c2ec614`](https://github.com/songloft-org/songloft/commit/c2ec6142ab6c518226a406bdc679a546a7c15085) - bump songloft-plugin-miot for [#455](https://github.com/songloft-org/songloft/pull/455) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`e2b505e`](https://github.com/songloft-org/songloft/commit/e2b505e8346fc3abfd89265fad28ea7d9d0f9f57) - **subrepo**: 升级 player-lynx 子模块（插件商店无限滚动） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`96eb892`](https://github.com/songloft-org/songloft/commit/96eb892efbe620a14dcf4af7078acbffb3d3cddf) - bump clients/player to fix lyric race condition *(commit by [@hanxi](https://github.com/hanxi))*
-- [`cc05f58`](https://github.com/songloft-org/songloft/commit/cc05f5858acb81633071ce2d111f7234c11b5e69) - **miot**: 更新子模块至 aefb02d *(commit by [@hanxi](https://github.com/hanxi))*
+- [`cc05f58`](https://github.com/songloft-org/songloft/commit/cc05f5858acb81633071ce2d111f7234c11b5e69) - **speaker**: 更新子模块至 aefb02d *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d74ab2e`](https://github.com/songloft-org/songloft/commit/d74ab2ed57cefbef868c8a7e0e05b9bbc73c70ad) - **submodule**: 升级 clients/player-lynx 至多歌手编辑版本 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`b769f4c`](https://github.com/songloft-org/songloft/commit/b769f4c5cbdff24749137d14df9a4f139473804b) - release version 2.12.1 *(commit by [@hanxi](https://github.com/hanxi))*
 
@@ -767,7 +767,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`5afffc6`](https://github.com/songloft-org/songloft/commit/5afffc63ee9944c425403e473aad824ad244e286) - Lynx native rendering — docs, backend validation, and submodule bump *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :bug: Bug Fixes
-- [`253ac00`](https://github.com/songloft-org/songloft/commit/253ac00667f29cae661d211a0ef3192c6fce40db) - **jsplugin**: 修复 Docker 环境 MIoT 初始化失败 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`253ac00`](https://github.com/songloft-org/songloft/commit/253ac00667f29cae661d211a0ef3192c6fce40db) - **jsplugin**: 修复 Docker 环境智能音箱插件初始化失败 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`8bc0030`](https://github.com/songloft-org/songloft/commit/8bc00301d8ae107d0b816286b4af443b2eb2d542) - **jsplugin**: common.js 公开 favorite 与 invokeHost 出口 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`1275d2e`](https://github.com/songloft-org/songloft/commit/1275d2e07b85d8cc0018d735c97f1fbd9db9cb2a) - **fingerprint**: 修复大曲库重复检测超时 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`393f151`](https://github.com/songloft-org/songloft/commit/393f15105420bcbfaa5e8172188125b2d51deb62) - update github.com/hanxi/tag to include CustomTags field *(commit by [@hanxi](https://github.com/hanxi))*
@@ -786,7 +786,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`4853a5e`](https://github.com/songloft-org/songloft/commit/4853a5e010a9118e15c91dd2b2ce8ed9dac31e53) - **community**: 补充 Telegram 群组和频道 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
-- [`4f5c804`](https://github.com/songloft-org/songloft/commit/4f5c804da74cdcab25a26c0131fc5ec3b1b8537e) - **jsplugin**: 更新 MIoT 子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`4f5c804`](https://github.com/songloft-org/songloft/commit/4f5c804da74cdcab25a26c0131fc5ec3b1b8537e) - **jsplugin**: 更新智能音箱插件子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`faf9811`](https://github.com/songloft-org/songloft/commit/faf98113b97fda40447c11f2784c67216c3cb7f0) - 更新 miot 与 player 子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`2de3e9a`](https://github.com/songloft-org/songloft/commit/2de3e9a52985a036ca67e35e4a57a69e1e353d03) - 更新 miot 子模块指针（修复发版 job 的推送竞态与 tag 指向） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`9a09f15`](https://github.com/songloft-org/songloft/commit/9a09f156e3e28a853bcb7a3b8cfcc3589e4fba2e) - 更新 miot 与 player 子模块指针（恢复歌单下拉搜索） *(commit by [@hanxi](https://github.com/hanxi))*
@@ -830,7 +830,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`c9d31d4`](https://github.com/songloft-org/songloft/commit/c9d31d447b72a59fd614f3a2a1112df3ac9dbc30) - bump plugin-toolchain 子模块（songs.refreshMetadata 类型） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`8146f43`](https://github.com/songloft-org/songloft/commit/8146f43ba50d62c8138ada88444051a682a6933d) - **player**: 更新 songloft-player 子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`8316d53`](https://github.com/songloft-org/songloft/commit/8316d5369d8233dbc8d103fc1aba8ab8c5798eb1) - **jsplugin**: 更新 songloft-plugin-miot 子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`52f098d`](https://github.com/songloft-org/songloft/commit/52f098dd8e88a9eaa36ba3344df3fa04660e5e6f) - **miot**: 更新 songloft-plugin-miot 子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`52f098d`](https://github.com/songloft-org/songloft/commit/52f098dd8e88a9eaa36ba3344df3fa04660e5e6f) - **speaker**: 更新 songloft-plugin-miot 子模块指针 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`c5df438`](https://github.com/songloft-org/songloft/commit/c5df4387313f635d8350a08565e31bbbe8e9bde3) - release version 2.11.6 *(commit by [@hanxi](https://github.com/hanxi))*
 
 
@@ -877,7 +877,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`a60878c`](https://github.com/songloft-org/songloft/commit/a60878c104e6a7b9cbc7fd69fa00e5cb74be80e4) - **player**: 更新 Windows 首帧尺寸修复 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`56c7562`](https://github.com/songloft-org/songloft/commit/56c7562b6a3b57415cce84ed5feb8cd60f41bb82) - **scan**: 修复自动创建歌单重复的问题 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d8efd8f`](https://github.com/songloft-org/songloft/commit/d8efd8fca738e3ad36601cd1538d14404f570433) - **build**: armv7 交叉编译跳过 UPX 压缩，避免运行时 futex 崩溃 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`674d0f3`](https://github.com/songloft-org/songloft/commit/674d0f39c35007b7f993fe8ddfe5ba1cb120d9ed) - **jsplugin**: 更新 MIoT 插件子模块指针，修复歌曲定位跳回第一屏 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`674d0f3`](https://github.com/songloft-org/songloft/commit/674d0f39c35007b7f993fe8ddfe5ba1cb120d9ed) - **jsplugin**: 更新 智能音箱插件子模块指针，修复歌曲定位跳回第一屏 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6cabc75`](https://github.com/songloft-org/songloft/commit/6cabc7536cc4ed762541069a1ef01e946502b27e) - **player**: 更新 songloft-player 子模块指针 (songloft-org/songloft[#361](https://github.com/songloft-org/songloft/pull/361)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`58e174a`](https://github.com/songloft-org/songloft/commit/58e174a9cd32c512469c8433098abe927ee3dd1e) - **playlist**: song-ids 接口支持自定义 sort/order *(commit by [@hanxi](https://github.com/hanxi))*
 - [`45c4985`](https://github.com/songloft-org/songloft/commit/45c4985e97828f61aed3c6f658a556d8ee0ef1f0) - **play**: 修复音量均衡切歌截断音频被误判为完整缓存并永久保留 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -885,7 +885,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`1a65f5b`](https://github.com/songloft-org/songloft/commit/1a65f5b7ac1ace721b226dd65a39fd90bc714dad) - **cover**: 限制缩略图并发解码防止弱设备 OOM *(commit by [@hanxi](https://github.com/hanxi))*
 - [`4ede17d`](https://github.com/songloft-org/songloft/commit/4ede17d74097fd019cc9aed19ecbadaa6712d3c3) - **app**: 修复 Tracely 初始化多余逗号导致编译失败 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`866478f`](https://github.com/songloft-org/songloft/commit/866478f1bf49fa77b6540a0e94a4255ed4d3ad99) - **metadata**: ProbeForValidation 使用 tag.FileType 替代临时文件扩展名识别格式 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`604bb82`](https://github.com/songloft-org/songloft/commit/604bb82848a9d830ec978aa25745d19ae2264e91) - **miot**: 修复 miot 插件 webf 重写后的前端 bug 与宿主返回键通路 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`604bb82`](https://github.com/songloft-org/songloft/commit/604bb82848a9d830ec978aa25745d19ae2264e91) - **speaker**: 修复 miot 插件 webf 重写后的前端 bug 与宿主返回键通路 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :memo: Documentation Changes
 - [`9360a43`](https://github.com/songloft-org/songloft/commit/9360a43c0c198fc9c5f78b75b907360cd3a06124) - update CHANGELOG for v2.11.3 *(commit by [@github-actions[bot]](https://github.com/apps/github-actions))*
@@ -1007,7 +1007,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`b1738f7`](https://github.com/songloft-org/songloft/commit/b1738f76e3db50ca705b201be059327ecc781288) - **player**: 更新 songloft-player 子模块指针（修复 iOS 构建） *(commit by [@hanxi](https://github.com/hanxi))*
 - [`eefe4c7`](https://github.com/songloft-org/songloft/commit/eefe4c744ef130fd521f27c77dea79b72f19ff82) - **player**: bump songloft-player 子模块(首屏加载韧性兜底,修偶发无限骨架屏卡死 [#314](https://github.com/songloft-org/songloft/pull/314)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`1da7e78`](https://github.com/songloft-org/songloft/commit/1da7e78ab613d2d3361ba611148e5e9a14cc66fa) - **player**: 更新 songloft-player 子模块指针（已是最新时也可下载完整安装包） *(commit by [@hanxi](https://github.com/hanxi))*
-- [`7d40530`](https://github.com/songloft-org/songloft/commit/7d405305a8550e3f6dc1303026945bd44c8e3d77) - **miot**: bump 插件子模块(修全屏播放器收藏按钮状态无法区分) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`7d40530`](https://github.com/songloft-org/songloft/commit/7d405305a8550e3f6dc1303026945bd44c8e3d77) - **speaker**: bump 插件子模块(修全屏播放器收藏按钮状态无法区分) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`611c733`](https://github.com/songloft-org/songloft/commit/611c733ffe58443ae9a22331e05823442b8b4372) - **player**: bump songloft-player 子模块(迷你播放条按钮 [#25](https://github.com/songloft-org/songloft/pull/25) + 取消指纹时序修复 [#323](https://github.com/songloft-org/songloft/pull/323)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`94221e0`](https://github.com/songloft-org/songloft/commit/94221e0c65ccbe7b84dcea3c23369633003cbb0a) - **player**: bump songloft-player 子模块(修 Windows 桌面歌词打开即秒退 [#318](https://github.com/songloft-org/songloft/pull/318)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`c16ff65`](https://github.com/songloft-org/songloft/commit/c16ff6502b133ab770265126fd4da5cdbda7e6cd) - **plugin**: bump songloft-plugin-miot 子模块（硬停/语音打断按位置续播 songloft-org/songloft-plugin-miot[#60](https://github.com/songloft-org/songloft/pull/60)） *(commit by [@hanxi](https://github.com/hanxi))*
@@ -1031,7 +1031,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`1aa9936`](https://github.com/songloft-org/songloft/commit/1aa99368e13413f6a76922fc479e5907b4d31cb7) - **songs**: 网络歌曲/电台创建与更新端点支持 is_video *(PR [#76](https://github.com/songloft-org/songloft/pull/76) by [@hanxi](https://github.com/hanxi))*
 - [`89b788e`](https://github.com/songloft-org/songloft/commit/89b788e52f4667ef0a6fca64cafcbc7353608d84) - **playlist**: ListPlaylists 支持 keyword 搜索,并同步前端子模块 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`a6d7441`](https://github.com/songloft-org/songloft/commit/a6d744106a9439b569eec1a1c7b5789079def004) - **songs**: facets 支持分页/搜索/封面 + 新增 /settings/library-browse 配置端点 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`a650185`](https://github.com/songloft-org/songloft/commit/a6501858343cfdce239a6a2f2cccfa0c9fc82835) - **songs**: 下载支持可选转码(format/quality),复用 GetOrTranscode hanxi/songloft-plugin-bili[#1](https://github.com/songloft-org/songloft/pull/1) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`a650185`](https://github.com/songloft-org/songloft/commit/a6501858343cfdce239a6a2f2cccfa0c9fc82835) - **songs**: 下载支持可选转码(format/quality),复用 GetOrTranscode *(commit by [@hanxi](https://github.com/hanxi))*
 - [`692ded7`](https://github.com/songloft-org/songloft/commit/692ded7acf97e71f75bf2c14a6f9a06ac1311b27) - **songs**: library-browse 放行歌单三视图 key，默认顺序按组连续 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`edf6d99`](https://github.com/songloft-org/songloft/commit/edf6d99a2f38da70102877aadb98e2c01a795b09) - **jsplugin**: 客户端 SDK 宿主桥接(common.js) + 文档 *(PR [#285](https://github.com/songloft-org/songloft/pull/285) by [@hanxi](https://github.com/hanxi))*
 - [`441f1a6`](https://github.com/songloft-org/songloft/commit/441f1a6b136a2ffbc7651b456acf60a2e6938117) - 支持 MKA 导入/播放与双音轨切换 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -1052,7 +1052,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`e40b702`](https://github.com/songloft-org/songloft/commit/e40b702ed7c1bf0f28e3e6192f19bc3144c2d966) - **player**: 更新子模块修复移动端插件 Tab 再次打开黑屏/底栏消失 *(PR [#273](https://github.com/songloft-org/songloft/pull/273) by [@hanxi](https://github.com/hanxi))*
 - [`5df23a2`](https://github.com/songloft-org/songloft/commit/5df23a2ba29728081b50f757e6420e4471877547) - **radio**: 去交织浏览器路径 ICY 元数据,修复 web 端非 m3u8 电台 2-3 秒断流 *(PR [#275](https://github.com/songloft-org/songloft/pull/275) by [@hanxi](https://github.com/hanxi))*
 - [`8ecddd4`](https://github.com/songloft-org/songloft/commit/8ecddd4348d9d8435313a3097bdc71aa63cd0c0b) - **source**: 下载链路加同源重试与 Content-Length 截断校验 *(PR [#265](https://github.com/songloft-org/songloft/pull/265) by [@hanxi](https://github.com/hanxi))*
-- [`26fb2e1`](https://github.com/songloft-org/songloft/commit/26fb2e13d96c646c600fb1b0b0fdbc0877f7df88) - **jsruntime**: 修复 youtube 歌单串号/标题被改/缓存不全 songloft-org/songloft[#286](https://github.com/songloft-org/songloft/pull/286) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`26fb2e1`](https://github.com/songloft-org/songloft/commit/26fb2e13d96c646c600fb1b0b0fdbc0877f7df88) - **jsruntime**: 修复网络歌单串号、标题被修改和缓存不全 songloft-org/songloft[#286](https://github.com/songloft-org/songloft/pull/286) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`aa5fc0e`](https://github.com/songloft-org/songloft/commit/aa5fc0e6088bf5a4fcbf0a475171f52fe6ca7f19) - **radio**: 电台代理支持 hls=direct 绕过反代 + 归一化 audio/aacp *(commit by [@hanxi](https://github.com/hanxi))*
 - [`14e662c`](https://github.com/songloft-org/songloft/commit/14e662c939843d9cd4a7a5d9ffaa678c7e04dc83) - **jsplugin**: 慢端点支持 X-Plugin-Timeout-Ms 放宽调用超时，修复 extract 504 *(PR [#265](https://github.com/songloft-org/songloft/pull/265) by [@hanxi](https://github.com/hanxi))*
 - [`3980309`](https://github.com/songloft-org/songloft/commit/398030937f9a7017b25914f527c966d0ddd9834c) - **play**: 慢音源播放解析被切歌/客户端超时误杀致 502 (songloft-org/songloft[#271](https://github.com/songloft-org/songloft/pull/271)) *(commit by [@hanxi](https://github.com/hanxi))*
@@ -1062,7 +1062,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`e32844b`](https://github.com/songloft-org/songloft/commit/e32844b5498804dcf40a935d468285fb01400c5f) - **lyric**: 修复歌词插件自动抓取失效（测试成功但播放抓不到）[#303](https://github.com/songloft-org/songloft/pull/303) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`0e97a99`](https://github.com/songloft-org/songloft/commit/0e97a993998e5c5ac918e77d8ee36c357b7f855f) - **jsplugin**: 修复插件市场分页顺序随机跳变 [#302](https://github.com/songloft-org/songloft/pull/302) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`bf21354`](https://github.com/songloft-org/songloft/commit/bf2135491ebbdd2c562010e75a88294ef3384859) - **jsplugin**: 插件页预留滚动条槽根除内容抖动 [#278](https://github.com/songloft-org/songloft/pull/278) *(commit by [@hanxi](https://github.com/hanxi))*
-- [`15fb3f8`](https://github.com/songloft-org/songloft/commit/15fb3f80357096533e2566ae9238012ccca5a354) - **source**: 分块 Range 下载绕过 YouTube 单连接限速 (songloft-org/songloft[#305](https://github.com/songloft-org/songloft/pull/305)) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`15fb3f8`](https://github.com/songloft-org/songloft/commit/15fb3f80357096533e2566ae9238012ccca5a354) - **source**: 对单连接限速的音源支持分块 Range 下载 (songloft-org/songloft[#305](https://github.com/songloft-org/songloft/pull/305)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d5d4102`](https://github.com/songloft-org/songloft/commit/d5d4102995fae64bd1d131388d78fb666078d256) - **source**: 流式代理去掉整请求硬超时，避免音箱播到中途重拉/切歌 (songloft-org/songloft-plugin-miot[#55](https://github.com/songloft-org/songloft/pull/55)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6f7e528`](https://github.com/songloft-org/songloft/commit/6f7e528f040782da784ce368e97abd11d57c3f33) - **jsplugin**: 插件页 html 常驻纵向滚动条根除抖动 [#278](https://github.com/songloft-org/songloft/pull/278) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`1cea176`](https://github.com/songloft-org/songloft/commit/1cea1764e687890fb25d3724bf1dd0199a9e433d) - **playactivity**: Activate 不再取消下一首的 prefetch 转码 [#300](https://github.com/songloft-org/songloft/pull/300) *(commit by [@hanxi](https://github.com/hanxi))*
@@ -1179,7 +1179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`0a00903`](https://github.com/songloft-org/songloft/commit/0a00903e0d833a810548b27ee44d51ff6a1c9e2a) - **scan**: 支持 mov 格式音频 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :bug: Bug Fixes
-- [`26aa89f`](https://github.com/songloft-org/songloft/commit/26aa89f0f76f80113cd94b341596b7d601051c9d) - **miot**: update plugin for touchscreen lyrics playback *(commit by [@hanxi](https://github.com/hanxi))*
+- [`26aa89f`](https://github.com/songloft-org/songloft/commit/26aa89f0f76f80113cd94b341596b7d601051c9d) - **speaker**: update plugin for touchscreen lyrics playback *(commit by [@hanxi](https://github.com/hanxi))*
 - [`1f4f57e`](https://github.com/songloft-org/songloft/commit/1f4f57ef76a59a8ee4b12e5ecc32d4a05116cd62) - **radio**: prevent stuck radio streams *(commit by [@hanxi](https://github.com/hanxi))*
 - [`e1efc32`](https://github.com/songloft-org/songloft/commit/e1efc32464d2ebd74f38deb906461e48fb621cb8) - **upgrade**: enforce matching update channels *(commit by [@hanxi](https://github.com/hanxi))*
 - [`99152f0`](https://github.com/songloft-org/songloft/commit/99152f0e7ba74aee2545b874752c5710f09d2fea) - **jsplugin**: deliver host events during awaits *(commit by [@hanxi](https://github.com/hanxi))*
@@ -1208,7 +1208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`d25d8a6`](https://github.com/songloft-org/songloft/commit/d25d8a66524a001e496809cc331ab5588d0bf551) - Windows 客户端支持 Scoop 安装 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
-- [`f866fb4`](https://github.com/songloft-org/songloft/commit/f866fb450e28e72bc5a9fa8193696f25d6f67956) - **miot**: update plugin submodule *(commit by [@hanxi](https://github.com/hanxi))*
+- [`f866fb4`](https://github.com/songloft-org/songloft/commit/f866fb450e28e72bc5a9fa8193696f25d6f67956) - **speaker**: update plugin submodule *(commit by [@hanxi](https://github.com/hanxi))*
 - [`1b66d48`](https://github.com/songloft-org/songloft/commit/1b66d484acf4c3fe279a4acd34dfb3f2e9907a82) - **plugins**: update miot submodule for search priority (songloft-org/songloft-plugin-miot[#30](https://github.com/songloft-org/songloft/pull/30)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d69ef52`](https://github.com/songloft-org/songloft/commit/d69ef529017f75da5862eb623310a8c2bea7742f) - **player**: update auth wallet fix *(commit by [@hanxi](https://github.com/hanxi))*
 - [`30c1d02`](https://github.com/songloft-org/songloft/commit/30c1d021db68e633dd93ca517729d942ebc26b5a) - **submodules**: update player and radio plugin refs *(commit by [@hanxi](https://github.com/hanxi))*
@@ -1229,7 +1229,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`8657599`](https://github.com/songloft-org/songloft/commit/865759926a5c7835a7ad9787ae3ee17b34422851) - **jsruntime**: add AES decrypt bridge *(PR [#248](https://github.com/songloft-org/songloft/pull/248) by [@fly818](https://github.com/fly818))*
 
 ### :bug: Bug Fixes
-- [`846a19a`](https://github.com/songloft-org/songloft/commit/846a19a0cbad9731d19d3fb961cbb9ea9ae72087) - **miot**: update auto-next playback fix *(commit by [@hanxi](https://github.com/hanxi))*
+- [`846a19a`](https://github.com/songloft-org/songloft/commit/846a19a0cbad9731d19d3fb961cbb9ea9ae72087) - **speaker**: update auto-next playback fix *(commit by [@hanxi](https://github.com/hanxi))*
 - [`d2305ff`](https://github.com/songloft-org/songloft/commit/d2305ffa3a9ebb32687e54550b7cb611369a5963) - **player**: 更新 Windows 客户端退出修复 [#246](https://github.com/songloft-org/songloft/pull/246) *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :memo: Documentation Changes
@@ -1416,7 +1416,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :bug: Bug Fixes
 - [`5f0cec3`](https://github.com/songloft-org/songloft/commit/5f0cec349040055f18677c396cb58de1dad6e586) - **models**: LyricURLPath 对 remote 歌曲始终返回歌词端点 URL *(PR [#201](https://github.com/songloft-org/songloft/pull/201) by [@hanxi](https://github.com/hanxi))*
 - [`8a73b0a`](https://github.com/songloft-org/songloft/commit/8a73b0a0945cbd52ef585cde2238a57419bb6462) - **services**: 避免 exec.LookPath 使用 faccessat2 导致 Termux 上 SIGSYS 崩溃 *(PR [#202](https://github.com/songloft-org/songloft/pull/202) by [@hanxi](https://github.com/hanxi))*
-- [`ce441f2`](https://github.com/songloft-org/songloft/commit/ce441f210b565331adda728539a18b53c73b11ac) - **miot**: 更新子模块引用，修复密码/Token登录 token 续期问题 *(PR [#200](https://github.com/songloft-org/songloft/pull/200) by [@hanxi](https://github.com/hanxi))*
+- [`ce441f2`](https://github.com/songloft-org/songloft/commit/ce441f210b565331adda728539a18b53c73b11ac) - **speaker**: 更新子模块引用，修复密码/Token登录 token 续期问题 *(PR [#200](https://github.com/songloft-org/songloft/pull/200) by [@hanxi](https://github.com/hanxi))*
 - [`b3e077f`](https://github.com/songloft-org/songloft/commit/b3e077faefe16b4961c49da93a44ddcd84e0f935) - **jsplugin**: 私有源 token 仅对同 host 的 includes 透传，防止跨域泄露 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`046cf14`](https://github.com/songloft-org/songloft/commit/046cf144cd9b657925e87c7c89adcb42adf34a85) - 修正开发版下载链接，release tag 应为 dev 而非 main *(commit by [@hanxi](https://github.com/hanxi))*
 
@@ -1437,10 +1437,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`66748b0`](https://github.com/songloft-org/songloft/commit/66748b06f57afdeaeaa6d546b3556194a8dcaeaa) - **metadata**: 扩展远程歌曲元数据刷新 *(PR [#195](https://github.com/songloft-org/songloft/pull/195) by [@hanxi](https://github.com/hanxi))*
 
 ### :bug: Bug Fixes
-- [`dcaf549`](https://github.com/songloft-org/songloft/commit/dcaf549bfb4d56106c5f039966e086d9f78f06dd) - **miot**: 播放控制栏底部安全区域适配 *(PR [#192](https://github.com/songloft-org/songloft/pull/192) by [@hanxi](https://github.com/hanxi))*
-- [`a135f18`](https://github.com/songloft-org/songloft/commit/a135f18da5a0ba2026d61e3744e65bbbbc2f59f1) - **miot**: 修复 Web 端停止播放后进度条持续走动 *(PR [#191](https://github.com/songloft-org/songloft/pull/191) by [@hanxi](https://github.com/hanxi))*
-- [`7d00a65`](https://github.com/songloft-org/songloft/commit/7d00a655ed0c875ad08311fa863149df1180aff9) - **miot**: 修复语音口令含歌手名时误匹配其他歌曲 *(PR [#199](https://github.com/songloft-org/songloft/pull/199) by [@hanxi](https://github.com/hanxi))*
-- [`37860bd`](https://github.com/songloft-org/songloft/commit/37860bd6c54f4ee00e7566ddeb372fb536177b71) - **miot**: 语音口令歌单匹配优化 *(PR [#198](https://github.com/songloft-org/songloft/pull/198) by [@hanxi](https://github.com/hanxi))*
+- [`dcaf549`](https://github.com/songloft-org/songloft/commit/dcaf549bfb4d56106c5f039966e086d9f78f06dd) - **speaker**: 播放控制栏底部安全区域适配 *(PR [#192](https://github.com/songloft-org/songloft/pull/192) by [@hanxi](https://github.com/hanxi))*
+- [`a135f18`](https://github.com/songloft-org/songloft/commit/a135f18da5a0ba2026d61e3744e65bbbbc2f59f1) - **speaker**: 修复 Web 端停止播放后进度条持续走动 *(PR [#191](https://github.com/songloft-org/songloft/pull/191) by [@hanxi](https://github.com/hanxi))*
+- [`7d00a65`](https://github.com/songloft-org/songloft/commit/7d00a655ed0c875ad08311fa863149df1180aff9) - **speaker**: 修复语音口令含歌手名时误匹配其他歌曲 *(PR [#199](https://github.com/songloft-org/songloft/pull/199) by [@hanxi](https://github.com/hanxi))*
+- [`37860bd`](https://github.com/songloft-org/songloft/commit/37860bd6c54f4ee00e7566ddeb372fb536177b71) - **speaker**: 语音口令歌单匹配优化 *(PR [#198](https://github.com/songloft-org/songloft/pull/198) by [@hanxi](https://github.com/hanxi))*
 
 ### :memo: Documentation Changes
 - [`f65c86b`](https://github.com/songloft-org/songloft/commit/f65c86b004f5ba549077985c73f6fd619373ef30) - update CHANGELOG for v2.8.6 *(commit by [@github-actions[bot]](https://github.com/apps/github-actions))*
@@ -1491,7 +1491,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v2.8.4] - 2026-06-15
 ### :bug: Bug Fixes
-- [`422c968`](https://github.com/songloft-org/songloft/commit/422c968f60fae1a70bd50bc09334b848148d9bff) - **miot**: 更新 miot 插件 - 修复语音搜歌匹配错误 (close [#83](https://github.com/songloft-org/songloft/pull/83)) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`422c968`](https://github.com/songloft-org/songloft/commit/422c968f60fae1a70bd50bc09334b848148d9bff) - **speaker**: 更新 miot 插件 - 修复语音搜歌匹配错误 (close [#83](https://github.com/songloft-org/songloft/pull/83)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`e127621`](https://github.com/songloft-org/songloft/commit/e127621150d023390c44fd6aa282b077ba23d121) - **playlist**: 修复编辑歌单从歌曲选择封面无效的问题 (close [#176](https://github.com/songloft-org/songloft/pull/176)) *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :memo: Documentation Changes
@@ -1527,7 +1527,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`7ea30d2`](https://github.com/songloft-org/songloft/commit/7ea30d2fc9e85c9a8cf0b8926b00ebb68f4c6ff1) - **playlist**: 歌单歌曲支持排序与搜索 (close [#168](https://github.com/songloft-org/songloft/pull/168)) *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :bug: Bug Fixes
-- [`0737849`](https://github.com/songloft-org/songloft/commit/0737849e273db2ae046696c71b63d9b1ec9eeca5) - **miot**: 修复语音调音量"百分之X"被误解析为100% (close [#166](https://github.com/songloft-org/songloft/pull/166)) *(commit by [@hanxi](https://github.com/hanxi))*
+- [`0737849`](https://github.com/songloft-org/songloft/commit/0737849e273db2ae046696c71b63d9b1ec9eeca5) - **speaker**: 修复语音调音量"百分之X"被误解析为100% (close [#166](https://github.com/songloft-org/songloft/pull/166)) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`e31f67d`](https://github.com/songloft-org/songloft/commit/e31f67d1b44b003e68ff0d4ddae3e2b142268894) - **jsruntime**: HealthProbe 污染 eval 超时导致定时器驱动操作被误中断 (close songloft-org/songloft-plugin-miot[#10](https://github.com/songloft-org/songloft/pull/10)) *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :memo: Documentation Changes
@@ -1557,8 +1557,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`dc661e8`](https://github.com/songloft-org/songloft/commit/dc661e82f45fb63e519cb5c269bad223573ec560) - **repowiki**: regenerate wiki from latest codebase *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
-- [`8bb65ea`](https://github.com/songloft-org/songloft/commit/8bb65eae54e61568efef05368c65a4683c6d9b1b) - **miot**: update submodule ref for [#157](https://github.com/songloft-org/songloft/pull/157) fix *(commit by [@hanxi](https://github.com/hanxi))*
-- [`95dd299`](https://github.com/songloft-org/songloft/commit/95dd2997c87a3bb7636f0ae8f63a00bbbe09dc2f) - **miot**: update submodule ref for [#155](https://github.com/songloft-org/songloft/pull/155) indicator light fix *(commit by [@hanxi](https://github.com/hanxi))*
+- [`8bb65ea`](https://github.com/songloft-org/songloft/commit/8bb65eae54e61568efef05368c65a4683c6d9b1b) - **speaker**: update submodule ref for [#157](https://github.com/songloft-org/songloft/pull/157) fix *(commit by [@hanxi](https://github.com/hanxi))*
+- [`95dd299`](https://github.com/songloft-org/songloft/commit/95dd2997c87a3bb7636f0ae8f63a00bbbe09dc2f) - **speaker**: update submodule ref for [#155](https://github.com/songloft-org/songloft/pull/155) indicator light fix *(commit by [@hanxi](https://github.com/hanxi))*
 - [`2396230`](https://github.com/songloft-org/songloft/commit/239623054fa2b20a6895027a5afc7d3024170fa4) - **submodule**: update songloft-plugin-downloader *(commit by [@hanxi](https://github.com/hanxi))*
 - [`83555f4`](https://github.com/songloft-org/songloft/commit/83555f492ccacd5be699f304753678bc5764ed15) - **submodule**: update songloft-plugin-downloader *(commit by [@hanxi](https://github.com/hanxi))*
 - [`49eb151`](https://github.com/songloft-org/songloft/commit/49eb1514424e906cc1699c2e7bd7d70cc349d42f) - **submodule**: update jsplugins package-lock.json *(commit by [@hanxi](https://github.com/hanxi))*
@@ -1602,7 +1602,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`fdddf45`](https://github.com/songloft-org/songloft/commit/fdddf45c0c4b6e4e536336cb3932cb4f65c33723) - **jsplugin**: add plugin icon support *(PR [#139](https://github.com/songloft-org/songloft/pull/139) by [@hanxi](https://github.com/hanxi))*
 
 ### :bug: Bug Fixes
-- [`fc52d35`](https://github.com/songloft-org/songloft/commit/fc52d355163d1e28f9df799c77d1fdb5b7993a76) - **miot**: embed模式下搜索框被遮挡 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`fc52d35`](https://github.com/songloft-org/songloft/commit/fc52d355163d1e28f9df799c77d1fdb5b7993a76) - **speaker**: embed模式下搜索框被遮挡 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`4e06ba5`](https://github.com/songloft-org/songloft/commit/4e06ba5e35b9af087a76404d64dad2bb206b4914) - **plugin-toolchain**: add fs:music, fs:external to builder permission whitelist *(commit by [@hanxi](https://github.com/hanxi))*
 - [`59e2f65`](https://github.com/songloft-org/songloft/commit/59e2f65668644a8d01743046cfecd2753dcf2baf) - **jsplugin**: publicPaths bypass via AuthMiddleware checker *(commit by [@hanxi](https://github.com/hanxi))*
 - [`1997a90`](https://github.com/songloft-org/songloft/commit/1997a900be041c22abfe41b34e356bbe230c3f18) - **subsonic**: server URL display should not include /rest suffix *(commit by [@hanxi](https://github.com/hanxi))*
@@ -1930,8 +1930,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`392fdc4`](https://github.com/songloft-org/songloft/commit/392fdc407adf447086dfdf877260579252726b6d) - remove 'formerly MiMusic' from AGENTS.md *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
-- [`07fada7`](https://github.com/songloft-org/songloft/commit/07fada71c7153f481b988f01638bf5beaf6feba3) - remove lxmusic plugins and rename xiaomi plugin (legal cleanup) *(commit by [@hanxi](https://github.com/hanxi))*
-- [`a12a765`](https://github.com/songloft-org/songloft/commit/a12a765bb2e7bf713a3dcd988c01861635be0a69) - bump jsplugins submodule to drop xiaomi.json *(commit by [@hanxi](https://github.com/hanxi))*
+- [`07fada7`](https://github.com/songloft-org/songloft/commit/07fada71c7153f481b988f01638bf5beaf6feba3) - remove legacy music-source plugins and rename the smart speaker plugin *(commit by [@hanxi](https://github.com/hanxi))*
+- [`a12a765`](https://github.com/songloft-org/songloft/commit/a12a765bb2e7bf713a3dcd988c01861635be0a69) - update the plugin submodule to remove an obsolete speaker manifest *(commit by [@hanxi](https://github.com/hanxi))*
 - [`8027762`](https://github.com/songloft-org/songloft/commit/80277620b88176e082d451727efee52ac415b17c) - bump plugin-toolchain, jsplugin-musicsdk, pkg/tag submodules *(commit by [@hanxi](https://github.com/hanxi))*
 - [`6c80981`](https://github.com/songloft-org/songloft/commit/6c80981075acec99ea4fdabd449e634f11b1b54b) - wire up songloft-player submodule rename (v2.0) *(commit by [@hanxi](https://github.com/hanxi))*
 - [`abb6ade`](https://github.com/songloft-org/songloft/commit/abb6ade3edfb34a64d98203c9a030b50b4295d2a) - wire up songloft-plugin-miot submodule rename (v2.0) *(commit by [@hanxi](https://github.com/hanxi))*
@@ -1990,7 +1990,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### :wrench: Chores
 - [`3c07269`](https://github.com/songloft-org/songloft/commit/3c072694374b730af1a8fe6bb0785565f9b42f17) - release version 1.4.0 *(commit by [@hanxi](https://github.com/hanxi))*
-- [`96aa6c4`](https://github.com/songloft-org/songloft/commit/96aa6c40b7ec4a5743d40abdf7a9bceddfc111b0) - bump musicsdk v1.1.0 + lxmusic 用上 LyricFetcher.lyricParams *(commit by [@hanxi](https://github.com/hanxi))*
+- [`96aa6c4`](https://github.com/songloft-org/songloft/commit/96aa6c40b7ec4a5743d40abdf7a9bceddfc111b0) - bump musicsdk v1.1.0 + 音源插件接入 LyricFetcher.lyricParams *(commit by [@hanxi](https://github.com/hanxi))*
 
 
 ## [1.3.50] - 2026-05-25
@@ -2043,7 +2043,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`989769c`](https://github.com/songloft-org/songloft/commit/989769cac50bee30f1255afe82d9829f36458632) - 自动创建的歌单默认按照数字前缀排序 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`5c47ffc`](https://github.com/songloft-org/songloft/commit/5c47ffc8e3530c7a816b8cb76b555756fcac7376) - 新增js虚拟机 *(commit by [@hanxi](https://github.com/hanxi))*
 - [`39dab1b`](https://github.com/songloft-org/songloft/commit/39dab1b1b1c171595cda13ce07b0248991742eeb) - 新增js api *(commit by [@hanxi](https://github.com/hanxi))*
-- [`ac27696`](https://github.com/songloft-org/songloft/commit/ac2769657d2cff487ef698cff40eb8f4a12fd3d7) - 新增 lxmusic 插件 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`ac27696`](https://github.com/songloft-org/songloft/commit/ac2769657d2cff487ef698cff40eb8f4a12fd3d7) - 新增音源插件 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :bug: Bug Fixes
 - [`627f885`](https://github.com/songloft-org/songloft/commit/627f8858781fb91553a55830cb1a1ae98185bf0f) - 修复关闭进程卡死问题 *(commit by [@hanxi](https://github.com/hanxi))*
@@ -2179,7 +2179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [`fa7e192`](https://github.com/songloft-org/songloft/commit/fa7e1925091d060158771f9ef52568c7c35702ad) - 插件支持更新 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :bug: Bug Fixes
-- [`60202c9`](https://github.com/songloft-org/songloft/commit/60202c987468b421dd55ee4207a2636b27da124b) - 修复部分洛雪音源无法使用问题 *(commit by [@hanxi](https://github.com/hanxi))*
+- [`60202c9`](https://github.com/songloft-org/songloft/commit/60202c987468b421dd55ee4207a2636b27da124b) - 修复部分音源插件无法使用问题 *(commit by [@hanxi](https://github.com/hanxi))*
 
 ### :wrench: Chores
 - [`1a41ee7`](https://github.com/songloft-org/songloft/commit/1a41ee7364b41baa2575115e54b78f765b2bdb87) - release version 1.3.29 *(commit by [@hanxi](https://github.com/hanxi))*

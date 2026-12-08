@@ -143,6 +143,7 @@ cd clients/player-flutter && flutter run -d chrome --dart-define=DEPLOY_MODE=emb
 
 ## 文档规范（铁律）
 
+- 文档、示例和截图使用通用名称，不展示第三方音乐平台或已要求隐去的设备品牌名称和商标。
 - **中英双语**：`README.md` ↔ `README.en.md`，`AGENTS.md` ↔ `AGENTS.en.md`，`docs/<name>.md` ↔ `docs/en/<name>.md`。新增/修改/删除内容、结构或链接都必须同步另一版本；改前先确认对应文件存在，例外须是有意为之
 - **文档站**：改前读 [docs/development.md](docs/development.md)。`quick-start` / `changelog` 由根 `README` / `CHANGELOG` 生成，禁止手改；子模块同步页去源仓库改再 bump 指针；`docs/repowiki/` 是入库的手工文档，直接改
 

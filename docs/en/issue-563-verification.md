@@ -43,7 +43,7 @@ The initial race run exceeded a 10-second queued HTTP read because the fixture r
 ## Not run and delivery
 
 - The follow-up changes Flutter/Lynx clients; additional checks and actual Web interactions are recorded below. Not run: mobile/desktop devices and complete embedded release packages.
-- Not run: love/unlove against an actual Last.fm account, npm publication or remote CI. No sync plugin was changed, and publication/push were not authorized.
+- Not run: love/unlove against a real external sync account, npm publication or remote CI. No sync plugin was changed, and publication/push were not authorized.
 - Suggested commits: SDK `feat(sdk): 添加歌单成员变更事件类型（Ref songloft-org/songloft#563）`; main repository `feat(jsplugin): 广播已提交的歌单成员变更（Fixes #563）`. Commit the SDK first, then update the parent pointer.
 
 ## 2026-11-11 additional requirements
@@ -69,4 +69,4 @@ The user subsequently authorized main/submodule commits, pushes, SDK version pub
 - Lynx: [`84a1f56`](https://github.com/songloft-org/songloft-player-lynx/commit/84a1f5601382c4d17c0c50c97f134d9198c03a60); main triggers dev builds.
 - SDK: feature commit `82b58c8`, release commit [`bc58da6`](https://github.com/songloft-org/plugin-toolchain/commit/bc58da63333521f2cb7192c44fcfffcf61656616). `node scripts/release.mjs minor --yes` advances `2.18.0` to `2.19.0` and pushes [`v2.19.0`](https://github.com/songloft-org/plugin-toolchain/releases/tag/v2.19.0), updating linked publication packages as the script specifies. Actual npm availability is determined by that Release workflow and npm.
 - Child repositories are committed/pushed first; the parent commit updates all three gitlinks. `Ref #563` avoids automatically closing the Issue without separate authorization.
-- Required CI is followed on the same SHAs. The final Issue reply distinguishes actual publication status and unverified native-device/Last.fm boundaries. Delivery logs and final SHAs are under `/tmp/songloft-563-publish/`; the earlier `worktree-final.json` retains pre-commit source fingerprints.
+- Required CI is followed on the same SHAs. The final Issue reply distinguishes actual publication status and unverified native-device and external-account coverage. Delivery logs and final SHAs are under `/tmp/songloft-563-publish/`; the earlier `worktree-final.json` retains pre-commit source fingerprints.

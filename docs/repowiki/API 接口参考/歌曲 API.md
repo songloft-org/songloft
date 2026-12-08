@@ -625,7 +625,7 @@ HTTP `200` 返回 `OrganizePreviewResult` 数组。每项包含 `id` 和 `status
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| `source` | string | 否 | 调用来源标识，如 `songloft-player`（官方客户端）、`miot`（小爱音箱插件） |
+| `source` | string | 否 | 调用来源标识，如 `songloft-player`（官方客户端）、`miot`（智能音箱插件） |
 | `type` | string | 否 | 事件类型：`play`（开始播放）/ `finish`（播放完成，默认）/ `skip`（用户跳过） |
 | `context_type` | string | 否 | 播放上下文类型，**仅 `type=play` 生效**：`playlist`、`tag` 或分面维度（`artist`/`album`/`genre`/`year`/`decade`/`language`/`style`） |
 | `context_key` | string | 否 | 播放上下文标识，**仅 `type=play` 生效**：`playlist` 传歌单 ID，分面维度传该维度取值（如歌手名） |

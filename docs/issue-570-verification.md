@@ -16,7 +16,7 @@
 - 最多记忆 1024 个文件的技术参数，以文件身份、大小和修改时间判断是否需要重新探测；每次仍用当前配置及歌曲预期时长执行校验。取消请求不被归类为坏音频，不因此淘汰缓存。
 - 插件源校验失败记录 `OutcomeValidationFail`，经应用注入的回调进入已有、按歌曲去重的 `AsyncReassign`；其 `ModeFallback` 负责同源重试、备用源搜索和成功后的数据库回写。纯外链没有可自动搜索的插件源，只拒绝坏缓存。
 - 保持首播流式交付，整首校验发生在后台完成下载后。因此首次上游提示音仍可能被听到；修复阻止其持久缓存及再次命中，不承诺识别所有内容错误，也不改变所有音源均失败时的播放器重试策略。`source_validation.enabled=false` 保留关闭校验的语义。
-- 未修改 lxmusic / miot 插件，没有新增配置或 API；本地歌曲、CUE 片段及按需转码衍生文件不新增整曲时长限制。
+- 未修改 音源与智能音箱插件，没有新增配置或 API；本地歌曲、CUE 片段及按需转码衍生文件不新增整曲时长限制。
 
 ## 回归与反向验证
 
@@ -37,7 +37,7 @@
 | `CGO_ENABLED=0 go vet -tags dev,lite ./...` | 通过；`/tmp/songloft-570-vet.log` |
 | `CGO_ENABLED=1 go test -race -tags dev,lite ./internal/services ./internal/handlers -run TestCacheValidation -count=3` | 通过；`/tmp/songloft-570-race.log` |
 
-Not run：macOS/OrbStack arm64 镜像、真实网易音源、小米音箱和原报告实例验收；当前环境为 Linux，无这些设备或实例。客户端 UI、原生包和发布 CI 在本地验证阶段未运行；本次只修改后端缓存行为。提交后的 CI 和版本可用性见 #570 的交付回复。脚本测试不适用（未改脚本）。
+Not run：macOS/OrbStack arm64 镜像、真实第三方音源、智能音箱和原报告实例验收；当前环境为 Linux，无这些设备或实例。客户端 UI、原生包和发布 CI 在本地验证阶段未运行；本次只修改后端缓存行为。提交后的 CI 和版本可用性见 #570 的交付回复。脚本测试不适用（未改脚本）。
 
 最终工作树证据由 `scripts/ai-review-context.mjs commits` 生成，记录于 `/tmp/songloft-570-worktree-20261115-final.json`；源码清单摘要与上述验证对象一致。
 

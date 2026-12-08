@@ -260,6 +260,7 @@ Exports all playlists (including track associations) as a JSON file. The `Conten
 }
 ```
 
+- **413**: Export exceeds the configured backup limit
 - **500**: Export failed
 
 Version 2 includes top-level `tags` definitions and song/playlist `tag_ids`. Custom references are remapped by tag name on import. Import accepts both v1 and v2; resume positions are not exported.
@@ -268,12 +269,12 @@ Current Lynx Web accepts v1/v2 for both import files and export responses, prese
 
 ### POST /api/v1/playlists/import
 
-Restores playlists from a JSON backup file (multipart/form-data). Existing playlists are merged by name, and tracks are deduplicated by content matching.
+Restores playlists from a JSON backup file (multipart/form-data). Existing playlists are merged by name. Local tracks match by original path first. A move can be resolved using the full library-relative path, matching file size and a duration difference of less than one second.
 
 - **Authentication**: Bearer Token
 - **Form field**: `file` (file, required, JSON backup file)
 - **Query parameter** `source_music_path` accepts the original library root in the same path format as `file_path` in the backup. It derives the full relative path from `file_path` and takes precedence over `relative_path`. Use it when restoring older backups to a different root.
-- **File limit**: Maximum 32MB
+- **File limit**: 256 MiB by default. Set `SONGLOFT_PLAYLIST_BACKUP_MAX_MIB` on the backend to change the shared import/export limit. The upload allows 1 MiB of additional multipart overhead.
 - **200**:
 
 ```json
@@ -294,7 +295,9 @@ Restores playlists from a JSON backup file (multipart/form-data). Existing playl
 | `songs_matched` | Number matched to existing songs |
 | `songs_skipped` | Number of unmatched local tracks plus duplicate tracks already in the destination playlist |
 
-- **400**: Format error / missing file / invalid file | **500**: Import failed
+- **400**: Invalid request or backup file
+- **413**: Backup or upload exceeds the configured limit
+- **500**: Import failed
 
 ## Additional current interfaces
 

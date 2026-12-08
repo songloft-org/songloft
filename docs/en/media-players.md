@@ -1,14 +1,14 @@
 # Media player API
 
-Songloft exposes MIoT speakers, playback groups and Lynx players through a common API. Home Assistant can connect to an existing Songloft server, including one running in Docker on a NAS.
+Songloft exposes smart speakers, playback groups and Lynx players through a common API. Home Assistant can connect to an existing Songloft server, including one running in Docker on a NAS.
 
 ## Versions and deployment
 
-Use a Songloft backend build that includes this API, a MIoT plugin build with the media player provider, and a Lynx build with the remote-control switch. Before the first release, check backend support with an authenticated `GET /api/v1/media-players`. A server without the route returns `404`. Enable MIoT after updating it and opt in on each Lynx installation. The API is available to community integrations, including on container deployments of Home Assistant.
+Use a Songloft backend build that includes this API, a smart speaker plugin build with the media player provider, and a Lynx build with the remote-control switch. Before the first release, check backend support with an authenticated `GET /api/v1/media-players`. A server without the route returns `404`. Enable the smart speaker plugin after updating it and opt in on each Lynx installation. The API is available to community integrations, including on container deployments of Home Assistant.
 
 ## Enable devices
 
-- An enabled MIoT plugin exposes standalone managed speakers. A playback group appears as one entity when all members are managed, and commands apply to the whole group. Unmanaging any group member removes the group from the snapshot. Disabling or uninstalling the plugin removes its devices.
+- An enabled smart speaker plugin exposes standalone managed speakers. A playback group appears as one entity when all members are managed, and commands apply to the whole group. Unmanaging any group member removes the group from the snapshot. Disabling or uninstalling the plugin removes its devices.
 - In Lynx, open **Settings → Playback → Allow remote control of this player**. The switch defaults to off and is stored locally for this client and server. Each native installation or browser profile has one device ID. Tabs in the same profile share the ID, and the tab that starts local playback can take over.
 - A suspended or disconnected Lynx player becomes unavailable and keeps its ID when it reconnects. A browser may require local interaction before it can resume playback remotely. Home Assistant must be able to reach the active Songloft instance when using Bundle mode.
 

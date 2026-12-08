@@ -117,13 +117,12 @@ songloft/
 │   └── tag/                    # 音频元数据读写库
 ├── clients/                    # 客户端集合
 │   ├── player-flutter/         # Flutter 客户端（子模块）
-│   ├── player-lynx/            # Lynx 客户端及默认 Web 前端（子模块）
 │   │   └── lib/                # Dart 源码
 │   │       ├── config/         # API 配置、部署模式
 │   │       ├── core/           # 网络、路由、主题、存储、音频
 │   │       ├── features/       # 功能模块（auth / startup / home / library / player / playlist / settings / jsplugin / dlna）
 │   │       └── shared/         # 共享布局、模型、组件
-│   ├── player-lynx/            # Lynx 客户端（子模块）
+│   ├── player-lynx/            # ReactLynx 客户端及默认 Web 前端
 │   ├── player-build/           # Lynx Web 构建产物（go:embed 嵌入）
 │   ├── themes/                 # 官方主题包仓库（子模块，在线主题目录源）
 │   └── tv/                     # Android TV 客户端（子模块）
@@ -134,6 +133,7 @@ songloft/
 │   ├── tracely/                # 可观测监控工具（子模块，独立 Go 模块）
 │   └── ffmpeg-builder/         # FFmpeg 构建器（子模块）
 ├── integrations/               # 第三方集成
+│   ├── fnos/                   # 飞牛 fnOS FPK 打包
 │   └── home-assistant/         # Home Assistant 加载项（子模块）
 ├── scripts/                    # 构建和发布脚本
 └── docs/                       # 项目文档

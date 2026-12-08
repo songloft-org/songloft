@@ -87,7 +87,7 @@ Songloft is a **self-hosted tool for personal use**, designed to help users mana
 - 🏠 **For personal, non-commercial use only** — Using this project for commercial purposes, publicly distributing copyrighted content, or building public services aimed at an unspecified general audience is strictly prohibited
 - ⚠️ **Use at your own risk** — Any legal liability, disputes, or losses arising from improper use of this project (including but not limited to infringement of third-party copyrights) are borne solely by the user. The authors and contributors of this project assume no responsibility
 - 📩 **Infringement reports** — If you are a copyright holder and believe that this project's code, documentation, or officially distributed plugins infringe your legitimate rights, please contact us via [GitHub Issues](https://github.com/songloft-org/songloft/issues) or email (im.hanxi@gmail.com), and we will handle it promptly after verification. For infringement issues concerning third-party community plugins, please contact the maintainer of that plugin directly
-- ™️ **Trademark notice** — All brands, protocols, and product names mentioned in this project and its built-in plugins (including but not limited to "MIoT", "Bluetooth", "Android", "iOS", "macOS", "Windows", "Docker", etc.) belong to their respective trademark owners. These names appear solely for interoperability and nominative fair use purposes. **Songloft is not affiliated with the aforementioned trademark holders, nor has it received any form of authorization or endorsement from them**. See [NOTICE](./NOTICE) for details
+- ™️ **Trademark notice** — All brands, protocols, and product names mentioned in this project and its built-in plugins (including but not limited to "Bluetooth", "Android", "iOS", "macOS", "Windows", "Docker", etc.) belong to their respective trademark owners. These names appear solely for interoperability and nominative fair use purposes. **Songloft is not affiliated with the aforementioned trademark holders, nor has it received any form of authorization or endorsement from them**. See [NOTICE](./NOTICE) for details
 - 🔒 **Privacy** — No user data is ever collected. Official builds report only anonymous operational stats (version, crash traces); self-compiled builds have zero telemetry. See [PRIVACY.md](./PRIVACY.md) for details
 
 > 💡 We respect and support intellectual property protection. If you enjoy an artist's work, please purchase or subscribe through official channels to support the creators.
@@ -426,7 +426,7 @@ Put your music in Home Assistant's media folder (`/media`) or share folder (`/sh
 
 > 🔐 **Security**: the default `admin/admin` credentials are for local testing only. Set a strong password on the Configuration tab before exposing this instance.
 
-Community developers can use the [media player API](docs/en/media-players.md) to build Home Assistant integrations that discover and control MIoT speakers, playback groups and Lynx players on an existing Songloft instance. The add-on runs a Songloft server on HAOS.
+Community developers can use the [media player API](docs/en/media-players.md) to build Home Assistant integrations that discover and control smart speakers, playback groups and Lynx players on an existing Songloft instance. The add-on runs a Songloft server on HAOS.
 
 ## 📋 Usage Flow
 

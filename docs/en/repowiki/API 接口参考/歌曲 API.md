@@ -501,7 +501,7 @@ Called by the client when a song starts playing, finishes playing, or is skipped
 
 | Parameter | Type | Required | Description |
 |------|------|------|------|
-| `source` | string | No | Caller source identifier, e.g., `songloft-player` (official client), `miot` (Xiao AI speaker plugin) |
+| `source` | string | No | Caller source identifier, e.g., `songloft-player` (official client), `miot` (smart speaker plugin) |
 | `type` | string | No | Event type: `play` (start playing) / `finish` (finished playing, default) / `skip` (user skipped) |
 | `context_type` | string | No | Playback context type, **only effective when `type=play`**: `playlist`, `tag`, or a facet dimension (`artist`/`album`/`genre`/`year`/`decade`/`language`/`style`) |
 | `context_key` | string | No | Playback context identifier, **only effective when `type=play`**: playlist ID for `playlist`, tag ID for `tag`, the dimension value (e.g. artist name) for facets |

@@ -43,7 +43,7 @@ CGO_ENABLED=1 go test -race -tags dev,lite ./internal/jsplugin ./internal/servic
 ## 未执行与交付
 
 - 本次附加实现修改了 Flutter / Lynx 客户端；新增检查与实际 Web 操作见下方补充记录。Not run：移动／桌面真机、完整嵌入发行包。
-- Not run：实际 Last.fm 账号的 love/unlove、npm 发布、远端 CI；未修改同步插件，也未获发布或推送授权。
+- Not run：实际外部同步服务账号的 love/unlove、npm 发布、远端 CI；未修改同步插件，也未获发布或推送授权。
 - 建议提交：SDK `feat(sdk): 添加歌单成员变更事件类型（Ref songloft-org/songloft#563）`，主仓库 `feat(jsplugin): 广播已提交的歌单成员变更（Fixes #563）`。子仓库先提交，父仓库再更新指针。
 
 ## 2026-11-11 附加需求
@@ -69,4 +69,4 @@ CGO_ENABLED=1 go test -race -tags dev,lite ./internal/jsplugin ./internal/servic
 - Lynx：[`84a1f56`](https://github.com/songloft-org/songloft-player-lynx/commit/84a1f5601382c4d17c0c50c97f134d9198c03a60)，主分支自动构建 dev 包。
 - SDK：功能提交 `82b58c8`，发布提交 [`bc58da6`](https://github.com/songloft-org/plugin-toolchain/commit/bc58da63333521f2cb7192c44fcfffcf61656616)。执行 `node scripts/release.mjs minor --yes`，由 `2.18.0` 升为 `2.19.0` 并推送 [`v2.19.0`](https://github.com/songloft-org/plugin-toolchain/releases/tag/v2.19.0)。脚本同步升级其关联发布包；npm 可用状态以该版本 Release 工作流与 npm 为准。
 - 以上子仓库先提交／推送，父仓库本次提交同步三个 gitlink；父提交使用 `Ref #563`，避免未经单独授权自动关闭 Issue。
-- 推送后追踪相同 SHA 的必要 CI；最终回复列出实际发布／未发布情况与原生设备、Last.fm 账号尚未验证的边界。交付本地日志与最终仓库 SHA 清单位于 `/tmp/songloft-563-publish/`；提交前源文件指纹保持在前述 `worktree-final.json`。
+- 推送后追踪相同 SHA 的必要 CI；最终回复列出实际发布／未发布情况与原生设备、外部同步服务账号尚未验证的边界。交付本地日志与最终仓库 SHA 清单位于 `/tmp/songloft-563-publish/`；提交前源文件指纹保持在前述 `worktree-final.json`。

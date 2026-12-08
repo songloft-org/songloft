@@ -117,14 +117,14 @@ songloft/
 │   └── tag/                    # Audio metadata read/write library
 ├── clients/                    # Client collection
 │   ├── player-flutter/         # Flutter client (submodule)
-│   ├── player-lynx/            # Lynx client and default Web frontend (submodule)
 │   │   └── lib/                # Dart source code
 │   │       ├── config/         # API configuration, deployment mode
 │   │       ├── core/           # Networking, routing, theming, storage, audio
 │   │       ├── features/       # Feature modules (auth / startup / home / library / player / playlist / settings / jsplugin / dlna)
 │   │       └── shared/         # Shared layouts, models, components
-│   ├── player-lynx/            # Lynx client (submodule)
+│   ├── player-lynx/            # ReactLynx client and default Web frontend
 │   ├── player-build/           # Lynx Web build artifacts (go:embed)
+│   ├── themes/                 # Official theme catalog (submodule)
 │   └── tv/                     # Android TV client (submodule)
 ├── plugins/                    # Plugin ecosystem
 │   ├── toolchain/              # JS plugin development toolchain (SDK + Builder + scaffolding)
@@ -133,6 +133,7 @@ songloft/
 │   ├── tracely/                # Observability monitoring tool (submodule, separate Go module)
 │   └── ffmpeg-builder/         # FFmpeg builder (submodule)
 ├── integrations/               # Third-party integrations
+│   ├── fnos/                   # fnOS FPK packaging
 │   └── home-assistant/         # Home Assistant add-on (submodule)
 ├── scripts/                    # Build and release scripts
 └── docs/                       # Project documentation

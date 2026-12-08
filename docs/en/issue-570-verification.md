@@ -16,7 +16,7 @@ Related: [songloft-org/songloft#570](https://github.com/songloft-org/songloft/is
 - Technical metadata for at most 1024 files is memoized against file identity, size and modification time. Every hit still evaluates the current policy and expected song duration. Request cancellation is not classified as invalid audio and does not evict files.
 - Plugin-source failures record `OutcomeValidationFail`. An application callback starts the existing per-song deduplicated `AsyncReassign`; its `ModeFallback` handles retries, discovery and successful source persistence. Plain URLs have no plugin source to discover automatically, so invalid cache files are rejected without cross-source search.
 - Initial playback remains streaming; full-file validation happens after the background download. A prompt from the initial upstream response can still be heard. The fix prevents persistence and subsequent cache hits; it does not identify every content error or change player retries when all sources fail. Setting `source_validation.enabled=false` still disables validation.
-- No lxmusic / miot changes, new settings or API endpoints. Local songs, CUE segments and on-demand transcode derivatives gain no new whole-song duration restriction.
+- No changes to the music-source or smart speaker plugins, new settings or API endpoints. Local songs, CUE segments and on-demand transcode derivatives gain no new whole-song duration restriction.
 
 ## Regressions and reverse validation
 
@@ -37,7 +37,7 @@ Related: [songloft-org/songloft#570](https://github.com/songloft-org/songloft/is
 | `CGO_ENABLED=0 go vet -tags dev,lite ./...` | Passed; `/tmp/songloft-570-vet.log` |
 | `CGO_ENABLED=1 go test -race -tags dev,lite ./internal/services ./internal/handlers -run TestCacheValidation -count=3` | Passed; `/tmp/songloft-570-race.log` |
 
-Not run: macOS/OrbStack arm64 image, live NetEase sources, Xiaomi speaker and the reporter's instance; this Linux environment has none of these devices or instances. Client UI, native packaging and release CI were not run during local validation; only backend cache behavior changed. Post-push CI and version availability follow the delivery reply on #570. Script tests are not applicable because scripts are unchanged.
+Not run: macOS/OrbStack arm64 image, live third-party sources, smart speaker and the reporter's instance; this Linux environment has none of these devices or instances. Client UI, native packaging and release CI were not run during local validation; only backend cache behavior changed. Post-push CI and version availability follow the delivery reply on #570. Script tests are not applicable because scripts are unchanged.
 
 Final working-tree evidence is collected with `scripts/ai-review-context.mjs commits` in `/tmp/songloft-570-worktree-20261115-final.json`; its source manifest matches the validation target above.
 

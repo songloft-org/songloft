@@ -153,4 +153,4 @@ Android Chrome 切后台回来黑屏。
 
 - 插件公共资源与主题桥接：`internal/jsplugin/assets/`（`theme.css` / `components.css` / `common.js`）、`injectHTMLHead`
 - 播放活动 / 预热转码：预热（prefetch）转码不应被切当前歌的 `playactivity.Activate` 取消（`Activate` 跳过 `CatPrefetch`），否则下一首预热 ffmpeg 被 SIGKILL、播放仍实时转码。
-- WebDAV 等无时长源：`song.duration=0` 会导致 miot 音箱不切歌（切歌依赖服务端 duration），导入时应探测补齐（`AddRemoteSongs` 后台限并发 `RefreshSong`）。
+- WebDAV 等无时长源：`song.duration=0` 会导致 智能音箱不切歌（切歌依赖服务端 duration），导入时应探测补齐（`AddRemoteSongs` 后台限并发 `RefreshSong`）。

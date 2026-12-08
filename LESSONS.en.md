@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Review documentation sources and generated output together
+
+- At main repository baseline `a7edcaa`, the documentation build copied labeled GitHub issues and comments directly. The published plugin collection included a third-party platform name that a scan of tracked Markdown alone could not find.
+- Update the synced issues and comments on GitHub. Check sources, rendered HTML, exported Markdown, and the LLM index to review material imported from outside the repository. Seen 1× (2026-12-08). [Documentation sources](docs/en/development.md)
+
 ### Check tables of contents and API model links in rendered HTML
 
 - At root baseline `4619c80`, the documentation build succeeded, but checking its HTML found two broken link patterns. RepoWiki used GitHub-style heading fragments, and the Swagger generator relied on disabled heading attribute syntax for model links.
@@ -33,8 +38,8 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ### Use Android's system DNS in Termux releases
 
-- The logs in [songloft-org/songloft#618](https://github.com/songloft-org/songloft/issues/618) show a refused query to `[::1]:53` for `account.xiaomi.com`. On an Android 14 emulator without `/etc/resolv.conf`, the static Linux build at `a07d8c4` reproduced the same error through a JS plugin's `fetch` call.
-- Build for Termux with the Android NDK and CGO enabled. Check that both ARM64 release binaries link to Android's `linker64` and `getaddrinfo`. On the same emulator, the Android x86_64 build reached the Xiaomi account domain over HTTPS and received HTTP 200. Forcing the Go resolver reproduced the failure. ARM64 Termux device testing is pending. Seen 1× (2026-12-06).
+- The logs in [songloft-org/songloft#618](https://github.com/songloft-org/songloft/issues/618) show a refused query to `[::1]:53` for the device vendor’s account service domain. On an Android 14 emulator without `/etc/resolv.conf`, the static Linux build at `a07d8c4` reproduced the same error through a JS plugin's `fetch` call.
+- Build for Termux with the Android NDK and CGO enabled. Check that both ARM64 release binaries link to Android's `linker64` and `getaddrinfo`. On the same emulator, the Android x86_64 build reached the device vendor’s account service domain over HTTPS and received HTTP 200. Forcing the Go resolver reproduced the failure. ARM64 Termux device testing is pending. Seen 1× (2026-12-06).
 - The first release run at `30bf767` failed on the Ubuntu 26.04 runner because `sdkmanager` was missing from `PATH`. Use `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager` to install the pinned NDK version. [First release run](https://github.com/songloft-org/songloft/actions/runs/47610397701/job/145959199975)
 
 ### Check download endpoints and service-account permissions for self-hosted Windows packaging
@@ -87,7 +92,7 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ### Check which WASM module Lynx actually selects
 
-- In [songloft-org/songloft#616](https://github.com/songloft-org/songloft/issues/616), v2.13.14 preloaded several WASM modules. When diagnosing startup, check the decoder that the runtime selects, the first rendered content, and the startup stage. With the SIMD probe forced to return false in Docker Chrome 121, the release image loaded `legacy-wasm-js.js` and `8585c2144c.module.wasm`. The main page showed the sign-in fields, and the MIoT HTML fallback rendered content. The FN App on a physical iOS 16.3 device still needs a retest. Seen 1× (2026-12-04).
+- In [songloft-org/songloft#616](https://github.com/songloft-org/songloft/issues/616), v2.13.14 preloaded several WASM modules. When diagnosing startup, check the decoder that the runtime selects, the first rendered content, and the startup stage. With the SIMD probe forced to return false in Docker Chrome 121, the release image loaded `legacy-wasm-js.js` and `8585c2144c.module.wasm`. The main page showed the sign-in fields, and the speaker plugin HTML fallback rendered content. The FN App on a physical iOS 16.3 device still needs a retest. Seen 1× (2026-12-04).
 
 ### Report a failed backend update check when the version is missing
 
@@ -237,7 +242,7 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 ### JSPLUG-003: Include the deployment path in plugin host base URLs
 
 - Scope: JS plugin host bridge, [songloft-org/songloft-plugin-miot#149](https://github.com/songloft-org/songloft-plugin-miot/issues/149), backend fix baseline `4e90470`.
-- Evidence: On Linux amd64, Songloft v2.13.12 (`8c014b3`) and MIoT v2026.11.20.1 deployed under `/songloft` returned 404 for the unprefixed `/api/v1/songs/stats` when opening and refreshing the speaker page in a browser.
+- Evidence: On Linux amd64, Songloft v2.13.12 (`8c014b3`) and 智能音箱插件 v2026.11.20.1 deployed under `/songloft` returned 404 for the unprefixed `/api/v1/songs/stats` when opening and refreshing the speaker page in a browser.
 - Correct example: Pass the router's `BasePath` to the bridge handler. Build URLs for `getHostUrl()` and `getNetworkAddresses()` with the same function so plugins can append `/api/v1/…` directly. Cover root, single-level and nested deployment paths as well as dynamically assigned ports.
 - Verification: Both subpath regressions failed before the fix. Afterward, `make check`, targeted race checks and real plugin HTTP requests for all three deployment paths passed. Docker Chrome displayed the playlist control on load and reload, and the plugin response included the all-songs playlist. Playback on a physical speaker remains unverified.
 - Seen 1× (2026-11-20). Status: local uncommitted backend fix.
@@ -261,7 +266,7 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 ### RADIO-001: A radio entry point's URL suffix can differ from its media format
 
 - Scope: [songloft-org/songloft#578](https://github.com/songloft-org/songloft/issues/578), radio playback URLs and server-side audio extraction, baseline `81204e279428db3565f4c33df176a76f7fbf4514`.
-- Evidence: The numeric Migu URL redirects twice to an HLS master playlist whose segments carry HEVC and AAC. The baseline add-radio response emitted `/play`, which selects progressive playback in the client. With HLS mode, it emits `/play.m3u8` and the proxied segments decode to HEVC frames. Switching the same station to audio-only yields a single MP3 track. See `/tmp/songloft-578.jCp7cj/{baseline,live}.log`.
+- Evidence: The numeric live-stream URL redirects twice to an HLS master playlist whose segments carry HEVC and AAC. The baseline add-radio response emitted `/play`, which selects progressive playback in the client. With HLS mode, it emits `/play.m3u8` and the proxied segments decode to HEVC frames. Switching the same station to audio-only yields a single MP3 track. See `/tmp/songloft-578.jCp7cj/{baseline,live}.log`.
 - Rule and example: Persist the playback mode the user selects and keep the original entry URL so its redirects continue to work. Emit a client playback path that reflects the final response format. Use the [live stream gateway](docs/en/pitfalls.md#hls-proxy) for audio extraction and destination validation.
 - Seen 1× (2026-11-18).
 
@@ -291,7 +296,7 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 - Scope: Lynx plugin fallback pages in Electron and system WebViews, [songloft-org/songloft-plugin-miot#143](https://github.com/songloft-org/songloft-plugin-miot/issues/143), server baseline `b6719811adbf56737ec08f45ec2bcfb636aa209a`.
 - Evidence: the [desktop fix](https://github.com/songloft-org/songloft-desktop/commit/502688952fe0198d9e78dc7acc2c6716f9dde9d2) records that the old unversioned shim was cached for a year and did not set the Lynx bundle URL. The regression test fails with the old Go routes overlaid because the page still uses fixed URLs.
 - Rule and correct example: rewrite the generated shim reference when serving fallback HTML. Version the shim and bridge module by embedded content. Plugins generate their bundle URLs and the host reads the declaration. A browser with an immutable cached response can keep using it without requesting the URL, so changing its response headers alone is insufficient.
-- Verification: Docker Chrome reused an immutable legacy shim fixture, then opened the released MIoT package under a deployment subpath. All three new assets and the plugin API returned 200. Evidence is in `/tmp/songloft-lynx-cache-1yoKQ2/`. The Electron app and native Lynx frames were not exercised.
+- Verification: Docker Chrome reused an immutable legacy shim fixture, then opened the released smart speaker plugin package under a deployment subpath. All three new assets and the plugin API returned 200. Evidence is in `/tmp/songloft-lynx-cache-1yoKQ2/`. The Electron app and native Lynx frames were not exercised.
 - Seen 1× (2026-11-18).
 
 ### SCAN-EXCLUDE-001: Explain scan exclusions separately from playlist exclusions
@@ -334,7 +339,7 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 ### LYNX-FALLBACK-001: Connect WebView fallback routes to the distributed runtime
 
 - Scope: the shared HTML fallback used when Flutter opens Lynx plugins. Parent baseline `39cc87db2a1b92f0be2d96741dc3a1178a1ea7c3`; Flutter baseline `7fc5a04e4c65dfe54b0df299671bbecd2b4f8478`.
-- Evidence: the existing Docker instance returned 404 for `/api/v1/jsplugin-assets/web-core/static/js/client.js`, while embedded `/web-core/static/js/client.js` returned 200. The old route only searched standalone disk directories. An isolated fallback page on Android 14/API 34 x86_64 with system WebView 113.0.5672.136 reproduced the blank screen and undefined `lynx-view`. Reusing embedded assets made the official miot 2026.11.16.2 package display device, playlist, and settings controls and issue business API requests.
+- Evidence: the existing Docker instance returned 404 for `/api/v1/jsplugin-assets/web-core/static/js/client.js`, while embedded `/web-core/static/js/client.js` returned 200. The old route only searched standalone disk directories. An isolated fallback page on Android 14/API 34 x86_64 with system WebView 113.0.5672.136 reproduced the blank screen and undefined `lynx-view`. Reusing embedded assets made the released smart speaker plugin 2026.11.16.2 package display device, playlist, and settings controls and issue business API requests.
 - Rule and Done right: inject the embedded web-core FS into the plugin manager during application assembly, then serve JS/CSS/WASM through plugin asset routes. Preserve complete disk overrides without mixing runtime versions. Fixed filenames use `no-cache`, rather than a year of immutable caching across upgrades. A development environment with a manually copied web-core does not prove the released image works.
 - Validation: `make check`, Swagger generation, and resource/path/MIME regressions passed. An isolated disk-only implementation made all four resource cases fail with 404 and restored the blank Android page. Evidence: `/tmp/songloft-flutter-lynx-20261117/`, including `check.log`, `assets-before.log`, `webview-{before,inspect-final}.log`, `before-webview.png`, and `android-webview.png`. Final worktree identity: `worktree-final.json`.
 - Boundaries: system WebView screenshots use a minimal Android host; an actual ADB tap opened settings (`android-settings.png`). The full Flutter debug build was deliberately stopped during Gradle dependency resolution without producing an APK (`flutter-debug-build.log`). Full Flutter package interaction, physical phones, speaker audio, and iOS/macOS/Windows are Not run. Lite and older builds embedding Flutter still require a standalone web-core directory. The user's Docker was not replaced. Commit, push, and CI for the same SHA are checked separately; stable releases and deployment require separate acceptance.
@@ -369,7 +374,7 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 - Scope: external downloads, streamed proxy finalization, remote cache hits and plugin fallback; songloft-org/songloft#570, baseline `6b3f38c923cf15358a1e7156c6290cac9d43b8c2`.
 - Evidence: HTTP 200 plus valid audio does not prove a full song was returned. Real 10-second MP3 files persist through both HTTP 200 and 206 under the old-behavior overlay, while playback also bypasses validation through `song.CachePath`. Restoring the old bypasses fails 13 subcases; healthy-audio controls pass.
 - Rule and Done right: call the existing `source.Validate` at the shared move boundary and validate hits; evict invalid originals and derivatives and clear the database path. Bind memoized technical metadata to file identity, size and mtime; evaluate current thresholds and expected duration on every hit. Cancellation must not invalidate files. Report plugin validation failures to health metrics and start the existing deduplicated fallback. Real SQLite, HTTP, alternate-source persistence and three race-test repetitions pass; see the [verification record](docs/en/issue-570-verification.md).
-- Boundary: background whole-file validation cannot retract an already-streamed initial prompt. Plain URLs have no cross-plugin alternatives; player retries after all sources fail remain separate. macOS/OrbStack arm64, live NetEase sources and Xiaomi speaker: Not run.
+- Boundary: background whole-file validation cannot retract an already-streamed initial prompt. Plain URLs have no cross-plugin alternatives; player retries after all sources fail remain separate. macOS/OrbStack arm64, live third-party sources and smart speaker: Not run.
 - Seen 1× (2026-11-15). Status: local implementation and validation complete; commit, CI and version availability follow the delivery reply on #570.
 
 ### CACHE-002 Share full downloads per song and look up transcode variants by bitrate
@@ -679,9 +684,9 @@ Status: lesson / promotion candidate / promoted (authoritative destination)
 ### LYNX-001: Verify the complete native-plugin Web fallback chain
 
 - Scope: Lynx SDK, generated fallback entry and server assets; parent baseline `4df1e97b3a7874d08d1d74ce799baa9295b512b4`.
-- Evidence (2026-11-15): bili native/Web builds passed while the real Chromium 121 fallback remained blank due to the injected plugin base, relative Worker URLs, a missing bridge module and srcdoc initialization under COEP. An isolated comparison without fallback COEP loaded the bundle and real plugin APIs. See the plugin's `VERIFICATION.md` and `/tmp/songloft-bili-verification/`.
+- Evidence (2026-11-15): media plugin native/Web builds passed while the real Chromium 121 fallback remained blank due to the injected plugin base, relative Worker URLs, a missing bridge module and srcdoc initialization under COEP. An isolated comparison without fallback COEP loaded the bundle and real plugin APIs. See the plugin's `VERIFICATION.md`.
 - Rule / Done right: install the bridge before loading an absolute bundle URL; serve its module through shared assets, retain deployment prefixes and revalidate unversioned bridge files. Verify native frames and HTML fallback separately through rendering, GET/POST and persistence. Ordinary WebView plugins retain COEP; document the Lynx fallback exception and isolated cross-origin embedding limitation.
-- Seen 1× (2026-11-15). Status: working-tree fixes, not committed or published. Flutter devices and authenticated Bilibili import/download remain unverified.
+- Seen 1× (2026-11-15). Status: working-tree fixes, not committed or published. Flutter devices and authenticated third-party import/download remain unverified.
 
 ### DOWNLOAD-001: Auto-download must match formats against the latest song record after backfill
 

@@ -50,6 +50,8 @@ Pages workflow runs are serialized. GitHub lets the active run finish and keeps 
 | `swagger-api/**` | Generated during builds, ignored | docs/swagger.json → scripts/swagger-to-md.mjs |
 | `issues/**` | Generated from GitHub, ignored | Issues labeled 文档 |
 
+Use generic names in documentation, examples, links, and screenshots. Maintain synced issues and comments on GitHub and review their rendered pages before publishing.
+
 Landing `index.md` only mounts `<Landing />`. Installation options live in `downloads.ts`, features in `features.ts`, and shared copy in `landing-i18n.ts`. Keep each `{zh,en}` pair synchronized.
 
 `repowiki` is tracked, maintained Markdown with no regeneration script in this repository. Edit relevant pages when code changes; it differs from the ignored Swagger API pages.

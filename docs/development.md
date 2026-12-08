@@ -50,6 +50,8 @@ Pages 工作流串行运行。GitHub 让当前运行完成，并保留最新一�
 | `swagger-api/**` | 构建时生成，忽略 | docs/swagger.json → scripts/swagger-to-md.mjs |
 | `issues/**` | GitHub 读取生成，忽略 | 带「文档」标签的 Issue / Issues labeled 文档 |
 
+文档正文、示例、链接和截图使用通用名称。自动同步的 Issue 正文和评论直接在 GitHub 维护，发布前也要检查生成的页面。
+
 落地页 `index.md` 仅挂载 `<Landing />`，安装入口在 `downloads.ts`，功能在 `features.ts`，公共文案在 `landing-i18n.ts`；数据的 `{zh,en}` 字段需同步。
 
 `repowiki` 是入库且手工维护的 Markdown，仓内没有重新生成它的脚本。代码变更后直接更新相关页面；不要把它与忽略的 Swagger API 页面混为一类。

@@ -409,16 +409,19 @@ Routing implements an authentication guard using GoRouter's `redirect` mechanism
 | Screen type | Width range | Description |
 |---------|---------|------|
 | **Mobile** | < 600px | Bottom navigation + mini player |
-| **Tablet** | 600 - 900px | Bottom navigation + player (wider) |
-| **Desktop** | 900px+ | Side navigation + player |
+| **Tablet** | ≥ 600px and < 900px | Side navigation rail + player |
+| **Desktop** | ≥ 900px | Collapsible sidebar + player |
+| **Widescreen** | ≥ 900px and aspect ratio > 2.2:1 | Side dock layout |
 
 ### Layout Architecture
 
 ```
 ShellLayout (ShellRoute builder)
 ├── AdaptiveScaffold
-│   ├── Mobile/Tablet: NavigationBar (bottom) + MiniPlayer
-│   └── Desktop: NavigationRail (side) + DesktopPlayer (bottom)
+│   ├── Mobile: bottom navigation
+│   ├── Tablet: NavigationRail
+│   ├── Desktop: collapsible sidebar
+│   └── Widescreen: side dock
 └── Content area (GoRouter child)
 ```
 
@@ -549,7 +552,7 @@ SongloftAudioHandler (extends BaseAudioHandler)
 
 ### Platform Adaptation
 
-- **Android**: foreground service runs continuously (`androidStopForegroundOnPause: false`), compatible with aggressive reclamation strategies such as HyperOS3
+- **Android**: foreground service runs continuously (`androidStopForegroundOnPause: false`), to help prevent interruptions on Android systems with aggressive resource reclamation
 - **Android 13+**: requests notification permission at runtime
 - **Session persistence** uses `SharedPreferences` on native platforms and Web.
 - **Audio backend**: all native platforms (Win/Linux/macOS/Android/iOS) uniformly use `just_audio_media_kit` (libmpv), enabling in-app video, with no fallback (the kill-switch has been removed; falling back to AVPlayer/ExoPlayer is no longer supported)

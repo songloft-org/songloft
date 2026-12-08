@@ -58,7 +58,7 @@ Songloft 使用 **JWT 双令牌机制**（Access Token + Refresh Token）。认�
 {"error": "无效的 token", "detail": "token has expired"}
 ```
 
-> **特殊处理**: 小爱音箱固件会将 URL 中的 `&` 替换为空格，中间件会自动拆分并还原被吞掉的参数。
+> **特殊处理**: 部分智能音箱固件会将 URL 中的 `&` 替换为空格，中间件会自动拆分并还原被吞掉的参数。
 
 ### 1.3 响应格式
 

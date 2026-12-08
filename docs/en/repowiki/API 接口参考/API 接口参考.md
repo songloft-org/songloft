@@ -58,7 +58,7 @@ On authentication failure, a JSON-formatted error is returned (rather than plain
 {"error": "无效的 token", "detail": "token has expired"}
 ```
 
-> **Special handling**: Xiaomi (Xiao AI) speaker firmware replaces `&` in URLs with spaces; the middleware automatically splits and restores the swallowed parameters.
+> **Special handling**: Some smart speaker firmware replaces `&` in URLs with spaces; the middleware automatically splits and restores the swallowed parameters.
 
 ### 1.3 Response Format
 

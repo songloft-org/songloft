@@ -451,7 +451,7 @@ Flutter/Lynx 商店通常由客户端渐进拉取清单；以下刷新端点保�
 {
   "plugins": [
     {
-      "name": "MiOT 音源",
+      "name": "智能音箱插件",
       "entry_path": "songloft-plugin-miot",
       "version": "1.2.0",
       "description": "IoT 智能音箱音源",
@@ -518,7 +518,7 @@ Flutter/Lynx 商店通常由客户端渐进拉取清单；以下刷新端点保�
   "plugins": [
     {
       "entry_path": "songloft-plugin-miot",
-      "name": "MiOT 音源",
+      "name": "智能音箱插件",
       "total_requests": 100,
       "success_count": 95,
       "failure_count": 5,

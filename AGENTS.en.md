@@ -143,6 +143,7 @@ After changes you must run `make swagger` and commit `docs/swagger.json`, `docs/
 
 ## Documentation Conventions (Hard Rules)
 
+- Use generic names in documentation, examples, and screenshots. Keep third-party music platform branding and device brands marked for removal out of these materials.
 - **Bilingual**: `README.md` ↔ `README.en.md`, `AGENTS.md` ↔ `AGENTS.en.md`, `docs/<name>.md` ↔ `docs/en/<name>.md`. Any add/modify/delete of content, structure, or links must land in both versions; confirm the counterpart exists first, and make single-language exceptions intentional
 - **Docs site**: read [docs/en/development.md](docs/en/development.md) before editing. `quick-start` / `changelog` are generated from the root `README` / `CHANGELOG` and must not be hand-edited; edit submodule-synced pages in the source repo, then bump the pointer; `docs/repowiki/` is tracked hand-maintained Markdown and is edited directly
 

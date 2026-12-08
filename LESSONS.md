@@ -10,6 +10,11 @@
 
 ## 条目
 
+### 同时审查文档源码和构建产物
+
+- 主仓库基线 `a7edcaa` 的文档站会把带「文档」标签的 GitHub Issue 和评论原样导入。已上线的插件合集出现了第三方平台名称，单查 Git 管理的 Markdown 无法发现这部分内容。
+- 在 GitHub 修订参与同步的 Issue 正文和评论，再检查源码、构建后的 HTML、导出 Markdown 和 LLM 索引。Seen 1× (2026-12-08)。[内容来源说明](docs/development.md)
+
 ### 用构建后的 HTML 验证文档目录与 API 模型链接
 
 - 本次审查在主仓库基线 `4619c80` 上成功构建文档站，但检查生成的 HTML 发现 RepoWiki 目录使用 GitHub 标题锚点，Swagger 模型生成器使用已关闭的标题属性语法。两类链接均会跳不到对应章节。
@@ -33,8 +38,8 @@
 
 ### Termux 发布包要使用 Android 系统 DNS
 
-- [songloft-org/songloft#618](https://github.com/songloft-org/songloft/issues/618) 的日志记录了向 `[::1]:53` 查询 `account.xiaomi.com` 被拒绝。Android 14 模拟器没有 `/etc/resolv.conf`，基线 `a07d8c4` 的静态 Linux 构建通过 JS 插件 `fetch` 复现了同样的错误。
-- Termux 使用启用 CGO 的 Android NDK 构建。发布时检查 ARM64 完整版和精简版均链接 Android 的 `linker64` 与 `getaddrinfo`。同一模拟器里的 Android x86_64 构建通过插件访问小米账号域名得到 HTTP 200，强制使用 Go 解析器后再次复现失败。ARM64 Termux 真机待验。Seen 1× (2026-12-06)。
+- [songloft-org/songloft#618](https://github.com/songloft-org/songloft/issues/618) 的日志记录了向 `[::1]:53` 查询设备厂商的账号服务域名 被拒绝。Android 14 模拟器没有 `/etc/resolv.conf`，基线 `a07d8c4` 的静态 Linux 构建通过 JS 插件 `fetch` 复现了同样的错误。
+- Termux 使用启用 CGO 的 Android NDK 构建。发布时检查 ARM64 完整版和精简版均链接 Android 的 `linker64` 与 `getaddrinfo`。同一模拟器里的 Android x86_64 构建通过插件访问该账号服务域名得到 HTTP 200，强制使用 Go 解析器后再次复现失败。ARM64 Termux 真机待验。Seen 1× (2026-12-06)。
 - 提交 `30bf767` 的首轮发布在 Ubuntu 26.04 runner 上因 `PATH` 找不到 `sdkmanager` 而失败。通过 `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager` 安装固定版本的 NDK。 [首次发布日志](https://github.com/songloft-org/songloft/actions/runs/47610397701/job/145959199975)
 
 ### Windows 自托管打包要检查依赖下载地址和服务账号权限
@@ -87,7 +92,7 @@
 
 ### 用运行时实际选择的 WASM 判断 Lynx 兼容性
 
-- 在 [songloft-org/songloft#616](https://github.com/songloft-org/songloft/issues/616) 中，v2.13.14 预加载了多种 WASM。定位启动问题时，核对运行时选择的解码器、首屏渲染和失败阶段。用 Docker Chrome 121 令 SIMD 探测返回 false 后，发布镜像加载 `legacy-wasm-js.js` 和 `8585c2144c.module.wasm`，主页面显示登录框，MIoT 的 HTML 回退页也渲染出内容。飞牛 App 的 iOS 16.3 真机待复测。Seen 1× (2026-12-04)。
+- 在 [songloft-org/songloft#616](https://github.com/songloft-org/songloft/issues/616) 中，v2.13.14 预加载了多种 WASM。定位启动问题时，核对运行时选择的解码器、首屏渲染和失败阶段。用 Docker Chrome 121 令 SIMD 探测返回 false 后，发布镜像加载 `legacy-wasm-js.js` 和 `8585c2144c.module.wasm`，主页面显示登录框，智能音箱插件的 HTML 回退页也渲染出内容。飞牛 App 的 iOS 16.3 真机待复测。Seen 1× (2026-12-04)。
 
 ### 后端更新检查在版本缺失时要返回失败
 
@@ -237,7 +242,7 @@
 ### JSPLUG-003：插件宿主基础 URL 需要携带部署路径
 
 - 范围：JS 插件宿主桥接，[songloft-org/songloft-plugin-miot#149](https://github.com/songloft-org/songloft-plugin-miot/issues/149)，后端修复基线 `4e90470`。
-- 证据：Linux amd64 上，Songloft v2.13.12（`8c014b3`）与 MIoT v2026.11.20.1 在 `/songloft` 部署下，浏览器打开及刷新智能音箱页均触发未带部署路径的 `/api/v1/songs/stats` 并返回 404。
+- 证据：Linux amd64 上，Songloft v2.13.12（`8c014b3`）与 智能音箱插件 v2026.11.20.1 在 `/songloft` 部署下，浏览器打开及刷新智能音箱页均触发未带部署路径的 `/api/v1/songs/stats` 并返回 404。
 - 正确示例：将路由使用的 `BasePath` 传入桥接处理器。`getHostUrl()` 和 `getNetworkAddresses()` 使用同一个基础 URL 构造函数，使插件能直接追加 `/api/v1/…`。回归同时覆盖根路径、单级及多级子路径和动态监听端口。
 - 验证：旧实现未通过两组子路径回归，修复后 `make check`、定向 race 检查、三种路径的实际插件 HTTP 请求均通过。Docker Chrome 首次打开及刷新时均成功显示歌单控件，插件响应包含「全部歌曲」。真实音箱播放待验收。
 - Seen 1× (2026-11-20)。状态：后端本地未提交修复。
@@ -261,7 +266,7 @@
 ### RADIO-001：电台入口的 URL 后缀可能与实际媒体容器不同
 
 - 范围：[songloft-org/songloft#578](https://github.com/songloft-org/songloft/issues/578)，电台播放 URL 与服务端音轨提取，基线 `81204e279428db3565f4c33df176a76f7fbf4514`。
-- 证据：咪咕数字路径经两次重定向返回 HLS 主播放列表，媒体分片含 HEVC 与 AAC。基线的 HTTP 添加响应给出 `/play`，客户端据此选择渐进式播放。新实现的 HLS 模式给出 `/play.m3u8`，经实际代理取得的分片可解码 HEVC 帧，同一电台改为仅音频后输出单轨 MP3。日志在 `/tmp/songloft-578.jCp7cj/{baseline,live}.log`。
+- 证据：数字路径的直播地址经两次重定向返回 HLS 主播放列表，媒体分片含 HEVC 与 AAC。基线的 HTTP 添加响应给出 `/play`，客户端据此选择渐进式播放。新实现的 HLS 模式给出 `/play.m3u8`，经实际代理取得的分片可解码 HEVC 帧，同一电台改为仅音频后输出单轨 MP3。日志在 `/tmp/songloft-578.jCp7cj/{baseline,live}.log`。
 - 规则与示例：在电台数据中保存用户声明的播放模式，原始入口地址保留重定向行为。向客户端输出与最终响应类型一致的播放路径。音频提取复用有地址校验的[直播拉流网关](docs/pitfalls.md#hls-proxy)。
 - Seen 1× (2026-11-18)。
 
@@ -291,7 +296,7 @@
 - 范围：Electron 与系统 WebView 的 Lynx 插件回退页，[songloft-org/songloft-plugin-miot#143](https://github.com/songloft-org/songloft-plugin-miot/issues/143)，服务端基线 `b6719811adbf56737ec08f45ec2bcfb636aa209a`。
 - 证据：[桌面修复](https://github.com/songloft-org/songloft-desktop/commit/502688952fe0198d9e78dc7acc2c6716f9dde9d2) 记录旧的无版本 shim 曾被缓存一年，且旧脚本不会设置 Lynx bundle 地址。隔离旧 Go 路由后，回归用例因回退页仍使用固定地址而失败。
 - 规则与正确示例：在服务回退 HTML 时直接改写工具链生成的 shim 引用，按嵌入内容版本化 shim 和桥接模块。插件生成自己的 bundle URL，宿主读取声明即可。浏览器尚有旧的不可变缓存时，单独更改旧 URL 的响应头无法使浏览器请求该 URL。
-- 验证：Docker Chrome 先命中旧 shim 的不可变缓存夹具，再打开子路径部署的 MIoT 正式包，三个新资源和插件 API 均返回 200。证据位于 `/tmp/songloft-lynx-cache-1yoKQ2/`。Electron 应用和原生 Lynx frame 未实测。
+- 验证：Docker Chrome 先命中旧 shim 的不可变缓存夹具，再打开子路径部署的 正式版智能音箱插件，三个新资源和插件 API 均返回 200。证据位于 `/tmp/songloft-lynx-cache-1yoKQ2/`。Electron 应用和原生 Lynx frame 未实测。
 - Seen 1× (2026-11-18)。
 
 ### SCAN-EXCLUDE-001：排除扫描与排除自动歌单要分开解释
@@ -369,7 +374,7 @@
 - 范围：外链下载、流式代理落盘、远程缓存命中与插件换源；songloft-org/songloft#570，基线 `6b3f38c923cf15358a1e7156c6290cac9d43b8c2`。
 - 证据：HTTP 200 + 有效音频格式不能证明拿到了整曲；真实 10 秒 MP3 在旧逻辑 overlay 中经 200 / 206 两路持久化，播放接口还会通过 `song.CachePath` 直接返回旧提示音。恢复旧旁路后 13 个子场景失败，正常音频对照通过。
 - 规则与 Done right：在统一移动入口调用现有 `source.Validate`；命中时校验，失败淘汰原文件及衍生文件并清理数据库路径。记忆技术参数须绑定文件身份、大小和修改时间，每次仍应用当前阈值与预期时长；取消不能当成坏文件。插件校验失败上报健康度并触发现有去重换源。真实 SQLite、HTTP、备用源写回及三轮 race 检查通过，详见[验证记录](docs/issue-570-verification.md)。
-- 边界：后台整首校验不能撤回首播已传出的提示音；纯外链无跨插件候选，所有源失败时的播放器重试另行处理。macOS/OrbStack arm64、真实网易音源和小米音箱 Not run。
+- 边界：后台整首校验不能撤回首播已传出的提示音；纯外链无跨插件候选，所有源失败时的播放器重试另行处理。macOS/OrbStack arm64、真实第三方音源和智能音箱 Not run。
 - Seen 1× (2026-11-15)。状态：本地修复与验证完成；提交、CI 与版本可用性以 #570 的交付回复为准。
 
 ### CACHE-002 同曲的全量回源共用任务，按码率查找派生文件
@@ -644,9 +649,9 @@
 ### LYNX-001：原生插件迁移必须验证完整 Web 回退链路
 
 - 范围：Lynx SDK、工具链生成入口、服务端公共资源；主仓库基线 `4df1e97b3a7874d08d1d74ce799baa9295b512b4`。
-- 证据：2026-11-15 bili 迁移中，原生/Web bundle 构建通过，但真实 Chromium 121 回退页因插件 `<base>`、相对 Worker 地址、缺失桥接模块及 COEP 下 srcdoc 初始化停滞而空白。去除回退页 COEP 的隔离对比能加载 bundle 并执行真实插件 API；记录见插件 `VERIFICATION.md` 与 `/tmp/songloft-bili-verification/`。
+- 证据：2026-11-15 媒体插件迁移中，原生/Web bundle 构建通过，但真实 Chromium 121 回退页因插件 `<base>`、相对 Worker 地址、缺失桥接模块及 COEP 下 srcdoc 初始化停滞而空白。去除回退页 COEP 的隔离对比能加载 bundle 并执行真实插件 API；记录见插件 `VERIFICATION.md`。
 - 规则与 Done right：先安装桥接再加载绝对 bundle 地址；模块由公共资源端点提供，资源路径包含部署子路径，无版本桥接资源不得 immutable 缓存。原生 frame 和 HTML 回退分别验证渲染、真实 GET/POST 与持久化，不能仅依据编译通过。普通 WebView 保留 COEP；Lynx HTML 回退例外及隔离宿主跨源嵌入限制明确写入插件指南。
-- Seen 1× (2026-11-15)。状态：本次工作树修复，未提交/发布；Flutter 真机及真实 B 站账号导入/下载未验。
+- Seen 1× (2026-11-15)。状态：本次工作树修复，未提交/发布；Flutter 真机及真实第三方账号导入/下载未验。
 
 ### BACKEND-001：父进程退出清理必须等待 HTTP listener 注册
 

@@ -451,7 +451,7 @@ Flutter/Lynx normally fetch store metadata progressively from the client; the re
 {
   "plugins": [
     {
-      "name": "MiOT 音源",
+      "name": "智能音箱插件",
       "entry_path": "songloft-plugin-miot",
       "version": "1.2.0",
       "description": "IoT 智能音箱音源",
@@ -518,7 +518,7 @@ The response format is the same as `POST /jsplugins/upload` (`jsPluginUploadResp
   "plugins": [
     {
       "entry_path": "songloft-plugin-miot",
-      "name": "MiOT 音源",
+      "name": "智能音箱插件",
       "total_requests": 100,
       "success_count": 95,
       "failure_count": 5,
