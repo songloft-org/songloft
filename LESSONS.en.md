@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Use finished audio files for library smoke tests
+
+- After a fresh installation, scan audio that finished copying at least 10 seconds ago. For generated fixtures, backdate their modification time and verify both the scan result and the playback endpoint. Songloft skips recent writes to avoid importing incomplete tracks.
+- While verifying the AI installation guide's Compose example at repository baseline `6847287`, the cached development image `sha256:618e702a7d01d420774673ad6ee3feb911640d728311e6d1d844ee990f897847` on Linux skipped a freshly generated WAV. After backdating the fixture by one minute, the same read-only mount imported the file and returned a WAV stream. The library survived container recreation. Seen 1× (2026-12-08).
+
 ### Verify plugin manifests through the real scaffolding wizard
 
 - When changing the scaffolder, use the actual wizard to generate the affected templates and run the builder against their manifests. Check the fields written by template overlays and the wizard's generated entry path.

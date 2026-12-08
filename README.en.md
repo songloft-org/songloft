@@ -92,6 +92,14 @@ Songloft is a **self-hosted tool for personal use**, designed to help users mana
 
 > 💡 We respect and support intellectual property protection. If you enjoy an artist's work, please purchase or subscribe through official channels to support the creators.
 
+## Install with an AI assistant
+
+Paste the line below into your AI assistant. It will ask which device you want to use, then help install Songloft with the tools available in your session or walk you through each click. [Beginner’s guide to AI-assisted installation](./docs/en/ai-install.md)
+
+```text
+Please follow the official Songloft guide at https://songloft.hanxi.cc/en/ai-install to help me install Songloft step by step, starting by asking which device to use, doing what I authorize or telling me what to click, then asking if I want plugins or client downloads.
+```
+
 ## 📋 Editions
 
 Songloft offers three editions to suit different scenarios:

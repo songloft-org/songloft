@@ -47,6 +47,14 @@ function selectOS(os: string) {
 
       <div class="install-security">⚠️ {{ t('install.security') }}</div>
 
+      <section class="ai-install" aria-labelledby="ai-install-title">
+        <div class="ai-install-head">
+          <h3 id="ai-install-title">{{ t('install.aiTitle') }}</h3>
+          <a :href="withBase(lang === 'en' ? '/en/ai-install' : '/ai-install')">{{ t('install.aiGuide') }}</a>
+        </div>
+        <CodeBlock :code="t('install.aiPrompt')" :copy-label="t('install.aiCopy')" wrap />
+      </section>
+
       <div class="install-card">
         <!-- 一级：安装方式 -->
         <div class="method-tabs" role="tablist">
@@ -179,6 +187,27 @@ function selectOS(os: string) {
 
 <style scoped>
 .install { padding: 72px 0; }
+.ai-install {
+  margin: 24px auto 0;
+  max-width: 980px;
+}
+.ai-install-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+}
+.ai-install-head h3 {
+  font-size: 18px;
+  font-weight: 700;
+}
+.ai-install-head a {
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .install-security {
   margin: 22px auto 0;
   max-width: 900px;

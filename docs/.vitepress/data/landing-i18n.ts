@@ -47,6 +47,11 @@ const zh: Dict = {
   'install.open': '打开',
   'install.docsHint': '需要更详细的步骤？查看',
   'install.docsLink': '快速开始文档',
+  'install.aiTitle': '让 AI 帮我安装',
+  'install.aiCopy': '复制安装指令',
+  'install.aiGuide': '看小白教程',
+  'install.aiPrompt': '请按 Songloft 官方安装指南 https://songloft.hanxi.cc/ai-install 一步步帮我安装 Songloft，先问我装在哪台设备，经我授权后能代办就代办、需要我操作就告诉我点哪里，装好后再问我要不要装插件或下载客户端。',
+  'install.copyFailed': '请选中下方文字手动复制',
 
   // Plugins
   'plugins.eyebrow': '插件生态',
@@ -135,6 +140,11 @@ const en: Dict = {
   'install.open': 'Open',
   'install.docsHint': 'Need step-by-step details? See the',
   'install.docsLink': 'Quick Start docs',
+  'install.aiTitle': 'Install with an AI assistant',
+  'install.aiCopy': 'Copy installation prompt',
+  'install.aiGuide': 'Read the beginner’s guide',
+  'install.aiPrompt': 'Please follow the official Songloft guide at https://songloft.hanxi.cc/en/ai-install to help me install Songloft step by step, starting by asking which device to use, doing what I authorize or telling me what to click, then asking if I want plugins or client downloads.',
+  'install.copyFailed': 'Select the text below to copy it manually',
 
   'plugins.eyebrow': 'Plugin ecosystem',
   'plugins.title': 'Push the limits with plugins',

@@ -3,19 +3,18 @@ import { inject, ref, type Ref } from 'vue'
 import type { Lang } from '../../../data/downloads'
 import { createT } from '../../../data/landing-i18n'
 
-const props = defineProps<{ code: string; title?: string }>()
+const props = defineProps<{ code: string; title?: string; copyLabel?: string; wrap?: boolean }>()
 
 const lang = inject<Ref<Lang>>('landingLang')
 const t = (k: string) => createT(lang?.value ?? 'zh')(k)
 
-const copied = ref(false)
+const copyStatus = ref<'idle' | 'copied' | 'failed'>('idle')
 async function copy() {
   try {
     await navigator.clipboard.writeText(props.code)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1600)
+    copyStatus.value = 'copied'
   } catch {
-    /* clipboard 不可用时静默 */
+    copyStatus.value = 'failed'
   }
 }
 </script>
@@ -23,12 +22,17 @@ async function copy() {
 <template>
   <div class="code-block">
     <div class="code-head">
-      <span class="code-title">{{ title }}</span>
+      <span class="code-title">
+        {{ title }}
+        <span role="status">
+          {{ copyStatus === 'copied' ? t('install.copied') : copyStatus === 'failed' ? t('install.copyFailed') : '' }}
+        </span>
+      </span>
       <button class="code-copy" type="button" @click="copy">
-        {{ copied ? t('install.copied') : t('install.copy') }}
+        {{ copyLabel || t('install.copy') }}
       </button>
     </div>
-    <pre class="code-body"><code>{{ code }}</code></pre>
+    <pre class="code-body" :class="{ 'code-body-wrap': wrap }"><code>{{ code }}</code></pre>
   </div>
 </template>
 
@@ -53,7 +57,11 @@ async function copy() {
   font-weight: 600;
   color: var(--vp-c-text-2);
 }
+.code-title [role="status"]:not(:empty) {
+  display: block;
+}
 .code-copy {
+  flex-shrink: 0;
   font-size: 12px;
   font-weight: 600;
   padding: 4px 12px;
@@ -78,5 +86,13 @@ async function copy() {
 }
 .code-body code {
   white-space: pre;
+}
+.code-body-wrap,
+.code-body-wrap code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.code-body-wrap code {
+  display: block;
 }
 </style>
