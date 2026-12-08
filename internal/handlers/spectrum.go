@@ -1,0 +1,164 @@
+package handlers
+
+import (
+	"context"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"songloft/internal/database"
+	"songloft/internal/models"
+	"songloft/internal/services"
+)
+
+// SpectrumHandler 频谱数据的读取与生成。
+type SpectrumHandler struct {
+	spectrum  *services.SpectrumService
+	songs     *services.SongService
+	musicPath func() string
+
+	// 批量任务状态
+	mu       sync.Mutex
+	job      spectrumJob
+	cancelFn context.CancelFunc
+}
+
+type spectrumJob struct {
+	Status   string `json:"status"` // idle/running/done/cancelled
+	Total    int    `json:"total"`
+	Computed int    `json:"computed"`
+	Failed   int    `json:"failed"`
+}
+
+func NewSpectrumHandler(spectrum *services.SpectrumService, songs *services.SongService, musicPath func() string) *SpectrumHandler {
+	return &SpectrumHandler{
+		spectrum:  spectrum,
+		songs:     songs,
+		musicPath: musicPath,
+		job:       spectrumJob{Status: "idle"},
+	}
+}
+
+// resolveSource 得到歌曲的本地音频绝对路径（CUE 轨返回镜像路径+区间）。
+func (h *SpectrumHandler) resolveSource(song *models.Song) (string, float64, float64) {
+	path := song.FilePath
+	if h.musicPath != nil && path != "" && !filepath.IsAbs(path) {
+		path = filepath.Join(h.musicPath(), path)
+	}
+	if song.CachePath != "" {
+		path = song.CachePath
+	}
+	return path, 0, 0
+}
+
+// GetSpectrum GET /api/v1/songs/{id}/spectrum — 返回 SPC1 二进制。
+// 文件不存在时按需触发一次生成（同步，通常 <2s），仍失败则 404。
+func (h *SpectrumHandler) GetSpectrum(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id <= 0 {
+		respondError(w, http.StatusBadRequest, "invalid song id", err)
+		return
+	}
+	if !h.spectrum.Exists(id) {
+		song, err := h.songs.GetByID(r.Context(), id)
+		if err != nil || song == nil {
+			respondError(w, http.StatusNotFound, "song not found", err)
+			return
+		}
+		path, start, end := h.resolveSource(song)
+		if err := h.spectrum.Generate(r.Context(), id, path, start, end, false); err != nil {
+			respondError(w, http.StatusNotFound, "spectrum unavailable", err)
+			return
+		}
+	}
+	buf, err := h.spectrum.Read(id)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "read spectrum failed", err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(buf)
+}
+
+// GetSpectrumStatus GET /api/v1/spectra/status
+func (h *SpectrumHandler) GetSpectrumStatus(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	job := h.job
+	h.mu.Unlock()
+	respondJSON(w, http.StatusOK, job)
+}
+
+// StartSpectra POST /api/v1/spectra/generate — 全库批量生成（异步）。
+func (h *SpectrumHandler) StartSpectra(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	if h.job.Status == "running" {
+		h.mu.Unlock()
+		respondJSON(w, http.StatusOK, map[string]bool{"started": false})
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	h.cancelFn = cancel
+	h.job = spectrumJob{Status: "running"}
+	h.mu.Unlock()
+
+	go h.runBatch(ctx)
+	respondJSON(w, http.StatusOK, map[string]bool{"started": true})
+}
+
+// CancelSpectra POST /api/v1/spectra/cancel
+func (h *SpectrumHandler) CancelSpectra(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	cancelled := false
+	if h.job.Status == "running" && h.cancelFn != nil {
+		h.cancelFn()
+		h.job.Status = "cancelled"
+		cancelled = true
+	}
+	h.mu.Unlock()
+	respondJSON(w, http.StatusOK, map[string]bool{"cancelled": cancelled})
+}
+
+func (h *SpectrumHandler) runBatch(ctx context.Context) {
+	defer func() {
+		h.mu.Lock()
+		if h.job.Status == "running" {
+			h.job.Status = "done"
+		}
+		h.cancelFn = nil
+		h.mu.Unlock()
+	}()
+
+	songs, err := h.songs.List(ctx, &database.SongFilter{Type: models.TypeLocal})
+	if err != nil {
+		return
+	}
+	h.mu.Lock()
+	h.job.Total = len(songs)
+	h.mu.Unlock()
+
+	for _, song := range songs {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+		path, start, end := h.resolveSource(song)
+		if err := h.spectrum.Generate(ctx, song.ID, path, start, end, false); err != nil {
+			h.mu.Lock()
+			h.job.Failed++
+			h.mu.Unlock()
+			continue
+		}
+		h.mu.Lock()
+		h.job.Computed++
+		h.mu.Unlock()
+		// 让出 CPU，避免长时间占满 NAS
+		time.Sleep(20 * time.Millisecond)
+	}
+}
