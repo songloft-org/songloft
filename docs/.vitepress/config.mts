@@ -1,19 +1,24 @@
+import { existsSync } from 'node:fs'
 import { relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import AutoSidebar from 'vite-plugin-vitepress-auto-sidebar';
 import taskLists from 'markdown-it-task-lists'
+import GithubSlugger from 'github-slugger'
 import llmstxt from 'vitepress-plugin-llms'
 
 export default async () => {
+  const pluginList = existsSync(new URL('../issues/4.md', import.meta.url))
+    ? '/issues/4'
+    : 'https://github.com/songloft-org/songloft/issues/4'
+
   return withMermaid(defineConfig({
     title: "Songloft",
     description: "Songloft - 自托管个人音乐服务器，支持 JS 插件扩展、Flutter 与 Lynx 客户端",
     lang: 'zh-Hans',
 
-    // 中英双语：中文为根（/），英文在 /en/。目前仅落地页（index.md / en/index.md）
-    // 做了双语；文档正文暂保持中文，英文导航指向中文文档（后续再补译）。
+    // 中文在根目录，英文在 /en/。缺少对应译文时，语言菜单打开目标语言首页。
     locales: {
       root: {
         label: '简体中文',
@@ -74,7 +79,7 @@ export default async () => {
         {
           text: '插件',
           items: [
-            { text: '插件列表', link: '/issues/4' },
+            { text: '插件列表', link: pluginList },
             { text: '插件开发指南', link: '/js-plugin-development-guide' },
             { text: '插件源制作指南', link: '/plugin_registry' },
             { text: '插件工具链', link: '/plugin-toolchain/' },
@@ -125,10 +130,15 @@ export default async () => {
 
     lastUpdated: true,
 
-    transformPageData(pageData) {
+    transformPageData(pageData, { siteConfig }) {
       if (/^(en\/)?screenshots\.md$/.test(pageData.relativePath)) {
         pageData.frontmatter.pageClass = 'screenshot-gallery'
       }
+
+      const path = pageData.relativePath
+      const counterpart = path.startsWith('en/') ? path.slice(3) : `en/${path}`
+      const counterpartSource = siteConfig.rewrites.inv[counterpart] ?? counterpart
+      pageData.frontmatter.localeHomeFallback = !siteConfig.pages.includes(counterpartSource)
     },
 
     markdown: {
@@ -138,6 +148,31 @@ export default async () => {
       attrs: { disable: true },
       config: (md) => {
         md.use(taskLists)
+        // Preserve VitePress permalinks while resolving GitHub-style links in
+        // repository Markdown, including RepoWiki tables of contents.
+        md.core.ruler.push('github_heading_aliases', ({ tokens }) => {
+          const slugger = new GithubSlugger()
+          const ids = new Set(tokens.map((token) => token.attrGet('id')).filter(Boolean))
+
+          tokens.forEach((token, index) => {
+            if (token.type !== 'heading_open') return
+            const title = tokens[index + 1].children
+              ?.filter((child) => ['text', 'code_inline', 'emoji'].includes(child.type))
+              .map((child) => child.content)
+              .join('') ?? ''
+            const alias = slugger.slug(title.trimEnd())
+            if (alias && !ids.has(alias)) {
+              token.meta = { ...token.meta, githubHeadingAlias: alias }
+              ids.add(alias)
+            }
+          })
+        })
+        md.renderer.rules.heading_open = (tokens, index, options, _env, self) => {
+          const token = tokens[index]
+          const heading = self.renderToken(tokens, index, options)
+          const alias = token.meta?.githubHeadingAlias
+          return alias ? `${heading}<span id="${md.utils.escapeHtml(alias)}"></span>` : heading
+        }
         // GitHub reads the repository-relative paths. VitePress serves these
         // same images from public/ on its own origin.
         for (const type of ['html_block', 'html_inline'] as const) {

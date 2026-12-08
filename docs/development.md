@@ -12,6 +12,13 @@
 
 ## 本地预览与构建
 
+
+使用 Node.js 20 或更高版本。需要构建全部同步页面时，先在仓库根目录初始化文档来源对应的子模块。
+
+```bash
+git submodule update --init --depth 1 clients/player-flutter clients/player-lynx plugins/toolchain integrations/home-assistant
+```
+
 ```bash
 cd docs
 npm ci
@@ -56,3 +63,7 @@ Pages 工作流串行运行。GitHub 让当前运行完成，并保留最新一�
 - `scripts/swagger-to-md.mjs`：将入库的 Swagger JSON 转为忽略的 API Markdown；新增接口先改 handler 注释并运行 `make swagger`。
 
 这些预处理步骤必须在 VitePress 扫描页面之前执行。具体忽略范围以 `docs/.gitignore` 为准，不能把所有生成文件都视为不入库。
+
+文档站保留 VitePress 生成的标题 ID，同时支持仓库 Markdown 中的 GitHub 标题链接，包括 RepoWiki 的目录。
+
+语言菜单根据实际参与构建的页面查找同路径译文。缺少译文时，菜单打开目标语言首页，并清除当前文章的标题片段。此规则也适用于构建时生成的 Swagger 和 Issue 页面。

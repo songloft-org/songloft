@@ -21,12 +21,12 @@ This directory contains automation scripts for the Songloft backend, covering ve
 
 ## AI Development Evidence
 
-Requires Node.js 22+, Git, and authenticated `gh` for Issues. Run from the parent with unique output filenames outside the worktree; existing files are never overwritten:
+Requires Node.js 22+, Git, and authenticated `gh` for Issues. Run from the parent repository and save reports under the task's `$RUN_TMP` directory. The script refuses to overwrite existing files.
 
 ```bash
-node scripts/ai-review-context.mjs inventory --output /tmp/songloft-inventory-20261013-01.json
-node scripts/ai-review-context.mjs issues --output /tmp/songloft-issues-20261013-01.json
-node scripts/ai-review-context.mjs commits --since 2026-10-12T00:00:00+08:00 --until 2026-10-13T00:00:00+08:00 --output /tmp/songloft-review-20261013-01.json
+node scripts/ai-review-context.mjs inventory --output "$RUN_TMP/songloft-inventory.json"
+node scripts/ai-review-context.mjs issues --output "$RUN_TMP/songloft-issues.json"
+node scripts/ai-review-context.mjs commits --since 2026-10-12T00:00:00+08:00 --until 2026-10-13T00:00:00+08:00 --output "$RUN_TMP/songloft-review.json"
 node --test scripts/tests/ai-review-context.test.mjs
 ```
 

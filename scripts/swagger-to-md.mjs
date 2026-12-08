@@ -452,7 +452,12 @@ for (const tag of sortedTags) {
     const def = definitions[name];
     const shortName = name.replace(/^(models|handlers|services|jsplugin|source)\./, '');
 
-    lines.push(`## ${shortName} {#${anchorId(name)}}`, '');
+    // Short headings need a fully qualified anchor for model references.
+    // VitePress derives that same ID directly from a fully qualified heading.
+    if (shortName !== name) {
+      lines.push(`<a id="${anchorId(name)}"></a>`, '');
+    }
+    lines.push(`## ${shortName}`, '');
     lines.push(`完整名称：\`${name}\``, '');
 
     if (def.type) {

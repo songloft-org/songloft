@@ -92,7 +92,11 @@ const syncItems = [
 // markdown 链接重写：把 (...) 中的链接（不含 http/https/锚点）按规则改写。
 // en=true 时用于 docs/en/ 目标：CHANGELOG 无英文页，改为指向 GitHub 绝对链接。
 function rewriteLinks(content, { en = false } = {}) {
-  return content.replace(/(\]\()([^)\s]+)(\))/g, (match, open, link, close) => {
+  const localizedReadme = content.replace(
+    /href="README(\.en)?\.md"/g,
+    (_, english) => `href="${english ? './en/' : '../'}quick-start.html"`,
+  );
+  return localizedReadme.replace(/(\]\()([^)\s]+)(\))/g, (match, open, link, close) => {
     if (/^(https?:|mailto:|#)/i.test(link)) return match;
 
     let path = link;

@@ -32,6 +32,7 @@ A:
 - **Linux**: x86_64, ARM64, ARMv7
 - **macOS**: x86_64 (Intel), ARM64 (Apple Silicon)
 - **Windows**: x86_64, ARM64
+- **Android (Termux)**: ARM64, Android 7.0+. See the [release package list](release-packages.md).
 
 **Flutter client**:
 - Android, iOS, macOS, Windows, Linux, Web (6 platforms)
@@ -176,7 +177,7 @@ location /songloft/ {
 }
 ```
 
-Once configured, you can access it at `http://your-domain/songloft/`. The Flutter embedded mode automatically detects the sub path from `<base href>`.
+Once configured, you can access it at `http://your-domain/songloft/`. The bundled Lynx Web UI uses the deployment subpath for same-origin API and asset requests.
 
 Apply login rate limiting at the client-facing Nginx entry point. In this example, the backend sees a loopback peer and exempts it from its own limiter. Use a firewall or port binding to keep direct backend access off the public network. When another proxy or CDN is in front of Nginx, configure trusted addresses there so the limit uses the visitor IP.
 
@@ -187,7 +188,7 @@ Playlist backup import and export share a JSON size limit of 256 MiB by default.
 ### Q: What's the difference between the full version and the lite version?
 
 A:
-- **Full version** (default): Embeds the Flutter Web frontend into the Go binary, so you can use the web interface directly by visiting the backend address.
+- **Full version** (default): Embeds the Lynx Web frontend into the Go binary, so you can use the web interface directly by visiting the backend address.
 - **Lite version** (`-tags lite`): Does not include the frontend and provides only the API service. You need to deploy the frontend separately or use a client.
 
 ## Configuration & Running
@@ -340,11 +341,9 @@ A: After adding or modifying music files, scan them before they appear in the li
 
 ### Q: How does the Flutter client connect to the backend?
 
-A:
-- **Embedded mode** (Web): Flutter Web is embedded in the Go backend and automatically uses the same-origin address — no configuration needed.
-- **Standalone deployment mode**: Enter the backend server address on the login page (e.g., `http://192.168.1.100:58091`); the address is saved automatically.
+Enter the server address (for example, `http://192.168.1.100:58091`) on the sign-in page of a native Flutter client in remote mode or a standalone Flutter Web instance. A Flutter Web build explicitly built in embedded mode uses the same-origin API. Flutter Bundle also supports [local mode](bundle-mode.md).
 
-### Q: On Firefox, small controls in the Web client aren't clickable / clicks are offset. What should I do?
+### Q: What should I do if clicks are offset in Flutter Web on Firefox?
 
 A: This is a **known click hit-test coordinate offset issue with Flutter Web (the CanvasKit rendering engine) on Firefox-family browsers** (see [flutter/flutter#182764](https://github.com/flutter/flutter/issues/182764), [flutter/flutter#117531](https://github.com/flutter/flutter/issues/117531)). It is rendering-engine/browser-layer behavior, not a Songloft resolution-adaptation problem. Typical symptoms: large settings items can be toggled but small controls can't be hit; JS plugin pages (native HTML) are unaffected.
 
@@ -362,7 +361,7 @@ A:
 
 ### Q: What should I do if I get a Token storage error on macOS?
 
-A: Flutter's `secure_storage` may be unable to use the Keychain in an unsigned sandbox environment on macOS. Songloft has a built-in fallback mechanism that automatically falls back to `SharedPreferences` storage, without affecting normal usage.
+Current Flutter builds store session tokens in `SharedPreferences`. If you're running an older build that reports a Keychain error, update the Flutter client and sign in again.
 
 ### Q: How do I add network songs or internet radio?
 
@@ -435,7 +434,8 @@ A: **No, it's not required.** Songloft uses a pure Go library (`hanxi/tag`) to e
 
 A:
 - **Backend development**: Go 1.26+
-- **Frontend development**: Flutter 3.41+ / Dart 3.7+
+- **Lynx Web**: Node.js 22 and pnpm 11.15.1 for the default embedded web UI
+- **Flutter client**: Flutter 3.41+ / Dart 3.7+
 - **Android builds**: You must first accept the SDK licenses with `sdkmanager --licenses`
 
 ---

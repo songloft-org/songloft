@@ -49,7 +49,7 @@ Not run：相关未执行检查、原因与后续要求
 剩余问题 / 提交信息：
 ```
 
-HEAD 不能单独标识未提交代码。`commits` 模式记录 HEAD、tracked diff、暂存区 diff、untracked 内容的 SHA-256 和状态；工作文件恢复原样也不能掩盖暂存区变更。报告存工作树外、用唯一文件名；脚本拒绝覆盖旧证据。代码、依赖、生成物或子模块变化后重跑受影响检查。失败与未执行分别记录。
+HEAD 不能单独标识未提交代码。`commits` 模式记录 HEAD、tracked diff、暂存区 diff、untracked 内容的 SHA-256 和状态；工作文件恢复原样也不能掩盖暂存区变更。报告存当前任务的 `$RUN_TMP`，使用唯一文件名；脚本拒绝覆盖旧证据。代码、依赖、生成物或子模块变化后重跑受影响检查。失败与未执行分别记录。
 
 推送后追踪**同一 SHA** 的必要 CI，取消/跳过不算通过。正式版打 tag 前确认目标代码的必要检查完成，版本更新本身也需验证。主仓库 `release.yml` 的 Quality 作业在构建与发布前运行 Go 格式、vet、测试和脚本测试；`dev,lite` 后端检查不替代完整嵌入构建、客户端/插件回归与设备验收。正式版继续遵守现有平台构建要求。
 
@@ -57,20 +57,37 @@ HEAD 不能单独标识未提交代码。`commits` 模式记录 HEAD、tracked d
 
 ## 前端 UI 验证（Docker 无头浏览器）
 
-需要真的在界面上跑一遍（而不只是跑单元测试）时，用 Docker 里的无头 Chrome。开发机上宿主的 `google-chrome --headless` 会 core dump、CDP 端口也起不来，不要在那上面浪费时间。
+用 Docker 里的无头 Chrome 验证真实界面。先按仓库的临时目录规范设置 `RUN_TMP`，设置 `TEST_MUSIC_DIR` 指向已有测试曲库，把 Puppeteer 脚本放入 `$RUN_TMP/script.js`。扫描默认排除名为 `tmp` 的路径段。示例使用 Linux Docker 的 host 网络，需要端口 3000 和 58191 可用。
 
 ```bash
 # 1. 前端编成嵌入模式，由 Go 后端同源提供（省掉 standalone 的 API 地址配置）
-make build-frontend-web-embedded
-go build -tags dev -o /tmp/songloft-full .
-/tmp/songloft-full -port 58191 -db <tmpdir>/test.db -music <musicdir>
+(
+  set -e
+  : "${RUN_TMP:?}" "${TEST_MUSIC_DIR:?}"
+  make build-frontend-web-embedded
+  go build -tags dev -o "$RUN_TMP/songloft-full" .
+  "$RUN_TMP/songloft-full" -port 58191 -db "$RUN_TMP/test.db" -music "$TEST_MUSIC_DIR" &
+  server_pid=$!
 
-# 2. 起浏览器容器。--network host 才能让容器里的 Chrome 访问宿主 127.0.0.1:58191
-docker run -d --name uichrome --network host browserless/chrome:latest
+  RUN_ID=${RUN_TMP##*/}
+  RUN_ID=${RUN_ID#agent-}
+  browser="codex-tmp-$RUN_ID"
+  cleanup() {
+    docker stop "$browser" >/dev/null 2>&1 || true
+    kill "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+  }
+  trap 'cleanup' EXIT
+  trap 'exit 130' HUP INT TERM
 
-# 3. 用 /function 端点跑 puppeteer 脚本（Content-Type 必须是 application/javascript）
-curl -s -X POST http://127.0.0.1:3000/function \
-  -H 'Content-Type: application/javascript' --data-binary @script.js
+  docker run --rm -d --name "$browser" --network host \
+    --label com.openai.codex.managed=true --label "com.openai.codex.run=$RUN_ID" \
+    browserless/chrome:latest
+
+  curl --fail --retry 10 --retry-connrefused -sS \
+    -H 'Content-Type: application/javascript' --data-binary "@$RUN_TMP/script.js" \
+    http://127.0.0.1:3000/function
+)
 ```
 
 脚本形如 `module.exports = async ({ page }) => { ...; return { data: {...}, type: 'application/json' } }`；截图用 `page.screenshot({ encoding: 'base64' })` 塞进 `data` 带回，再本地 base64 解码为 PNG。
@@ -81,11 +98,11 @@ curl -s -X POST http://127.0.0.1:3000/function \
 
 ## 排查未解决 Issue
 
-在父仓库运行（Node.js 22+、Git，网络模式需已登录的 `gh`；把示例文件名换成唯一标识）：
+在父仓库运行。需要 Node.js 22+ 和 Git，网络模式需要已登录的 `gh`。以下命令使用当前任务在仓库 `tmp/` 下创建的 `$RUN_TMP`。
 
 ```bash
-node scripts/ai-review-context.mjs inventory --output /tmp/songloft-inventory-20261013-01.json
-node scripts/ai-review-context.mjs issues --output /tmp/songloft-issues-20261013-01.json
+node scripts/ai-review-context.mjs inventory --output "$RUN_TMP/songloft-inventory.json"
+node scripts/ai-review-context.mjs issues --output "$RUN_TMP/songloft-issues.json"
 ```
 
 从 `.gitmodules` 递归发现仓库，支持 GitHub HTTPS/SSH 和相对子模块 URL，按仓库去重，完整分页获取 open Issues，排除 PR、保留负责人。记录远端默认分支 SHA、本地 HEAD 和父 gitlink，不更新 checkout/指针。
@@ -101,7 +118,7 @@ open 不等于未修复，closed 不证明没有回归。排查默认产出报�
 任务结束记录有证据的新经验；一天/一段时间的复盘由用户调用：
 
 ```bash
-node scripts/ai-review-context.mjs commits --since 2026-10-12T00:00:00+08:00 --until 2026-10-13T00:00:00+08:00 --output /tmp/songloft-review-20261013-01.json
+node scripts/ai-review-context.mjs commits --since 2026-10-12T00:00:00+08:00 --until 2026-10-13T00:00:00+08:00 --output "$RUN_TMP/songloft-review.json"
 ```
 
 省略窗口时收集最近 24 小时。包含各子模块的**本地历史**，固定窗口和 checkout SHA，不证明远端同步；最新远端历史需另行只读核对、标明来源，缺失历史留在报告中。命令只收集证据，不运行 AI 或安装定时任务；本版通过任务结束复盘或用户发起的时间窗口复盘运转。

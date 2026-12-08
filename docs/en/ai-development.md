@@ -49,7 +49,7 @@ Not run: relevant omitted checks, reasons, and follow-up requirements
 Remaining concerns / commit message:
 ```
 
-HEAD alone cannot identify uncommitted code. The `commits` mode records HEAD, SHA-256 of tracked and staged diffs and untracked contents, and status; restoring working files cannot conceal staged changes. Save reports outside the worktree with unique filenames; overwriting evidence is refused. Code, dependency, generated-file, or submodule changes require rerunning affected checks. Distinguish failure from not run.
+HEAD alone cannot identify uncommitted code. The `commits` mode records HEAD, SHA-256 of tracked and staged diffs and untracked contents, and status; restoring working files cannot conceal staged changes. Save reports under the task's `$RUN_TMP` using unique filenames; overwriting evidence is refused. Code, dependency, generated-file, or submodule changes require rerunning affected checks. Distinguish failure from not run.
 
 After pushing, follow required CI for **the same SHA**; cancelled/skipped checks are not passes. Before tagging formal releases, confirm required checks for the target code; validate version edits too. The parent `release.yml` Quality job runs Go formatting, vet, tests, and script tests before builds/publication. Backend `dev,lite` checks do not replace full embedded builds, client/plugin regressions, or devices. Existing formal-release platform requirements apply.
 
@@ -57,22 +57,38 @@ After pushing, follow required CI for **the same SHA**; cancelled/skipped checks
 
 ## Frontend UI Verification (Dockerized Headless Browser)
 
-When you need to actually exercise a change in the UI (not just run unit tests), use headless Chrome inside Docker. On this repo's dev machine the host's `google-chrome --headless` core dumps and never binds its CDP port, so don't waste time on it.
+Use headless Chrome in Docker for browser verification. Set `RUN_TMP` to the repository's temporary task directory, set `TEST_MUSIC_DIR` to an existing test library, and save the Puppeteer script at `$RUN_TMP/script.js`. The default scanner excludes paths containing a `tmp` directory. This example uses Linux Docker host networking and requires ports 3000 and 58191.
 
 ```bash
 # 1. Build the frontend in embedded mode so the Go backend serves it same-origin
 #    (skips the standalone API-address configuration step)
-make build-frontend-web-embedded
-go build -tags dev -o /tmp/songloft-full .
-/tmp/songloft-full -port 58191 -db <tmpdir>/test.db -music <musicdir>
+(
+  set -e
+  : "${RUN_TMP:?}" "${TEST_MUSIC_DIR:?}"
+  make build-frontend-web-embedded
+  go build -tags dev -o "$RUN_TMP/songloft-full" .
+  "$RUN_TMP/songloft-full" -port 58191 -db "$RUN_TMP/test.db" -music "$TEST_MUSIC_DIR" &
+  server_pid=$!
 
-# 2. Start the browser container. --network host is what lets the containerized
-#    Chrome reach the host's 127.0.0.1:58191
-docker run -d --name uichrome --network host browserless/chrome:latest
+  RUN_ID=${RUN_TMP##*/}
+  RUN_ID=${RUN_ID#agent-}
+  browser="codex-tmp-$RUN_ID"
+  cleanup() {
+    docker stop "$browser" >/dev/null 2>&1 || true
+    kill "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+  }
+  trap 'cleanup' EXIT
+  trap 'exit 130' HUP INT TERM
 
-# 3. Drive it through the /function endpoint (Content-Type must be application/javascript)
-curl -s -X POST http://127.0.0.1:3000/function \
-  -H 'Content-Type: application/javascript' --data-binary @script.js
+  docker run --rm -d --name "$browser" --network host \
+    --label com.openai.codex.managed=true --label "com.openai.codex.run=$RUN_ID" \
+    browserless/chrome:latest
+
+  curl --fail --retry 10 --retry-connrefused -sS \
+    -H 'Content-Type: application/javascript' --data-binary "@$RUN_TMP/script.js" \
+    http://127.0.0.1:3000/function
+)
 ```
 
 Scripts look like `module.exports = async ({ page }) => { ...; return { data: {...}, type: 'application/json' } }`. Take screenshots with `page.screenshot({ encoding: 'base64' })`, return them inside `data`, and base64-decode them into PNGs locally.
@@ -83,11 +99,11 @@ A screenshot only proves "it rendered correctly". Whether the interaction actual
 
 ## Unresolved Issue Triage
 
-Run from the parent (Node.js 22+, Git; network mode needs authenticated `gh`; replace example filenames with unique identifiers):
+Run from the parent repository with Node.js 22+ and Git. Network mode needs authenticated `gh`. The examples use `$RUN_TMP`, the current task directory under the repository's `tmp/`.
 
 ```bash
-node scripts/ai-review-context.mjs inventory --output /tmp/songloft-inventory-20261013-01.json
-node scripts/ai-review-context.mjs issues --output /tmp/songloft-issues-20261013-01.json
+node scripts/ai-review-context.mjs inventory --output "$RUN_TMP/songloft-inventory.json"
+node scripts/ai-review-context.mjs issues --output "$RUN_TMP/songloft-issues.json"
 ```
 
 Recursively discover `.gitmodules`, support GitHub HTTPS/SSH and relative URLs, deduplicate repositories, fully paginate open Issues, exclude PRs, and retain assignees. Record remote default-branch SHA, local HEAD, and parent gitlink without updating checkouts/pointers.
@@ -103,7 +119,7 @@ Open does not establish an unfixed bug; closed does not rule out regressions. Tr
 Record evidence-backed experience at task completion. The user invokes day/window reviews with:
 
 ```bash
-node scripts/ai-review-context.mjs commits --since 2026-10-12T00:00:00+08:00 --until 2026-10-13T00:00:00+08:00 --output /tmp/songloft-review-20261013-01.json
+node scripts/ai-review-context.mjs commits --since 2026-10-12T00:00:00+08:00 --until 2026-10-13T00:00:00+08:00 --output "$RUN_TMP/songloft-review.json"
 ```
 
 Without a window, collect 24 hours. Include **local histories** of submodules with fixed bounds and checkout SHAs; remote freshness needs separate read-only verification with identified sources. Missing histories remain in reports. Collection does not run an AI or install schedules; this version operates through task-completion and user-invoked window reviews.

@@ -65,11 +65,14 @@
 
 ## 独立后端
 
+Termux 包从 v2.13.15 之后的构建开始提供。正式版 Assets 尚无该文件时，可从 [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev) 下载。Termux 构建需要 Android 7.0 或更高版本，并使用 Android 系统 DNS。
+
 | 目标 | 文件名 |
 | --- | --- |
 | Linux amd64 | `songloft-linux-amd64`、`songloft-linux-amd64-lite` |
 | Linux arm64 | `songloft-linux-arm64`、`songloft-linux-arm64-lite` |
 | Linux armv7 | `songloft-linux-armv7`、`songloft-linux-armv7-lite` |
+| Android ARM64（Termux） | `songloft-android-arm64`、`songloft-android-arm64-lite` |
 | macOS amd64 | `songloft-darwin-amd64`、`songloft-darwin-amd64-lite` |
 | macOS arm64 | `songloft-darwin-arm64`、`songloft-darwin-arm64-lite` |
 | Windows amd64 | `songloft-windows-amd64.exe`、`songloft-windows-amd64-lite.exe` |

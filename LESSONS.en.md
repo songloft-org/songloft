@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Check tables of contents and API model links in rendered HTML
+
+- At root baseline `4619c80`, the documentation build succeeded, but checking its HTML found two broken link patterns. RepoWiki used GitHub-style heading fragments, and the Swagger generator relied on disabled heading attribute syntax for model links.
+- Validate both pages and fragment IDs in the built site, including same-page contents and cross-page model references. Keep existing VitePress IDs, add GitHub-style heading aliases, and emit explicit model anchors. Seen 1× (2026-12-08).
+- The same audit found that the default language menu generated nonexistent translation URLs for 24 single-language pages. Check the build's page list and use the target language's homepage when a translation is missing. All 197 built pages passed local link checks, and clicking the language menu in Chrome's desktop and mobile viewports confirmed both translated-page and homepage navigation.
+
 ### Use finished audio files for library smoke tests
 
 - After a fresh installation, scan audio that finished copying at least 10 seconds ago. For generated fixtures, backdate their modification time and verify both the scan result and the playback endpoint. Songloft skips recent writes to avoid importing incomplete tracks.

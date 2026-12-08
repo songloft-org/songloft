@@ -19,7 +19,7 @@ This document is based on the following source files:
 5. [Handler Creation Pattern](#5-handler-creation-pattern)
 6. [Comparison of the Three Config Interfaces](#6-comparison-of-the-three-config-interfaces)
 7. [Swagger Documentation Specification](#7-swagger-documentation-specification)
-8. [Complete Route List](#8-complete-route-list)
+8. [Complete route inventory](#8-complete-route-inventory)
 
 ---
 

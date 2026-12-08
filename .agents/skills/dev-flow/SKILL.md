@@ -30,7 +30,7 @@ description: 连续处理 Songloft 的 Issue、Bug、功能和优化，完成调
 ## 未解决 Issue 排查
 
 - 请求排查未解决 Issue 时包含父仓库和所有子模块，递归发现并按 GitHub 仓库去重；不能只查当前目录，不能跳过已分配负责人或不同 owner 的子模块。
-- 父仓库运行 `node scripts/ai-review-context.mjs issues --output /tmp/songloft-issues-<唯一标识>.json`；首次可用 `inventory` 检查范围。脚本完整分页、排除 PR，记录远端默认分支 SHA、本地 HEAD 和父仓库 gitlink。
+- 父仓库运行 `node scripts/ai-review-context.mjs issues --output "$RUN_TMP/songloft-issues.json"`；首次可用 `inventory` 检查范围。脚本完整分页、排除 PR，记录远端默认分支 SHA、本地 HEAD 和父仓库 gitlink。
 - `complete=false` / 退出码 1 是覆盖不完整，仍读取已写出的报告。未初始化模块仍查 Issues，但嵌套清单未知；失败、非 GitHub 地址、Issues 功能关闭分别记录，不把失败视为零待办。
 - 独立子仓库没有父仓库脚本时，读取父仓库的 `.gitmodules` 清单，用 GitHub 只读 API 达到同样范围，不悄悄退化为单仓库。
 - 逐项读取正文、全部评论、关联提交、复发证据并核对远端最新代码；必要时读相关 closed Issues。收集不是排查结论，`needs_triage` 不等于未修复。

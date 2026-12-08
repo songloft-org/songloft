@@ -9,7 +9,7 @@ Songloft Flutter 客户端支持 **Android、iOS、macOS、Windows、Linux、Web
 ## 技术栈
 
 - **框架**: Flutter 3.41+ / Dart 3.7+
-- **状态管理**: flutter_riverpod ^3.1.0（手写 Provider，不使用 code generation）
+- **状态管理**: flutter_riverpod ^3.2.1（手写 Provider，不使用 code generation）
 - **路由**: go_router ^17.1.0（声明式路由 + ShellRoute）
 - **HTTP 客户端**: dio ^5.7.0
 - **音频播放**: just_audio ^0.10.5 + audio_service ^0.18.17
@@ -73,7 +73,7 @@ clients/player-flutter/lib/
 │   │   └── app_router.dart          # GoRouter 路由配置（含认证守卫）
 │   ├── storage/                     # 本地存储（6 个文件）
 │   │   ├── app_preferences.dart     # SharedPreferences 封装
-│   │   ├── secure_storage.dart      # 安全存储（Token 缓存）
+│   │   ├── secure_storage.dart      # 会话令牌存储
 │   │   ├── lyric_cache_service.dart # 歌词本地缓存
 │   │   ├── song_cache_service.dart  # 歌曲缓存服务
 │   │   ├── playback_state_storage.dart  # 播放状态持久化
@@ -555,7 +555,7 @@ SongloftAudioHandler (extends BaseAudioHandler)
 
 - **Android**: 前台服务持续运行（`androidStopForegroundOnPause: false`），兼容 HyperOS3 等激进回收策略
 - **Android 13+**: 运行时请求通知权限
-- **macOS**: secure_storage 未签名时自动降级到 SharedPreferences
+- **会话持久化**：原生和 Web Flutter 客户端统一使用 `SharedPreferences`。
 - **音频后端**: 所有原生平台（Win/Linux/macOS/Android/iOS）统一用 `just_audio_media_kit`（libmpv），支持应用内视频画面，无回退（已移除 kill-switch，不再支持回退 AVPlayer/ExoPlayer）
 
 ## 开发命令

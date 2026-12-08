@@ -1524,7 +1524,7 @@ Release tag 不必与清单版本相同，例如 `v0.17` 可配合 `version: "0.
 
 ### 安装方式
 
-1. **开发模式（推荐）**：`songloft-plugin dev` 在本地迭代，参见 [§2.6](#26-开发模式详解-songloft-plugin-dev)
+1. **开发模式（推荐）**：`songloft-plugin dev` 在本地迭代，参见 [开发模式详解](#开发模式详解-songloft-plugin-dev)
 2. **UI 上传**：通过 Songloft 客户端的设置页面 → 插件管理上传 ZIP
 3. **目录放置**：将 ZIP 放入服务器的 `data/jsplugins/` 目录，服务启动时自动发现
 4. **API 上传**：`POST /api/v1/jsplugins/upload`，multipart 字段名 `file`（开发模式底层即此接口）

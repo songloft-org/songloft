@@ -12,6 +12,13 @@ The site uses a custom VitePress theme. Content comes from maintained Markdown, 
 
 ## Local preview and builds
 
+
+Use Node.js 20 or later. To build all synchronized pages, initialize their source submodules from the repository root.
+
+```bash
+git submodule update --init --depth 1 clients/player-flutter clients/player-lynx plugins/toolchain integrations/home-assistant
+```
+
 ```bash
 cd docs
 npm ci
@@ -56,3 +63,7 @@ Edit submodule documentation in its source repository, then update the parent po
 - `scripts/swagger-to-md.mjs` converts tracked Swagger JSON to ignored API Markdown. Add handler annotations and run `make swagger` before documenting new endpoints.
 
 These steps must run before VitePress scans pages. Check `docs/.gitignore` for exact boundaries; some generated files are tracked.
+
+The site keeps VitePress heading IDs and also resolves GitHub-style heading links in repository Markdown, including the RepoWiki tables of contents.
+
+The language menu checks the pages included in the build for a translation at the matching path. When a translation is missing, it opens the target language's homepage without carrying over the article's heading fragment. This also applies to generated Swagger and Issue pages.

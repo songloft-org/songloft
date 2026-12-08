@@ -116,7 +116,8 @@ songloft/
 ├── pkg/                        # 公共包
 │   └── tag/                    # 音频元数据读写库
 ├── clients/                    # 客户端集合
-│   ├── player/                 # Flutter 前端（独立子仓库）
+│   ├── player-flutter/         # Flutter 客户端（子模块）
+│   ├── player-lynx/            # Lynx 客户端及默认 Web 前端（子模块）
 │   │   └── lib/                # Dart 源码
 │   │       ├── config/         # API 配置、部署模式
 │   │       ├── core/           # 网络、路由、主题、存储、音频
@@ -164,9 +165,10 @@ songloft/
 ### 前端构建
 
 ```bash
-make build-frontend-web-embedded   # 嵌入模式（隐藏 API 地址 UI）
-make build-frontend-web            # 独立部署版
-make build-frontend-all            # 当前系统支持的所有平台
+make build-frontend-web-embedded         # Lynx Web，默认嵌入版
+make build-frontend-flutter-web-embedded # Flutter Web，备选嵌入版
+make build-frontend-web                  # Flutter Web，独立部署版
+make build-frontend-all                  # 当前系统支持的 Flutter 平台
 ```
 
 <a id="docker-entrypoint"></a>
@@ -236,6 +238,10 @@ make build-frontend-all            # 当前系统支持的所有平台
 | **song_tag_links** | 标签-歌曲关联 | song_id, tag_id(联合主键) |
 | **artists** | 歌手实体（规范化去重） | name, normalized_key(唯一) |
 | **song_artists** | 歌曲-歌手关联 | song_id, artist_id, role(artist/album_artist), position |
+| **personal_tokens** | 永久访问令牌 | token_hash, prefix, last_used_at, revoked_at |
+| **playlist_progress** | 歌单续播状态 | playlist_id, song_id, position_ms, play_mode, completed, version |
+| **media_player_clients** | 已注册的播放设备 | id, name, platform, revision, enabled |
+| **playlist_create_requests** | 歌单创建请求的幂等记录 | request_id, request_hash, playlist_id |
 
 ### 索引设计
 
@@ -252,7 +258,7 @@ make build-frontend-all            # 当前系统支持的所有平台
 
 ### 触发器
 
-所有主表（songs / playlists / configs / auth_tokens / js_plugins / plugin_storage / theme_packs）均配置 `updated_at` 自动更新触发器；关联表与历史表（playlist_songs / play_history / song_tags / song_tag_links / artists / song_artists）为只增不更新，仅有 `created_at`。
+`songs`、`playlists`、`configs`、`js_plugins`、`plugin_storage` 和 `theme_packs` 通过触发器维护 `updated_at`。
 
 ### 初始化数据
 

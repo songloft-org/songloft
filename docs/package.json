@@ -1,5 +1,6 @@
 {
   "devDependencies": {
+    "github-slugger": "2.0.0",
     "playwright": "^1.61.1",
     "vitepress": "^1.5.0",
     "vitepress-plugin-llms": "^1.13.4"

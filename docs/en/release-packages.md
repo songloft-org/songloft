@@ -65,11 +65,14 @@ The first stable release after v2.13.15 will include FPKs. Both stable and dev r
 
 ## Backend executables
 
+Termux packages were added after v2.13.15. If the package is missing from the stable Assets, get it from the [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev). Termux builds require Android 7.0 or later and use Android's system DNS.
+
 | Target | Filename |
 | --- | --- |
 | Linux amd64 | `songloft-linux-amd64`, `songloft-linux-amd64-lite` |
 | Linux arm64 | `songloft-linux-arm64`, `songloft-linux-arm64-lite` |
 | Linux armv7 | `songloft-linux-armv7`, `songloft-linux-armv7-lite` |
+| Android ARM64 (Termux) | `songloft-android-arm64`, `songloft-android-arm64-lite` |
 | macOS amd64 | `songloft-darwin-amd64`, `songloft-darwin-amd64-lite` |
 | macOS arm64 | `songloft-darwin-arm64`, `songloft-darwin-arm64-lite` |
 | Windows amd64 | `songloft-windows-amd64.exe`, `songloft-windows-amd64-lite.exe` |
