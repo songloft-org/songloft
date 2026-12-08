@@ -733,14 +733,22 @@ func applySongFilter(sb sq.SelectBuilder, filter *SongFilter) sq.SelectBuilder {
 	}
 	if filter.Keyword != "" {
 		kw := "%" + filter.Keyword + "%"
-		sb = sb.Where(sq.Or{
+		conditions := []sq.Sqlizer{
 			sq.Like{"title": kw},
 			sq.Like{"artist": kw},
 			sq.Like{"album": kw},
 			sq.Expr("id IN (SELECT l.song_id FROM song_tag_links l JOIN song_tags t ON l.tag_id = t.id WHERE t.name LIKE ?)", kw),
 			// 多值歌手：关键词命中任一参与歌手名（song_artists 关联表），使对唱歌曲也能搜到。
 			sq.Expr("id IN (SELECT sa.song_id FROM song_artists sa JOIN artists a ON a.id = sa.artist_id WHERE a.name LIKE ?)", kw),
-		})
+		}
+		// 全文索引：与 LIKE 以 OR 合并，额外召回「分词命中但非连续子串」的结果，
+		// 例如关键词「小黄花」命中标题「故事的小黄花」。LIKE 老行为完全不变。
+		// 纯标点等无可检索 token 时 ftsQuery 为空，跳过该条件。
+		if ftsQuery := buildFTSQuery(filter.Keyword); ftsQuery != "" {
+			conditions = append(conditions,
+				sq.Expr("id IN (SELECT rowid FROM songs_fts WHERE songs_fts MATCH ?)", ftsQuery))
+		}
+		sb = sb.Where(sq.Or(conditions))
 	}
 	if filter.PathPrefix != "" {
 		sb = sb.Where(sq.Expr(`file_path LIKE ? ESCAPE '\'`, escapeLikeLiteral(filter.PathPrefix)+"%"))
