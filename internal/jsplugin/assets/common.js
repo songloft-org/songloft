@@ -737,6 +737,9 @@
         clearAudioEffects: function(options) {
             return invokeHost('player', 'clearAudioEffects', options).then(function() {});
         },
+        getNotificationLyric: function() { return invokeHost('player', 'getNotificationLyric'); },
+        setNotificationLyric: function(options) { return invokeHost('player', 'setNotificationLyric', options); },
+        clearNotificationLyric: function() { return invokeHost('player', 'clearNotificationLyric'); },
         setQueue: function(ids, options) {
             options = options || {};
             return invokeHost('player', 'setQueue', {

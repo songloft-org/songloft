@@ -1237,6 +1237,8 @@ Lynx 和 Flutter 宿主在 `host.getInfo` 中公布 `player.playerBar`、`player
 
 免构建的 HTML 插件可用更新后的 `window.SongloftPlugin.player`。较早的公共脚本如果已提供 `invokeHost` 和回复确认，可以在宿主公布对应能力后，通过 `window.SongloftPlugin.invokeHost('player', 'openPlayer')` 或 `window.SongloftPlugin.invokeHost('player', 'openQueue')` 调用。
 
+当 Lynx 移动宿主公布 `player.notificationLyric` 时，HTML 插件可用 `getNotificationLyric()`、`setNotificationLyric({ line, inTitle })` 和 `clearNotificationLyric()` 临时接管车载蓝牙歌词。免构建插件使用更新后的 `window.SongloftPlugin.player`。较早的公共脚本可通过 `window.SongloftPlugin.invokeHost('player', method, params)` 调用同名方法。切歌或离开插件页会自动释放标题。[接口说明](https://github.com/songloft-org/songloft-player-lynx/blob/main/docs/reference/plugin-client-sdk.md#插件车载蓝牙歌词)
+
 ### 插件播放音效
 
 通过 `host.getInfo().capabilities` 检查 `player.audioEffects`。支持该能力的宿主提供 `player.getAudioEffects()`、`player.applyAudioEffects({ playbackId, effects })` 和 `player.clearAudioEffects({ playbackId })`。插件先用歌曲 ID 或歌单启动宿主播放，再按 `supported` 显示该输出可用的音效。清除音效会恢复用户设置并继续播放。Lynx 的 Android、iOS、macOS、Windows 和 Web 在可用输出上支持 EQ 预设。原生 Lynx 插件通过 `invokeHost('player', method, params)` 使用相同契约。详见 [Lynx 插件客户端 SDK](https://github.com/songloft-org/songloft-player-lynx/blob/main/docs/reference/plugin-client-sdk.md#插件播放音效)。

@@ -101,6 +101,25 @@ test('missing native transport rejects immediately and releases pending timers',
   assert.equal(p.timers.size, 0);
 });
 
+test('injected player exposes the notification lyric methods and preserves host replies', async () => {
+  const p = page('android');
+  const options = { line: 'current line', inTitle: false };
+  const operations = [
+    ['getNotificationLyric', undefined, { available: true, active: false, line: null, inTitle: null }],
+    ['setNotificationLyric', options, options],
+    ['clearNotificationLyric', undefined, { cleared: true }],
+  ];
+  for (const [method, params, data] of operations) {
+    const result = params ? p.api.player[method](params) : p.api.player[method]();
+    const request = p.sent.at(-1);
+    assert.equal(request.ns, 'player');
+    assert.equal(request.method, method);
+    assert.deepEqual(request.params ?? null, params ?? null);
+    p.reply({ type: 'songloft-host-reply', id: request.id, ok: true, data });
+    assert.deepEqual(await result, data);
+  }
+});
+
 test('native calls time out and ignore late replies', async () => {
   const p = page('android');
   const pending = assert.rejects(p.api.player.getState(), /timeout/);
