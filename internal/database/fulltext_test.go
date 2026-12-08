@@ -34,10 +34,9 @@ func seedFulltextSongs(t *testing.T, db *SQLiteDB) {
 	}
 }
 
-// 核心目标：分词命中非连续子串。LIKE '%小黄花%' 无法命中「故事的小黄花」吗？
-// 其实能——它是连续子串。真正需要 FTS 的是「黄花」这种词尾分段？LIKE 也能命中。
-// FTS 的价值在于：多词 AND 精确召回 + 未来索引加速。这里验证 FTS 与 LIKE 的
-// 并集语义不缩小结果，且能命中分词。
+// FTS 的新增能力不是「分词命中连续子串」（小黄花 LIKE 本就能命中），而是
+// 空格分隔的多词跨列 AND：词分别落在标题和标签/参与歌手时，单个 LIKE 无法命中。
+// 这里验证 FTS 与 LIKE 的并集语义不缩小结果，且能命中分词。
 func TestFullTextSearchRecall(t *testing.T) {
 	db := openTestDB(t)
 	seedFulltextSongs(t, db)
@@ -48,7 +47,7 @@ func TestFullTextSearchRecall(t *testing.T) {
 		keyword string
 		want    []string // 期望命中的标题集合（至少包含）
 	}{
-		{"小黄花", []string{"故事的小黄花"}}, // 分词命中
+		{"小黄花", []string{"故事的小黄花"}}, // 连续子串，LIKE 已能命中（FTS 不应缩小结果）
 		{"晴天", []string{"晴天"}},      // 2字中文（trigram 做不到）
 		{"周杰伦", []string{"故事的小黄花", "晴天"}},
 		{"squall", []string{"squall"}}, // 英文整词
@@ -143,7 +142,14 @@ func TestFullTextQuerySafety(t *testing.T) {
 	db := openTestDB(t)
 	seedFulltextSongs(t, db)
 	ctx := t.Context()
-	for _, kw := range []string{`"`, `" OR 1=1 --`, `***`, `(`, `AND`, `晴天 "`, `：`} {
+	// 作者意见 5：! , . 等以前会混进短语，现在应被过滤掉，纯标点返回空串跳过 FTS。
+	if got := buildFTSQuery("!!!"); got != "" {
+		t.Errorf("buildFTSQuery(!!!) = %q, want empty", got)
+	}
+	if got := buildFTSQuery("晴天!，。"); got != `"晴 天"` {
+		t.Errorf("buildFTSQuery(晴天!，。) = %q, want 晴 天", got)
+	}
+	for _, kw := range []string{`"`, `" OR 1=1 --`, `***`, `(`, `AND`, `晴天 "`, `：`, `!!!`, `晴天!，。`} {
 		if _, err := db.SongRepository().List(ctx, &SongFilter{Keyword: kw}); err != nil {
 			t.Errorf("keyword %q caused error: %v", kw, err)
 		}
@@ -161,6 +167,9 @@ func TestBuildFTSQuery(t *testing.T) {
 		{"squall", `"squall"`},
 		{"晴天 周杰伦", `"晴 天" AND "周 杰 伦"`},
 		{"***", ""},
+		{"!!!", ""},
+		{"晴天!，。", `"晴 天"`},
+		{"晴天, 周杰伦", `"晴 天" AND "周 杰 伦"`},
 		{"   ", ""},
 	}
 	for _, tc := range cases {
@@ -184,5 +193,88 @@ func TestSplitForFTS(t *testing.T) {
 	}
 	if strings.Contains(splitForFTS("  A  "), "  ") {
 		t.Error("splitForFTS 应压缩连续空格")
+	}
+}
+
+// 作者意见 6：CJK 扩展区汉字也要逐字切分（Go 与迁移 SQL 已同步范围）。
+func TestSplitForFTSExtendedCJK(t *testing.T) {
+	// 扩展 A U+3400「㐀」、扩展 B U+20000「𠀀」、兼容 U+F900「豈」
+	for _, r := range []rune{0x3400, 0x20000, 0xF900} {
+		want := string(r) // splitForFTS 末尾 Fields 会压掉首尾空格
+		if got := splitForFTS(string(r)); got != want {
+			t.Errorf("splitForFTS(U+%04X) = %q, want %q", r, got, want)
+		}
+	}
+	// 非 CJK 的邻近码点仍原样
+	if got := splitForFTS(string(rune(0x3300))); got != string(rune(0x3300)) {
+		t.Errorf("non-CJK should stay: %q", got)
+	}
+}
+
+// 作者意见 3：跨字段 AND 覆盖标签与参与歌手；关联表增删要联动重建索引。
+func TestFullTextCrossFieldAndTagArtistSync(t *testing.T) {
+	db := openTestDB(t)
+	ctx := t.Context()
+	repo := db.SongRepository()
+
+	song := &models.Song{Title: "晴天", Artist: "周杰伦", Album: "叶惠美", Type: models.TypeLocal}
+	if err := repo.Create(ctx, song); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	id := song.ID
+
+	// 先证明旧 LIKE 无法命中「晴天 流行」：单个字段里没有整串。
+	var likeCount int
+	if err := db.DB().QueryRowContext(ctx,
+		`SELECT count(*) FROM songs WHERE title LIKE ? OR artist LIKE ? OR album LIKE ?`,
+		"%晴天 流行%", "%晴天 流行%", "%晴天 流行%").Scan(&likeCount); err != nil {
+		t.Fatalf("like count: %v", err)
+	}
+	if likeCount != 0 {
+		t.Fatalf("precondition: LIKE should not match 晴天 流行, got %d", likeCount)
+	}
+
+	// 加标签「流行」后，FTS 跨列 AND 应命中；关联表触发器同步索引。
+	if _, err := db.DB().ExecContext(ctx, `INSERT INTO song_tags (id, name) VALUES (1, '流行')`); err != nil {
+		t.Fatalf("insert tag: %v", err)
+	}
+	if _, err := db.DB().ExecContext(ctx, `INSERT INTO song_tag_links (song_id, tag_id) VALUES (?, 1)`, id); err != nil {
+		t.Fatalf("link tag: %v", err)
+	}
+	got, err := repo.List(ctx, &SongFilter{Keyword: "晴天 流行"})
+	if err != nil {
+		t.Fatalf("search after add tag: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != id {
+		t.Errorf("after add tag: want song %d, got %+v", id, got)
+	}
+
+	// 删关联后不应再命中
+	if _, err := db.DB().ExecContext(ctx, `DELETE FROM song_tag_links WHERE song_id = ? AND tag_id = 1`, id); err != nil {
+		t.Fatalf("unlink tag: %v", err)
+	}
+	got, err = repo.List(ctx, &SongFilter{Keyword: "晴天 流行"})
+	if err != nil {
+		t.Fatalf("search after unlink: %v", err)
+	}
+	for _, s := range got {
+		if s.ID == id {
+			t.Error("song still matched after tag unlink")
+		}
+	}
+
+	// 参与歌手联动：标题「晴天」+ 参与歌手「林俊杰」
+	if _, err := db.DB().ExecContext(ctx, `INSERT INTO artists (id, name, normalized_key) VALUES (1, '林俊杰', '林俊杰')`); err != nil {
+		t.Fatalf("insert artist: %v", err)
+	}
+	if _, err := db.DB().ExecContext(ctx, `INSERT INTO song_artists (song_id, artist_id, role) VALUES (?, 1, 'artist')`, id); err != nil {
+		t.Fatalf("link artist: %v", err)
+	}
+	got, err = repo.List(ctx, &SongFilter{Keyword: "晴天 林俊杰"})
+	if err != nil {
+		t.Fatalf("search after add artist: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != id {
+		t.Errorf("after add artist: want song %d, got %+v", id, got)
 	}
 }
