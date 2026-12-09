@@ -184,4 +184,17 @@ func (h *SpectrumHandler) runBatch(ctx context.Context) {
 		// 让出 CPU，避免长时间占满 NAS
 		time.Sleep(20 * time.Millisecond)
 	}
+	// 正常跑完才清理：取消时只跑了一半，不能把剩余歌曲的频谱当孤立文件删。
+	if ctx.Err() != nil {
+		return
+	}
+	allIDs, err := h.songs.ListIDs(context.Background(), nil)
+	if err != nil {
+		return
+	}
+	valid := make(map[int64]bool, len(allIDs))
+	for _, id := range allIDs {
+		valid[id] = true
+	}
+	_, _ = h.spectrum.Prune(valid)
 }

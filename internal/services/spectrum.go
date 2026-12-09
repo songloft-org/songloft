@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -143,6 +144,47 @@ func (s *SpectrumService) extractPCM(ctx context.Context, sourcePath string, sta
 		return nil, fmt.Errorf("spectrum ffmpeg returned empty pcm")
 	}
 	return data, nil
+}
+
+// Prune 删除不与 validIDs 对应的频谱文件（含残留 .tmp）。
+// 曲库删除歌曲后，派生的 .spc 不会自动消失，调用方可在批量生成结束时清理。
+// 返回删除的文件数。
+func (s *SpectrumService) Prune(validIDs map[int64]bool) (int, error) {
+	entries, err := os.ReadDir(s.dir)
+	if os.IsNotExist(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		isTmp := strings.HasSuffix(name, ".tmp")
+		base := name
+		if isTmp {
+			base = strings.TrimSuffix(base, ".tmp")
+		}
+		if !strings.HasSuffix(base, ".spc") {
+			continue
+		}
+		base = strings.TrimSuffix(base, ".spc")
+		id, err := strconv.ParseInt(base, 10, 64)
+		if err != nil {
+			continue
+		}
+		if !isTmp && validIDs[id] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.dir, name)); err != nil && !os.IsNotExist(err) {
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
 }
 
 // Delete 删除某首歌的频谱文件。

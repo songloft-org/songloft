@@ -166,35 +166,36 @@ func bandEdges(bands, fftSize, sampleRate int) []int {
 
 // analyzePCM 把单声道 s16le PCM 转成频谱数据。
 // pcm 是小端 int16 采样序列；返回按帧归一化的 SPC1 数据。
+//
+// 两遍扫描：第一遍只求全曲各频段峰值最大值，第二遍量化输出。
+// 不保留整首 float64 采样数组，也不保留全部 raw 帧——内存与音频时长无关，
+// 代价是 FFT 算两遍（离线生成为主，可接受）。
 func analyzePCM(pcm []byte) *spectrumData {
-	// 采样数转换为 float 样本
-	samples := make([]float64, len(pcm)/2)
-	for i := range samples {
-		v := int16(binary.LittleEndian.Uint16(pcm[i*2 : i*2+2]))
-		samples[i] = float64(v) / 32768.0
-	}
-
+	sampleCount := len(pcm) / 2
 	window := hann(spectrumFFTSize)
 	edges := bandEdges(spectrumBands, spectrumFFTSize, spectrumSampleRate)
-
-	// STFT：对每帧算各频段能量，先存浮点，最后统一归一化。
-	type rawFrame []float64
-	var raw []rawFrame
 	re := make([]float64, spectrumFFTSize)
 	im := make([]float64, spectrumFFTSize)
-	for start := 0; start+spectrumFFTSize <= len(samples); start += spectrumHop {
+
+	frameStarts := make([]int, 0, sampleCount/spectrumHop+1)
+	for start := 0; start+spectrumFFTSize <= sampleCount; start += spectrumHop {
+		frameStarts = append(frameStarts, start)
+	}
+
+	// 第一遍：求全曲峰值最大值，供归一化。
+	max := 0.0
+	for _, start := range frameStarts {
 		for i := 0; i < spectrumFFTSize; i++ {
-			re[i] = samples[start+i] * window[i]
+			v := int16(binary.LittleEndian.Uint16(pcm[(start+i)*2 : (start+i)*2+2]))
+			re[i] = float64(v) / 32768.0 * window[i]
 			im[i] = 0
 		}
 		fft(re, im, spectrumFFTSize)
-		frame := make(rawFrame, spectrumBands)
 		for b := 0; b < spectrumBands; b++ {
 			lo, hi := edges[b], edges[b+1]
 			if hi <= lo {
 				hi = lo + 1
 			}
-			// 取该频段幅度峰值（比均值更能体现节拍）。
 			peak := 0.0
 			for k := lo; k < hi && k < spectrumFFTSize/2; k++ {
 				mag := math.Hypot(re[k], im[k])
@@ -202,33 +203,44 @@ func analyzePCM(pcm []byte) *spectrumData {
 					peak = mag
 				}
 			}
-			frame[b] = peak
-		}
-		raw = append(raw, frame)
-	}
-
-	// 全曲最大值归一化，保证不同音量的歌视觉一致。
-	max := 0.0
-	for _, f := range raw {
-		for _, v := range f {
-			if v > max {
-				max = v
+			if peak > max {
+				max = peak
 			}
 		}
 	}
+
+	logMax := math.Log1p(max * 9)
 	s := &spectrumData{
 		sampleRate: spectrumSampleRate,
 		frameMs:    spectrumFrameMs,
 		bands:      spectrumBands,
-		frames:     make([]spectrumFrame, len(raw)),
+		frames:     make([]spectrumFrame, len(frameStarts)),
 	}
-	for i, f := range raw {
+	// 第二遍：重算 FFT 并量化输出。
+	for fi, start := range frameStarts {
+		for i := 0; i < spectrumFFTSize; i++ {
+			v := int16(binary.LittleEndian.Uint16(pcm[(start+i)*2 : (start+i)*2+2]))
+			re[i] = float64(v) / 32768.0 * window[i]
+			im[i] = 0
+		}
+		fft(re, im, spectrumFFTSize)
 		frame := make(spectrumFrame, spectrumBands)
-		for b, v := range f {
+		for b := 0; b < spectrumBands; b++ {
+			lo, hi := edges[b], edges[b+1]
+			if hi <= lo {
+				hi = lo + 1
+			}
+			peak := 0.0
+			for k := lo; k < hi && k < spectrumFFTSize/2; k++ {
+				mag := math.Hypot(re[k], im[k])
+				if mag > peak {
+					peak = mag
+				}
+			}
 			// 对数压缩提升低能量段可见度，再映射到 0-255。
 			norm := 0.0
 			if max > 0 {
-				norm = math.Log1p(v*9) / math.Log1p(max*9)
+				norm = math.Log1p(peak*9) / logMax
 			}
 			val := int(norm * 255)
 			if val < 0 {
@@ -239,7 +251,7 @@ func analyzePCM(pcm []byte) *spectrumData {
 			}
 			frame[b] = byte(val)
 		}
-		s.frames[i] = frame
+		s.frames[fi] = frame
 	}
 	return s
 }

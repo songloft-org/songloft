@@ -47,6 +47,43 @@ func TestSpectrumService_PathExistsDelete(t *testing.T) {
 	}
 }
 
+func TestSpectrumService_Prune(t *testing.T) {
+	dir := t.TempDir()
+	s := NewSpectrumService(dir)
+	stub := make([]byte, spectrumHeaderSize+spectrumBands)
+	copy(stub, spectrumMagic)
+	for _, id := range []int64{1, 2, 3} {
+		if err := os.WriteFile(s.Path(id), stub, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 残留 .tmp 与无关文件
+	if err := os.WriteFile(s.Path(4)+".tmp", stub, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := s.Prune(map[int64]bool{1: true, 3: true})
+	if err != nil {
+		t.Fatalf("prune: %v", err)
+	}
+	if removed != 2 { // id 2 的 .spc + id 4 的 .tmp
+		t.Errorf("removed %d, want 2", removed)
+	}
+	if !s.Exists(1) || !s.Exists(3) || s.Exists(2) {
+		t.Error("valid spectra should survive, orphan should go")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "notes.txt")); err != nil {
+		t.Error("unrelated file should not be touched")
+	}
+	// 再跑一次应幂等
+	if n, err := s.Prune(map[int64]bool{1: true, 3: true}); err != nil || n != 0 {
+		t.Errorf("second prune removed %d, err %v", n, err)
+	}
+}
+
 func TestSpectrumService_GenerateSkipsExisting(t *testing.T) {
 	dir := t.TempDir()
 	s := NewSpectrumService(dir)
