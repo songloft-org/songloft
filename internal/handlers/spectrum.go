@@ -26,6 +26,7 @@ type SpectrumHandler struct {
 	mu       sync.Mutex
 	job      spectrumJob
 	cancelFn context.CancelFunc
+	jobSeq   uint64 // 每次启动递增，防止旧任务的 defer 覆盖新任务状态
 }
 
 type spectrumJob struct {
@@ -44,11 +45,16 @@ func NewSpectrumHandler(spectrum *services.SpectrumService, songs *services.Song
 	}
 }
 
-// resolveSource 得到歌曲的本地音频绝对路径（CUE 轨返回镜像路径+区间）。
+// resolveSource 得到歌曲的本地音频绝对路径（CUE 轨返回整轨镜像路径+曲目区间）。
 func (h *SpectrumHandler) resolveSource(song *models.Song) (string, float64, float64) {
 	path := song.FilePath
 	if h.musicPath != nil && path != "" && !filepath.IsAbs(path) {
 		path = filepath.Join(h.musicPath(), path)
+	}
+	// CUE 轨的 FilePath 指向整轨镜像，必须用曲目自身的起止秒数截取对应片段。
+	// 这里不能用 CachePath：那是整轨的转码缓存，不是当前曲目，套用会得到整轨频谱。
+	if song.CueSourcePath != "" {
+		return path, song.CueStartSeconds, song.CueEndSeconds
 	}
 	if song.CachePath != "" {
 		path = song.CachePath
@@ -125,12 +131,14 @@ func (h *SpectrumHandler) StartSpectra(w http.ResponseWriter, r *http.Request) {
 		respondJSON(w, http.StatusOK, map[string]bool{"started": false})
 		return
 	}
+	h.jobSeq++
+	seq := h.jobSeq
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancelFn = cancel
 	h.job = spectrumJob{Status: "running"}
 	h.mu.Unlock()
 
-	go h.runBatch(ctx)
+	go h.runBatch(ctx, seq)
 	respondJSON(w, http.StatusOK, map[string]bool{"started": true})
 }
 
@@ -147,13 +155,16 @@ func (h *SpectrumHandler) CancelSpectra(w http.ResponseWriter, r *http.Request) 
 	respondJSON(w, http.StatusOK, map[string]bool{"cancelled": cancelled})
 }
 
-func (h *SpectrumHandler) runBatch(ctx context.Context) {
+func (h *SpectrumHandler) runBatch(ctx context.Context, seq uint64) {
 	defer func() {
 		h.mu.Lock()
-		if h.job.Status == "running" {
-			h.job.Status = "done"
+		// 只有当前任务才能收尾；旧任务被取消后重启时，不能把新任务状态改错。
+		if h.jobSeq == seq {
+			if h.job.Status == "running" {
+				h.job.Status = "done"
+			}
+			h.cancelFn = nil
 		}
-		h.cancelFn = nil
 		h.mu.Unlock()
 	}()
 
@@ -161,8 +172,13 @@ func (h *SpectrumHandler) runBatch(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	if err := ctx.Err(); err != nil {
+		return
+	}
 	h.mu.Lock()
-	h.job.Total = len(songs)
+	if h.jobSeq == seq {
+		h.job.Total = len(songs)
+	}
 	h.mu.Unlock()
 
 	for _, song := range songs {
@@ -174,12 +190,16 @@ func (h *SpectrumHandler) runBatch(ctx context.Context) {
 		path, start, end := h.resolveSource(song)
 		if err := h.spectrum.Generate(ctx, song.ID, path, start, end, false); err != nil {
 			h.mu.Lock()
-			h.job.Failed++
+			if h.jobSeq == seq {
+				h.job.Failed++
+			}
 			h.mu.Unlock()
 			continue
 		}
 		h.mu.Lock()
-		h.job.Computed++
+		if h.jobSeq == seq {
+			h.job.Computed++
+		}
 		h.mu.Unlock()
 		// 让出 CPU，避免长时间占满 NAS
 		time.Sleep(20 * time.Millisecond)

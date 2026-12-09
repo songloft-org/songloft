@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -110,5 +111,47 @@ func TestSpectrumService_GenerateMissingSource(t *testing.T) {
 	err := s.Generate(context.Background(), 8, "/nonexistent/source.mp3", 0, 0, true)
 	if err == nil {
 		t.Error("expected error for missing source")
+	}
+}
+
+// 回归：两个并发请求生成同一首歌，后到的必须等先到的写完，
+// 而不是直接 return nil 让调用方读到还没生成好的文件。
+func TestSpectrumService_ConcurrentGenerateWaits(t *testing.T) {
+	dir := t.TempDir()
+	bin := t.TempDir()
+	ffmpeg := filepath.Join(bin, "ffmpeg.cmd")
+	src := filepath.Join(bin, "src.mp3")
+	if err := os.WriteFile(src, make([]byte, 4096), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// 假 ffmpeg：先等待再输出 2048 字节静音 PCM，制造并发窗口。
+	script := "@echo off\r\nping -n 3 127.0.0.1 >nul\r\npython -c \"import sys;sys.stdout.buffer.write(bytes(2048))\"\r\n"
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	SetFingerprintFFmpegPath(ffmpeg)
+	t.Cleanup(func() { SetFingerprintFFmpegPath("") })
+
+	s := NewSpectrumService(dir)
+	const songID = int64(777001)
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			errs[i] = s.Generate(context.Background(), songID, src, 0, 0, false)
+		}(i)
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("request %d: %v", i, err)
+		}
+	}
+	// 两个请求返回后文件必须已就绪（这是原 bug 的直接症状）。
+	buf, err := s.Read(songID)
+	if err != nil || len(buf) <= spectrumHeaderSize {
+		t.Errorf("spectrum not ready after concurrent generate: len=%d err=%v", len(buf), err)
 	}
 }

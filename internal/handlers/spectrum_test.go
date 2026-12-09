@@ -10,9 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"songloft/internal/database"
 	"songloft/internal/models"
 	"songloft/internal/services"
 )
@@ -144,3 +146,75 @@ func contains(s, sub string) bool {
 }
 
 var _ = context.Background
+
+// 回归：CUE 轨必须用整轨镜像 + 曲目起止区间，不能用 CachePath。
+func TestSpectrumService_ResolveSourceCUE(t *testing.T) {
+	h := NewSpectrumHandler(nil, nil, func() string { return "/data/music" })
+	song := &models.Song{
+		FilePath:        "整轨.flac",
+		CachePath:       "/cache/whole-track.flac",
+		CueSourcePath:   "整轨.flac",
+		CueStartSeconds: 125.5,
+		CueEndSeconds:   300.25,
+	}
+	path, start, end := h.resolveSource(song)
+	want := filepath.Join("/data/music", "整轨.flac")
+	if path != want {
+		t.Errorf("path = %q, want %q (CUE 轨不能用 CachePath)", path, want)
+	}
+	if start != 125.5 || end != 300.25 {
+		t.Errorf("range = %v/%v, want 125.5/300.25", start, end)
+	}
+}
+
+// 回归：取消批量任务后立刻重启，旧任务的 defer 不能把新任务状态改错。
+func TestSpectrumHandler_RestartAfterCancelKeepsNewJob(t *testing.T) {
+	tmp := t.TempDir()
+	db, err := database.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	repo := db.SongRepository()
+	for i := 1; i <= 3; i++ {
+		_ = repo.Create(context.Background(), &models.Song{Title: "x", FilePath: "x.mp3", Type: models.TypeLocal})
+	}
+
+	ffmpeg := filepath.Join(tmp, "fakeffmpeg.cmd")
+	src := filepath.Join(tmp, "x.mp3")
+	_ = os.WriteFile(src, make([]byte, 4096), 0o644)
+	// 足够长的运行窗口，确保取消后旧任务还在跑。
+	script := "@echo off\r\nping -n 8 127.0.0.1 >nul\r\npython -c \"import sys;sys.stdout.buffer.write(bytes(2048))\"\r\n"
+	_ = os.WriteFile(ffmpeg, []byte(script), 0o644)
+	services.SetFingerprintFFmpegPath(ffmpeg)
+	t.Cleanup(func() { services.SetFingerprintFFmpegPath("") })
+
+	svc := services.NewSpectrumService(tmp)
+	songSvc := services.NewSongService(repo, nil, nil, nil, nil, nil)
+	h := NewSpectrumHandler(svc, songSvc, func() string { return tmp })
+
+	// 启动任务 A
+	h.StartSpectra(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil))
+	time.Sleep(500 * time.Millisecond)
+	// 取消 A
+	h.CancelSpectra(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil))
+	// 立刻重启任务 B
+	h.StartSpectra(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil))
+	h.mu.Lock()
+	statusAfterRestart := h.job.Status
+	cancelAfterRestart := h.cancelFn != nil
+	h.mu.Unlock()
+	if statusAfterRestart != "running" || !cancelAfterRestart {
+		t.Fatalf("restart should be running with cancelFn: status=%s cancel=%v", statusAfterRestart, cancelAfterRestart)
+	}
+
+	// 等旧任务 A 的 ffmpeg 结束触发它的 defer（约 7 秒）；B 还有后续歌曲，应仍在 running。
+	time.Sleep(9000 * time.Millisecond)
+	h.mu.Lock()
+	finalStatus := h.job.Status
+	finalCancel := h.cancelFn != nil
+	h.mu.Unlock()
+	if finalStatus != "running" || !finalCancel {
+		t.Errorf("old task defer polluted new job: status=%s cancelFn=%v", finalStatus, finalCancel)
+	}
+}

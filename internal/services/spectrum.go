@@ -21,15 +21,15 @@ import (
 type SpectrumService struct {
 	dir        string
 	ffmpegPath func() string
-	mu         sync.Mutex // 同一首歌不重复计算
-	inFlight   map[int64]bool
+	mu         sync.Mutex              // 同一首歌不重复计算
+	inFlight   map[int64]chan struct{} // 同一首歌的生成任务，值为完成信号
 }
 
 // NewSpectrumService 创建频谱服务。dir 为存储目录（通常是 <dataDir>/spectra）。
 func NewSpectrumService(dir string) *SpectrumService {
 	return &SpectrumService{
 		dir:      dir,
-		inFlight: make(map[int64]bool),
+		inFlight: make(map[int64]chan struct{}),
 		ffmpegPath: func() string {
 			if v := configuredFFmpegPath.Load(); v != nil && v.(string) != "" {
 				return v.(string)
@@ -63,15 +63,23 @@ func (s *SpectrumService) Generate(ctx context.Context, songID int64, sourcePath
 		return nil
 	}
 	s.mu.Lock()
-	if s.inFlight[songID] {
+	if ch, ok := s.inFlight[songID]; ok {
 		s.mu.Unlock()
-		return nil // 已在算，不重复
+		// 已在算：等待发起方完成，避免调用方立刻 Read 到还没写完的文件。
+		select {
+		case <-ch:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
-	s.inFlight[songID] = true
+	done := make(chan struct{})
+	s.inFlight[songID] = done
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
 		delete(s.inFlight, songID)
+		close(done)
 		s.mu.Unlock()
 	}()
 
