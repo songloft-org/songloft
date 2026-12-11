@@ -459,8 +459,8 @@ func (a *App) Init() error {
 	// 注入缓存路径回调和歌曲查询
 	songRepo := a.db.SongRepository()
 	a.cacheService.SetCachePathCallbacks(
-		songRepo.UpdateCachePath,
-		songRepo.ClearCachePath,
+		songRepo.UpdateCachePathForRevision,
+		songRepo.ClearCachePathIfCurrent,
 		songRepo.ClearAllCachePaths,
 		songRepo.ListSongsWithCache,
 	)

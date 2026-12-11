@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -33,6 +35,10 @@ type CacheSongFetcher interface {
 type songCacheDownload struct {
 	inflightDownload
 	supplemental bool
+}
+
+type songMediaVersion struct {
+	id, revision int64
 }
 
 // 全局唯一(per process)的转码状态。
@@ -94,14 +100,18 @@ func cacheKeyOf(song *models.Song) string {
 	if song == nil {
 		return ""
 	}
-	if song.PluginEntryPath != "" && song.DedupKey != "" {
-		return sanitizeCacheKey(song.PluginEntryPath + "_" + song.DedupKey)
-	}
-	if song.URL != "" {
+	var key string
+	switch {
+	case song.PluginEntryPath != "" && song.DedupKey != "":
+		key = sanitizeCacheKey(song.PluginEntryPath + "_" + song.DedupKey)
+	case song.URL != "":
 		sum := md5.Sum([]byte(song.URL))
-		return "u" + hex.EncodeToString(sum[:])[:12]
+		key = "u" + hex.EncodeToString(sum[:])[:12]
 	}
-	return ""
+	if song.MediaRevision != 0 && key != "" {
+		key = fmt.Sprintf("v%d_%s", song.MediaRevision, key)
+	}
+	return key
 }
 
 // sanitizeCacheKey 过滤文件名不安全字符,把非 [a-zA-Z0-9._-] 一律替换为 _。
@@ -140,7 +150,7 @@ func (c *CacheService) FindCachedFileBySong(song *models.Song) (string, bool) {
 }
 
 func (c *CacheService) findCachedFileBySong(song *models.Song) (string, bool) {
-	if song == nil {
+	if song == nil || song.BypassCache {
 		return "", false
 	}
 
@@ -151,7 +161,7 @@ func (c *CacheService) findCachedFileBySong(song *models.Song) (string, bool) {
 		}
 		// 文件不存在，惰性清理
 		if c.clearCachePath != nil {
-			_ = c.clearCachePath(context.Background(), song.ID)
+			_ = c.clearCachePath(context.Background(), song.ID, song.CachePath)
 		}
 	}
 
@@ -188,6 +198,10 @@ func (c *CacheService) findCachedFileBySong(song *models.Song) (string, bool) {
 // EvictSong 删除指定歌曲的所有缓存文件。
 // 先从 cachePath (DB 存储的结构化路径) 删除，再 fallback 到旧格式哈希分桶清理。
 func (c *CacheService) EvictSong(songID int64, cachePath string) error {
+	return c.evictSongFiles(songID, cachePath, "")
+}
+
+func (c *CacheService) evictSongFiles(songID int64, cachePath, key string) error {
 	// 新格式：从 DB cache_path 删除
 	if cachePath != "" {
 		if err := c.removeCachedFile(cachePath); err != nil && !os.IsNotExist(err) {
@@ -195,12 +209,12 @@ func (c *CacheService) EvictSong(songID int64, cachePath string) error {
 		}
 		cleanEmptyParentDirs(filepath.Dir(cachePath), c.getCacheDir())
 		if c.clearCachePath != nil {
-			_ = c.clearCachePath(context.Background(), songID)
+			_ = c.clearCachePath(context.Background(), songID, cachePath)
 		}
 	}
 
 	// 旧格式 fallback
-	dir, _ := c.getCachePath(songID, "")
+	dir, base := c.getCachePath(songID, key)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -208,16 +222,15 @@ func (c *CacheService) EvictSong(songID int64, cachePath string) error {
 		}
 		return err
 	}
-	idStr := strconv.FormatInt(songID, 10)
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
 		}
 		name := e.Name()
-		if !strings.HasPrefix(name, idStr) {
+		if !strings.HasPrefix(name, base) {
 			continue
 		}
-		if name == idStr || (len(name) > len(idStr) && name[len(idStr)] == '.') {
+		if name == base || (len(name) > len(base) && name[len(base)] == '.') {
 			if err := c.removeCachedFile(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
 				slog.Warn("cache: remove file failed", "path", name, "error", err)
 			}
@@ -238,14 +251,18 @@ func (c *CacheService) Get(ctx context.Context, song *models.Song) (string, erro
 	if song == nil {
 		return "", errors.New("song is nil")
 	}
+	if song.BypassCache {
+		return "", errors.New("song bypasses the media cache")
+	}
 
+	version := songMediaVersion{song.ID, song.MediaRevision}
 	for {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		dl, started := c.startSongDownload(song.ID, false)
+		dl, started := c.startSongDownload(version, false)
 		if started {
-			defer c.finishSongDownload(song.ID, dl)
+			defer c.finishSongDownload(version, dl)
 			path, err := c.getOrDownloadSong(ctx, song)
 			dl.err = err
 			return path, err
@@ -282,17 +299,17 @@ func (c *CacheService) Get(ctx context.Context, song *models.Song) (string, erro
 	}
 }
 
-func (c *CacheService) startSongDownload(songID int64, supplemental bool) (*songCacheDownload, bool) {
+func (c *CacheService) startSongDownload(version songMediaVersion, supplemental bool) (*songCacheDownload, bool) {
 	task := &songCacheDownload{
 		inflightDownload: inflightDownload{done: make(chan struct{})},
 		supplemental:     supplemental,
 	}
-	current, loaded := c.songDownloads.LoadOrStore(songID, task)
+	current, loaded := c.songDownloads.LoadOrStore(version, task)
 	return current.(*songCacheDownload), !loaded
 }
 
-func (c *CacheService) finishSongDownload(songID int64, task *songCacheDownload) {
-	c.songDownloads.Delete(songID)
+func (c *CacheService) finishSongDownload(version songMediaVersion, task *songCacheDownload) {
+	c.songDownloads.Delete(version)
 	close(task.done)
 }
 
@@ -435,6 +452,9 @@ func (c *CacheService) FinalizeCache(ctx context.Context, song *models.Song, tmp
 	if song == nil {
 		return errors.New("song is nil")
 	}
+	if song.BypassCache {
+		return nil
+	}
 	finalPath, err := c.moveToCache(ctx, song, tmpPath, ext)
 	if err != nil {
 		slog.Warn("finalize cache: move failed", "songId", song.ID, "error", err)
@@ -445,8 +465,12 @@ func (c *CacheService) FinalizeCache(ctx context.Context, song *models.Song, tmp
 	finalPath = c.EnsureCachedFormat(ctx, song, finalPath)
 
 	if c.updateCachePath != nil {
-		if err := c.updateCachePath(ctx, song.ID, finalPath); err != nil {
+		updated, err := c.updateCachePath(ctx, song.ID, song.MediaRevision, finalPath)
+		if err != nil {
 			slog.Warn("finalize cache: update cache_path failed", "songId", song.ID, "error", err)
+		} else if !updated {
+			_ = c.removeCachedFile(finalPath)
+			return nil
 		}
 	}
 
@@ -465,14 +489,15 @@ func (c *CacheService) FinalizeCache(ctx context.Context, song *models.Song, tmp
 
 // AsyncDownloadAndCache 在流式播放后补齐缓存。预取或另一条流已经在下载时直接返回。
 func (c *CacheService) AsyncDownloadAndCache(ctx context.Context, song *models.Song, url string, headers map[string]string) {
-	if song == nil {
+	if song == nil || song.BypassCache {
 		return
 	}
-	task, started := c.startSongDownload(song.ID, true)
+	version := songMediaVersion{song.ID, song.MediaRevision}
+	task, started := c.startSongDownload(version, true)
 	if !started {
 		return
 	}
-	defer c.finishSongDownload(song.ID, task)
+	defer c.finishSongDownload(version, task)
 	// 206 请求可能在预取完成前启动、完成后才尝试补缓存。
 	if _, ok := c.findValidatedCache(ctx, song); ok || ctx.Err() != nil {
 		return
@@ -494,13 +519,6 @@ func (c *CacheService) ResolveURL(ctx context.Context, song *models.Song) (*sour
 	return c.orchestrator.ResolveURL(ctx, songInfoOf(song))
 }
 
-// ClearStaleCachePath 清理过期的缓存路径记录（文件已不存在时调用）。
-func (c *CacheService) ClearStaleCachePath(songID int64) {
-	if c.clearCachePath != nil {
-		_ = c.clearCachePath(context.Background(), songID)
-	}
-}
-
 // externalDownloadStallTimeout 纯外链下载的停滞空闲超时:连续该时长读不到字节才判死。
 // 不限制总时长,慢但持续的下载不会被误掐。(issue #265)
 const externalDownloadStallTimeout = 120 * time.Second
@@ -510,6 +528,64 @@ const externalDownloadStallTimeout = 120 * time.Second
 // 防坏源/卡死的 ffmpeg 永久占用 transcodeSem（size=1）。比播放路径的 10min 略宽松，
 // 因缓存转码常在后台处理较大的完整文件。
 const cacheTranscodeTimeout = 15 * time.Minute
+
+// FetchUncachedSong downloads one representation for a single operation.
+// The caller owns the temporary file and removes it after serving or copying it.
+func (c *CacheService) FetchUncachedSong(ctx context.Context, song *models.Song, maxBytes int64) (string, error) {
+	dlCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	resp, err := c.requestUncachedMedia(dlCtx, song, http.MethodGet, "")
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("source returned HTTP %d", resp.StatusCode)
+	}
+	if maxBytes > 0 && resp.ContentLength > maxBytes {
+		return "", ErrPlaybackMediaTooLarge
+	}
+
+	ext := GetExtFromContentType(resp.Header.Get("Content-Type"))
+	f, err := os.CreateTemp("", "songloft-uncached-*"+ext)
+	if err != nil {
+		return "", err
+	}
+	body := httputil.NewStallReader(resp.Body, cancel, externalDownloadStallTimeout)
+	defer body.Stop()
+	var input io.Reader = body
+	if maxBytes > 0 {
+		input = io.LimitReader(input, maxBytes+1)
+	}
+	size, copyErr := io.Copy(f, input)
+	closeErr := f.Close()
+	if err := errors.Join(copyErr, closeErr); err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	if maxBytes > 0 && size > maxBytes {
+		_ = os.Remove(f.Name())
+		return "", ErrPlaybackMediaTooLarge
+	}
+	if size < MinAudioSize {
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("downloaded too small: %d", size)
+	}
+	return f.Name(), nil
+}
+
+func (c *CacheService) requestUncachedMedia(ctx context.Context, song *models.Song, method, byteRange string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, song.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Cache-Control", "no-cache")
+	if byteRange != "" {
+		req.Header.Set("Range", byteRange)
+	}
+	httputil.ApplyBasicAuthFromURL(req)
+	return c.downloadClient.Do(req)
+}
 
 // downloadExternalToTemp 分块下载到临时文件；完整性校验统一在 moveToCache 执行。
 // 因为纯外链没有"插件源"概念,Orchestrator 也无能为力。

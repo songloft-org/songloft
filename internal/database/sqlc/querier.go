@@ -17,6 +17,7 @@ type Querier interface {
 	ClearAllCachePaths(ctx context.Context) error
 	ClearAllFingerprints(ctx context.Context) error
 	ClearCachePath(ctx context.Context, id int64) error
+	ClearCachePathIfCurrent(ctx context.Context, arg ClearCachePathIfCurrentParams) error
 	ClearPlayHistory(ctx context.Context, arg ClearPlayHistoryParams) (int64, error)
 	ClearPlayHistoryByPlaylist(ctx context.Context, contextKey string) (int64, error)
 	ClearPlayHistoryByTag(ctx context.Context, contextKey string) (int64, error)
@@ -129,6 +130,7 @@ type Querier interface {
 	UnlinkSongTag(ctx context.Context, arg UnlinkSongTagParams) error
 	UpdateAutoCreatedPlaylistMeta(ctx context.Context, arg UpdateAutoCreatedPlaylistMetaParams) (int64, error)
 	UpdateCachePath(ctx context.Context, arg UpdateCachePathParams) error
+	UpdateCachePathForRevision(ctx context.Context, arg UpdateCachePathForRevisionParams) (int64, error)
 	UpdateJSPlugin(ctx context.Context, arg UpdateJSPluginParams) error
 	UpdateJSPluginHashes(ctx context.Context, arg UpdateJSPluginHashesParams) error
 	UpdateJSPluginStatus(ctx context.Context, arg UpdateJSPluginStatusParams) error

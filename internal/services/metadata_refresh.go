@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -27,7 +28,7 @@ func dropFilenameFallbackTitle(title, filePath string) string {
 
 // NeedsMetadata 判断歌曲是否缺少技术元数据（与 ListSongsNeedingMetadata SQL 条件一致）。
 func NeedsMetadata(song *models.Song) bool {
-	return song.Type == models.TypeRemote &&
+	return song.Type == models.TypeRemote && !song.BypassCache &&
 		(song.Duration == 0 || song.BitRate == 0 || song.SampleRate == 0 || song.Format == "")
 }
 
@@ -258,23 +259,24 @@ func (d *MetadataRefresher) processOne(ctx context.Context, row sqlc.ListSongsNe
 	}
 
 	if err := d.updateMeta(ctx, sqlc.UpdateSongMetadataParams{
-		Column1:    metadata.Duration,
-		Duration:   metadata.Duration,
-		Column3:    int64(metadata.BitRate),
-		BitRate:    int64(metadata.BitRate),
-		Column5:    int64(metadata.SampleRate),
-		SampleRate: int64(metadata.SampleRate),
-		Column7:    metadata.Format,
-		Format:     metadata.Format,
-		Column9:    title,
-		Title:      title,
-		Column11:   metadata.Artist,
-		Artist:     metadata.Artist,
-		Column13:   metadata.Album,
-		Album:      metadata.Album,
-		Column15:   coverPath,
-		CoverPath:  coverPath,
-		ID:         row.ID,
+		Column1:               metadata.Duration,
+		Duration:              metadata.Duration,
+		Column3:               int64(metadata.BitRate),
+		BitRate:               int64(metadata.BitRate),
+		Column5:               int64(metadata.SampleRate),
+		SampleRate:            int64(metadata.SampleRate),
+		Column7:               metadata.Format,
+		Format:                metadata.Format,
+		Column9:               title,
+		Title:                 title,
+		Column11:              metadata.Artist,
+		Artist:                metadata.Artist,
+		Column13:              metadata.Album,
+		Album:                 metadata.Album,
+		Column15:              coverPath,
+		CoverPath:             coverPath,
+		ID:                    row.ID,
+		ExpectedMediaRevision: sql.NullInt64{Int64: row.MediaRevision, Valid: true},
 	}); err != nil {
 		slog.Warn("metadata refresh: update failed", "songId", row.ID, "error", err)
 		d.incFailed()
@@ -289,13 +291,14 @@ func (d *MetadataRefresher) processOne(ctx context.Context, row sqlc.ListSongsNe
 			tagTitle = title
 		}
 		if err := d.updateTags(ctx, sqlc.UpdateSongTagFieldsParams{
-			Column1: tagTitle,
-			Title:   tagTitle,
-			Column3: metadata.Artist,
-			Artist:  metadata.Artist,
-			Column5: metadata.Album,
-			Album:   metadata.Album,
-			ID:      row.ID,
+			Column1:               tagTitle,
+			Title:                 tagTitle,
+			Column3:               metadata.Artist,
+			Artist:                metadata.Artist,
+			Column5:               metadata.Album,
+			Album:                 metadata.Album,
+			ID:                    row.ID,
+			ExpectedMediaRevision: sql.NullInt64{Int64: row.MediaRevision, Valid: true},
 		}); err != nil {
 			slog.Warn("metadata refresh: update tag fields failed", "songId", row.ID, "error", err)
 		}
@@ -347,23 +350,24 @@ func (d *MetadataRefresher) RefreshSong(ctx context.Context, song *models.Song, 
 	}
 
 	if err := d.updateMeta(ctx, sqlc.UpdateSongMetadataParams{
-		Column1:    probe.Duration,
-		Duration:   probe.Duration,
-		Column3:    int64(probe.BitRate),
-		BitRate:    int64(probe.BitRate),
-		Column5:    int64(probe.SampleRate),
-		SampleRate: int64(probe.SampleRate),
-		Column7:    probe.Format,
-		Format:     probe.Format,
-		Column9:    probe.Title,
-		Title:      probe.Title,
-		Column11:   probe.Artist,
-		Artist:     probe.Artist,
-		Column13:   probe.Album,
-		Album:      probe.Album,
-		Column15:   coverPath,
-		CoverPath:  coverPath,
-		ID:         song.ID,
+		Column1:               probe.Duration,
+		Duration:              probe.Duration,
+		Column3:               int64(probe.BitRate),
+		BitRate:               int64(probe.BitRate),
+		Column5:               int64(probe.SampleRate),
+		SampleRate:            int64(probe.SampleRate),
+		Column7:               probe.Format,
+		Format:                probe.Format,
+		Column9:               probe.Title,
+		Title:                 probe.Title,
+		Column11:              probe.Artist,
+		Artist:                probe.Artist,
+		Column13:              probe.Album,
+		Album:                 probe.Album,
+		Column15:              coverPath,
+		CoverPath:             coverPath,
+		ID:                    song.ID,
+		ExpectedMediaRevision: sql.NullInt64{Int64: song.MediaRevision, Valid: true},
 	}); err != nil {
 		slog.Warn("auto refresh: update metadata failed", "songID", song.ID, "error", err)
 	}
@@ -374,13 +378,14 @@ func (d *MetadataRefresher) RefreshSong(ctx context.Context, song *models.Song, 
 			tagTitle = probe.Title
 		}
 		if err := d.updateTags(ctx, sqlc.UpdateSongTagFieldsParams{
-			Column1: tagTitle,
-			Title:   tagTitle,
-			Column3: probe.Artist,
-			Artist:  probe.Artist,
-			Column5: probe.Album,
-			Album:   probe.Album,
-			ID:      song.ID,
+			Column1:               tagTitle,
+			Title:                 tagTitle,
+			Column3:               probe.Artist,
+			Artist:                probe.Artist,
+			Column5:               probe.Album,
+			Album:                 probe.Album,
+			ID:                    song.ID,
+			ExpectedMediaRevision: sql.NullInt64{Int64: song.MediaRevision, Valid: true},
 		}); err != nil {
 			slog.Warn("auto refresh: update tag fields failed", "songID", song.ID, "error", err)
 		}
@@ -427,23 +432,24 @@ func (d *MetadataRefresher) RefreshSongFromFile(ctx context.Context, song *model
 	}
 
 	if err := d.updateMeta(ctx, sqlc.UpdateSongMetadataParams{
-		Column1:    metadata.Duration,
-		Duration:   metadata.Duration,
-		Column3:    int64(metadata.BitRate),
-		BitRate:    int64(metadata.BitRate),
-		Column5:    int64(metadata.SampleRate),
-		SampleRate: int64(metadata.SampleRate),
-		Column7:    metadata.Format,
-		Format:     metadata.Format,
-		Column9:    metadata.Title,
-		Title:      metadata.Title,
-		Column11:   metadata.Artist,
-		Artist:     metadata.Artist,
-		Column13:   metadata.Album,
-		Album:      metadata.Album,
-		Column15:   coverPath,
-		CoverPath:  coverPath,
-		ID:         song.ID,
+		Column1:               metadata.Duration,
+		Duration:              metadata.Duration,
+		Column3:               int64(metadata.BitRate),
+		BitRate:               int64(metadata.BitRate),
+		Column5:               int64(metadata.SampleRate),
+		SampleRate:            int64(metadata.SampleRate),
+		Column7:               metadata.Format,
+		Format:                metadata.Format,
+		Column9:               metadata.Title,
+		Title:                 metadata.Title,
+		Column11:              metadata.Artist,
+		Artist:                metadata.Artist,
+		Column13:              metadata.Album,
+		Album:                 metadata.Album,
+		Column15:              coverPath,
+		CoverPath:             coverPath,
+		ID:                    song.ID,
+		ExpectedMediaRevision: sql.NullInt64{Int64: song.MediaRevision, Valid: true},
 	}); err != nil {
 		slog.Warn("cache backfill: update metadata failed", "songID", song.ID, "error", err)
 	}
@@ -454,13 +460,14 @@ func (d *MetadataRefresher) RefreshSongFromFile(ctx context.Context, song *model
 			tagTitle = metadata.Title
 		}
 		if err := d.updateTags(ctx, sqlc.UpdateSongTagFieldsParams{
-			Column1: tagTitle,
-			Title:   tagTitle,
-			Column3: metadata.Artist,
-			Artist:  metadata.Artist,
-			Column5: metadata.Album,
-			Album:   metadata.Album,
-			ID:      song.ID,
+			Column1:               tagTitle,
+			Title:                 tagTitle,
+			Column3:               metadata.Artist,
+			Artist:                metadata.Artist,
+			Column5:               metadata.Album,
+			Album:                 metadata.Album,
+			ID:                    song.ID,
+			ExpectedMediaRevision: sql.NullInt64{Int64: song.MediaRevision, Valid: true},
 		}); err != nil {
 			slog.Warn("cache backfill: update tag fields failed", "songID", song.ID, "error", err)
 		}

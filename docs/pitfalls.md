@@ -339,7 +339,10 @@ manager/scheduler 的内存 map 键，以及 `plugin_storage.plugin_entry_path` 
 - LRU 淘汰：超出 `max_size`（默认 1GB）时按最后访问时间淘汰，`max_size=0` 表示不限制
 - **缓存落盘转码**（`transcode_format` / `transcode_quality`，`PUT /api/v1/cache-manage/config`，songloft-org/songloft#300）：默认 `""` 按上游原码落盘（如 .mkv、.webm、.mov）；设为 `mp3/m4a/ogg/flac/wav` 后，缓存网络歌曲落盘时统一转码为该格式（适配不支持 MKV 的音频客户端）。由 `EnsureCachedFormat` 在两个播放侧产出点执行——`FinalizeCache`（流式播放 + 206 异步全量）与 `prepareSongPlayback` 的 prefetch 预热（`Get` 之后）；复用 `runFFmpeg`，转码后删原码、`cache_path` 指向新格式。缺 ffmpeg 或转码失败时**优雅降级保留原格式**。**不影响** `songs.download` 的显式格式处理（下载路径复用 `Get` 但自带 `opts.Format`，故转码逻辑只挂在播放侧，不动 `moveToCache`/`Get`）。**取舍**：`ffmpeg -vn` 会丢视频轨，故对 `is_video` 的远程歌开启后 `media=video` 投屏只得纯音频；`EnsureCachedFormat` 内含 `cacheTranscodeTimeout`（15min）兜底，防坏源卡死永久占用 `transcodeSem`
 - `POST /api/v1/cache-manage/validate-dir` 可预先验证目录（自动创建 + 可写性检查 + 返回磁盘空间）
-- 同一 `CacheService` 按 `song.ID` 合并预取、显式下载的缓存读取和流式播放触发的全量补缓存。补缓存遇到进行中的任务直接返回，任务结束后先检查完整缓存。等待者可以取消，原下载取消后仍可重试。未命中的正式播放继续流式回源。
+- 同一 `CacheService` 按曲目 ID 和媒体版本合并预取、显式下载的缓存读取和流式播放触发的全量补缓存。补缓存遇到进行中的任务直接返回，任务结束后先检查完整缓存。等待者可以取消，原下载取消后仍可重试。未命中的正式播放继续流式回源。
+- 固定 HTTP(S) 直链曲目在「编辑歌曲」中可开启「不使用媒体缓存」，也可通过创建或更新接口设置 `bypass_cache=true`。切换开关会更新播放 URL 和缓存版本，清空曲目缓存指针及技术元数据。重新开启缓存时从源站填充新副本。旧磁盘副本由缓存管理回收。
+- 启用后每次播放回源，预取跳过下载，原始播放透传 Range。转码按用户会话、曲目版本、播放标识和选项共享临时文件。GET、Range 和 HEAD 可读取同一产物，首次 HEAD 只探测源站。最多保留 6 个产物，单个输入和输出各限 128 MiB，空闲 10 分钟后回收。超过槽位上限时可提前回收最久未使用的空闲产物。
+- 音箱插件每次起播优先采用设备上报的流长。设备未提供时长时，可用 `GET /api/v1/songs/{id}/playback-duration` 在 4 秒内测得的当前源站时长兜底。探测结果只用于本次播放。
 
 <a id="normalization"></a>
 

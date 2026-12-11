@@ -753,7 +753,7 @@ func songSelectBuilder() sq.SelectBuilder {
 		"cue_source_path", "cue_track_index", "cue_audio_path",
 		"file_modified_at", "is_video",
 		"cue_start_seconds", "cue_end_seconds",
-		"rating", "radio_mode", "radio_detected_mode",
+		"rating", "radio_mode", "radio_detected_mode", "bypass_cache", "media_revision",
 	).From("songs")
 }
 
@@ -859,7 +859,7 @@ func scanSongRow(scanner interface {
 }, extra ...any) (*models.Song, error) {
 	s := &models.Song{}
 	var fileModifiedAt sql.NullTime
-	var isVideo int64
+	var isVideo, bypassCache int64
 	dest := []any{
 		&s.ID, &s.Type, &s.Title, &s.Artist, &s.Album, &s.Duration,
 		&s.FilePath, &s.URL, &s.CoverPath, &s.CoverURL,
@@ -873,7 +873,7 @@ func scanSongRow(scanner interface {
 		&s.CueSourcePath, &s.CueTrackIndex, &s.CueAudioPath,
 		&fileModifiedAt, &isVideo,
 		&s.CueStartSeconds, &s.CueEndSeconds,
-		&s.Rating, &s.RadioMode, &s.RadioDetectedMode,
+		&s.Rating, &s.RadioMode, &s.RadioDetectedMode, &bypassCache, &s.MediaRevision,
 	}
 	if err := scanner.Scan(append(dest, extra...)...); err != nil {
 		return nil, fmt.Errorf("scan song: %w", err)
@@ -883,6 +883,7 @@ func scanSongRow(scanner interface {
 		s.FileModifiedAt = &t
 	}
 	s.IsVideo = isVideo != 0
+	s.BypassCache = bypassCache != 0
 	return s, nil
 }
 
@@ -900,6 +901,8 @@ func songRowToModel(row sqlc.Song) *models.Song {
 		Duration:             row.Duration,
 		FilePath:             row.FilePath,
 		CachePath:            row.CachePath,
+		BypassCache:          row.BypassCache != 0,
+		MediaRevision:        row.MediaRevision,
 		URL:                  row.Url,
 		CoverPath:            row.CoverPath,
 		CoverURL:             row.CoverUrl,
@@ -992,6 +995,7 @@ func songCreateParams(s *models.Song) sqlc.CreateSongParams {
 		CueEndSeconds:       s.CueEndSeconds,
 		Rating:              int64(s.Rating),
 		RadioMode:           string(s.RadioMode),
+		BypassCache:         boolToInt64(s.BypassCache),
 		FileModifiedAt:      nullTimeFromPtr(s.FileModifiedAt),
 	}
 }
@@ -1035,6 +1039,7 @@ func songUpdateParams(s *models.Song) sqlc.UpdateSongParams {
 		CueEndSeconds:       s.CueEndSeconds,
 		Rating:              int64(s.Rating),
 		RadioMode:           string(s.RadioMode),
+		BypassCache:         boolToInt64(s.BypassCache),
 		FileModifiedAt:      nullTimeFromPtr(s.FileModifiedAt),
 		ID:                  s.ID,
 	}
@@ -1587,6 +1592,19 @@ func (r *SongRepository) UpdateCachePath(ctx context.Context, id int64, cachePat
 		CachePath: cachePath,
 		ID:        id,
 	})
+}
+
+// UpdateCachePathForRevision rejects completed downloads from an older media revision.
+func (r *SongRepository) UpdateCachePathForRevision(ctx context.Context, id, revision int64, cachePath string) (bool, error) {
+	rows, err := r.queries.UpdateCachePathForRevision(ctx, sqlc.UpdateCachePathForRevisionParams{
+		ID: id, MediaRevision: revision, CachePath: cachePath,
+	})
+	return rows != 0, err
+}
+
+// ClearCachePathIfCurrent clears a missing path only if its replacement has not been recorded.
+func (r *SongRepository) ClearCachePathIfCurrent(ctx context.Context, id int64, cachePath string) error {
+	return r.queries.ClearCachePathIfCurrent(ctx, sqlc.ClearCachePathIfCurrentParams{ID: id, CachePath: cachePath})
 }
 
 // ClearCachePath 清除歌曲的缓存文件路径。

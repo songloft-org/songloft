@@ -37,6 +37,20 @@ func (c *CacheService) sourceValidationOpts() source.ValidationOpts {
 	return opts
 }
 
+func (c *CacheService) sourceMetadataExtractor() *MetadataExtractor {
+	if c.validationExtractor != nil {
+		return c.validationExtractor
+	}
+	return NewMetadataExtractor(&MetadataConfig{})
+}
+
+// UncachedSongDuration reads the current request's source file without storing its duration.
+func (c *CacheService) UncachedSongDuration(ctx context.Context, path string) (float64, error) {
+	probeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return c.sourceMetadataExtractor().ExtractDuration(probeCtx, path)
+}
+
 func (c *CacheService) validateAudioFile(ctx context.Context, song *models.Song, path string, memoize bool) error {
 	if song == nil {
 		return errors.New("song is nil")
@@ -62,14 +76,8 @@ func (c *CacheService) validateAudioFile(ctx context.Context, song *models.Song,
 		}
 	}
 	if info == nil {
-		extractor := c.validationExtractor
-		if extractor == nil {
-			// Standalone CacheService users still get tag-based validation.
-			// The application injects its extractor with configured ffprobe.
-			extractor = NewMetadataExtractor(&MetadataConfig{})
-		}
 		probeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		info, err = extractor.ProbeForValidation(probeCtx, path)
+		info, err = c.sourceMetadataExtractor().ProbeForValidation(probeCtx, path)
 		cancel()
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -129,7 +137,7 @@ func (c *CacheService) findValidatedCache(ctx context.Context, song *models.Song
 	var invalid *source.InvalidAudioError
 	if errors.As(err, &invalid) {
 		// Evict derivatives too: they may have been made from this same prompt.
-		_ = c.EvictSong(song.ID, path)
+		_ = c.evictSongFiles(song.ID, path, cacheKeyOf(song))
 		c.reportInvalidAudio(song, err)
 	}
 	return "", false

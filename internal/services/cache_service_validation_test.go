@@ -47,7 +47,7 @@ func newValidationCache(t *testing.T) (*CacheService, *database.SongRepository) 
 	c := NewCacheService(t.TempDir(), NewConfigService(db.ConfigRepository()))
 	t.Cleanup(c.Shutdown)
 	repo := db.SongRepository()
-	c.SetCachePathCallbacks(repo.UpdateCachePath, repo.ClearCachePath, repo.ClearAllCachePaths, repo.ListSongsWithCache)
+	c.SetCachePathCallbacks(repo.UpdateCachePathForRevision, repo.ClearCachePathIfCurrent, repo.ClearAllCachePaths, repo.ListSongsWithCache)
 	return c, repo
 }
 

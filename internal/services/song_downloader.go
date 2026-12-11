@@ -129,6 +129,9 @@ func (d *SongDownloader) Download(ctx context.Context, songID int64, opts SongDo
 	if err != nil {
 		return nil, fmt.Errorf("acquire audio: %w", err)
 	}
+	if song.BypassCache {
+		defer os.Remove(srcPath)
+	}
 
 	ext := filepath.Ext(srcPath)
 	if opts.AutoDownload && opts.Format == "" {
@@ -158,6 +161,9 @@ func (d *SongDownloader) Download(ctx context.Context, songID int64, opts SongDo
 			slog.Warn("download: transcode failed, keeping original format",
 				"songId", songID, "format", opts.Format, "error", terr)
 		} else if tcPath != srcPath {
+			if song.BypassCache {
+				defer os.Remove(tcPath)
+			}
 			srcPath = tcPath
 			ext = filepath.Ext(srcPath)
 			song.Format = normalizeAudioFormat(ext)
@@ -228,6 +234,7 @@ func (d *SongDownloader) commitDownload(ctx context.Context, song *models.Song, 
 	song.URL = ""
 	song.SourceData = ""
 	song.CachePath = ""
+	song.BypassCache = false
 	if err := d.songService.Update(ctx, song); err != nil {
 		if rmErr := os.Remove(destPath); rmErr != nil && !os.IsNotExist(rmErr) {
 			slog.Warn("download: remove file after db update failed",
@@ -293,6 +300,17 @@ func (d *SongDownloader) acquireAudio(ctx context.Context, song *models.Song) (s
 	}
 	ctx, cancel := context.WithTimeout(ctx, downloadAcquireTimeout)
 	defer cancel()
+	if song.BypassCache {
+		path, err := d.cacheService.FetchUncachedSong(ctx, song, 0)
+		if err != nil {
+			return "", err
+		}
+		if err := d.cacheService.validateAudioFile(ctx, song, path, false); err != nil {
+			_ = os.Remove(path)
+			return "", err
+		}
+		return path, nil
+	}
 	return d.cacheService.Get(ctx, song)
 }
 

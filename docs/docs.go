@@ -9613,7 +9613,7 @@ const docTemplate = `{
                 "summary": "批量添加网络歌曲",
                 "parameters": [
                     {
-                        "description": "网络歌曲列表",
+                        "description": "网络歌曲列表。直链 HTTP(S) 歌曲可设 bypass_cache=true，每次播放回源",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -9627,6 +9627,9 @@ const docTemplate = `{
                                     },
                                     "artist": {
                                         "type": "string"
+                                    },
+                                    "bypass_cache": {
+                                        "type": "boolean"
                                     },
                                     "cover_url": {
                                         "type": "string"
@@ -9799,7 +9802,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "更新网络歌曲或电台。电台可将 radio_mode 设为 hls、flv 或 audio_only（服务端输出 MP3），空字符串恢复自动识别并探测无已知后缀的源，省略则保留手选模式。自动模式换源时重新探测。纯音频模式清除 is_video。cover_url 不得指向本服务的歌曲或歌单封面接口。",
+                "description": "更新网络歌曲或电台。直链 HTTP(S) 网络歌曲设置 bypass_cache=true 后每次播放回源，跳过已有缓存和预热。false 恢复默认缓存，省略保留当前设置。切换开关会更新播放 URL 和媒体版本，并清除曲目的缓存路径和技术元数据。电台可将 radio_mode 设为 hls、flv 或 audio_only（服务端输出 MP3），空字符串恢复自动识别并探测无已知后缀的源，省略则保留手选模式。自动模式换源时重新探测。纯音频模式清除 is_video。cover_url 不得指向本服务的歌曲或歌单封面接口。",
                 "consumes": [
                     "application/json"
                 ],
@@ -9831,6 +9834,9 @@ const docTemplate = `{
                                 },
                                 "artist": {
                                     "type": "string"
+                                },
+                                "bypass_cache": {
+                                    "type": "boolean"
                                 },
                                 "cover_url": {
                                     "type": "string"
@@ -11260,6 +11266,117 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/songs/{id}/play/v{revision}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "与歌曲播放参数一致。缓存策略切换后旧版本返回 409。临时转码用 play_session 复用同次播放的响应，HEAD 不创建转码任务。",
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "歌曲管理"
+                ],
+                "summary": "播放指定媒体版本的网络歌曲",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "歌曲ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "媒体版本",
+                        "name": "revision",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "单次播放的标识，省略时转码 GET 返回 307",
+                        "name": "play_session",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "音频流",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "206": {
+                        "description": "分段音频流",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "307": {
+                        "description": "带播放标识的地址",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "409": {
+                        "description": "媒体版本变更，请重新获取歌曲",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/songs/{id}/playback-duration": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "对开启不缓存的歌曲回源探测，最多等待 4 秒。不修改曲库，无法测得时返回 0。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "歌曲管理"
+                ],
+                "summary": "探测固定直链的当前播放时长",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "歌曲ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "当前时长（秒）",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.playbackDurationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "歌曲未开启不缓存或 ID 无效",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "歌曲不存在",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
                         }
                     }
                 }
@@ -13035,6 +13152,14 @@ const docTemplate = `{
                 }
             }
         },
+        "handlers.playbackDurationResponse": {
+            "type": "object",
+            "properties": {
+                "duration": {
+                    "type": "number"
+                }
+            }
+        },
         "handlers.pluginAutoUpdateSetting": {
             "type": "object",
             "properties": {
@@ -14488,6 +14613,10 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 320
                 },
+                "bypass_cache": {
+                    "description": "固定 HTTP(S) 网络歌曲每次回源",
+                    "type": "boolean"
+                },
                 "cover_url": {
                     "description": "封面图片URL",
                     "type": "string",
@@ -14578,6 +14707,10 @@ const docTemplate = `{
                 "lyric_url": {
                     "description": "歌词端点 URL(客户端唯一可见字段,指向 /api/v1/songs/{id}/lyric)",
                     "type": "string"
+                },
+                "media_revision": {
+                    "description": "缓存策略或媒体来源变化时递增",
+                    "type": "integer"
                 },
                 "playlist_added_at": {
                     "description": "加入当前歌单的时间，仅歌单成员查询返回",

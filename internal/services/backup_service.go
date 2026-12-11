@@ -437,6 +437,7 @@ func songToBackup(s *models.Song) models.BackupSong {
 		IsLive:          s.IsLive,
 		IsVideo:         s.IsVideo,
 		RadioMode:       s.RadioMode,
+		BypassCache:     s.BypassCache,
 		PluginEntryPath: s.PluginEntryPath,
 		SourceData:      s.SourceData,
 		DedupKey:        s.DedupKey,
@@ -448,7 +449,7 @@ func backupToSong(bs *models.BackupSong) *models.Song {
 	if bs.Type != models.TypeRadio || !mode.ValidForSource(bs.URL) {
 		mode = models.RadioModeAuto
 	}
-	return &models.Song{
+	song := &models.Song{
 		Type:            bs.Type,
 		Title:           bs.Title,
 		Artist:          bs.Artist,
@@ -468,6 +469,9 @@ func backupToSong(bs *models.BackupSong) *models.Song {
 		SourceData:      bs.SourceData,
 		DedupKey:        bs.DedupKey,
 	}
+	song.BypassCache = bs.BypassCache && song.SupportsCacheBypass()
+	song.ApplyCacheBypass()
+	return song
 }
 
 type localSongs struct {

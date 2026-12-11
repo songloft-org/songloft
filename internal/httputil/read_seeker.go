@@ -1,6 +1,7 @@
 package httputil
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -36,7 +37,12 @@ func NewHTTPReadSeeker(client *http.Client, url string) (*HTTPReadSeeker, error)
 // 若服务端不支持 Range 请求，返回错误（调用方应 fallback）。
 // headers 中含 CR/LF 的条目会被静默跳过。
 func NewHTTPReadSeekerWithHeaders(client *http.Client, url string, headers map[string]string) (*HTTPReadSeeker, error) {
-	size, err := fetchContentLength(client, url, headers)
+	return NewHTTPReadSeekerWithContext(context.Background(), client, url, headers)
+}
+
+// NewHTTPReadSeekerWithContext bounds all upstream requests by ctx.
+func NewHTTPReadSeekerWithContext(ctx context.Context, client *http.Client, url string, headers map[string]string) (*HTTPReadSeeker, error) {
+	size, err := fetchContentLength(ctx, client, url, headers)
 	if err != nil {
 		return nil, fmt.Errorf("http read seeker: %w", err)
 	}
@@ -47,7 +53,7 @@ func NewHTTPReadSeekerWithHeaders(client *http.Client, url string, headers map[s
 	rs := &HTTPReadSeeker{size: size}
 
 	if size <= int64(defaultHeadSize) {
-		data, err := fetchRange(client, url, 0, size-1, headers)
+		data, err := fetchRange(ctx, client, url, 0, size-1, headers)
 		if err != nil {
 			return nil, fmt.Errorf("http read seeker: fetch small file: %w", err)
 		}
@@ -56,7 +62,7 @@ func NewHTTPReadSeekerWithHeaders(client *http.Client, url string, headers map[s
 		return rs, nil
 	}
 
-	head, err := fetchRange(client, url, 0, int64(defaultHeadSize)-1, headers)
+	head, err := fetchRange(ctx, client, url, 0, int64(defaultHeadSize)-1, headers)
 	if err != nil {
 		return nil, fmt.Errorf("http read seeker: fetch head: %w", err)
 	}
@@ -66,7 +72,7 @@ func NewHTTPReadSeekerWithHeaders(client *http.Client, url string, headers map[s
 	if tailStart < int64(defaultHeadSize) {
 		tailStart = int64(defaultHeadSize)
 	}
-	tail, err := fetchRange(client, url, tailStart, size-1, headers)
+	tail, err := fetchRange(ctx, client, url, tailStart, size-1, headers)
 	if err != nil {
 		return nil, fmt.Errorf("http read seeker: fetch tail: %w", err)
 	}
@@ -159,15 +165,15 @@ func setHeaders(req *http.Request, headers map[string]string) {
 // 优先 HEAD；部分服务器不路由 HEAD（404/405， 仅注册
 // GET/POST）或不回 Content-Length，此时回退 GET + Range: bytes=0-0 探测——
 // 两条路径都只读响应头、不下载文件内容。
-func fetchContentLength(client *http.Client, url string, headers map[string]string) (int64, error) {
-	if size, err := fetchContentLengthByHead(client, url, headers); err == nil {
+func fetchContentLength(ctx context.Context, client *http.Client, url string, headers map[string]string) (int64, error) {
+	if size, err := fetchContentLengthByHead(ctx, client, url, headers); err == nil {
 		return size, nil
 	}
-	return fetchContentLengthByRange(client, url, headers)
+	return fetchContentLengthByRange(ctx, client, url, headers)
 }
 
-func fetchContentLengthByHead(client *http.Client, url string, headers map[string]string) (int64, error) {
-	req, err := http.NewRequest(http.MethodHead, url, nil)
+func fetchContentLengthByHead(ctx context.Context, client *http.Client, url string, headers map[string]string) (int64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
 	if err != nil {
 		return 0, fmt.Errorf("HEAD request failed: %w", err)
 	}
@@ -200,8 +206,8 @@ func fetchContentLengthByHead(client *http.Client, url string, headers map[strin
 //   - 416：部分服务器以「bytes */total」回告总大小，同样可解析；
 //   - 200：服务器忽略 Range 返回全量，Content-Length 即总大小
 //     （响应头已到手，body 不读取直接断开，不会拉取文件内容）。
-func fetchContentLengthByRange(client *http.Client, url string, headers map[string]string) (int64, error) {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+func fetchContentLengthByRange(ctx context.Context, client *http.Client, url string, headers map[string]string) (int64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return 0, fmt.Errorf("range probe request failed: %w", err)
 	}
@@ -236,8 +242,8 @@ func fetchContentLengthByRange(client *http.Client, url string, headers map[stri
 	}
 }
 
-func fetchRange(client *http.Client, url string, start, end int64, headers map[string]string) ([]byte, error) {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+func fetchRange(ctx context.Context, client *http.Client, url string, start, end int64, headers map[string]string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +258,7 @@ func fetchRange(client *http.Client, url string, start, end int64, headers map[s
 
 	if resp.StatusCode == http.StatusOK {
 		if resp.ContentLength > 0 && resp.ContentLength == end-start+1 {
-			return io.ReadAll(resp.Body)
+			return io.ReadAll(io.LimitReader(resp.Body, end-start+1))
 		}
 		if !strings.Contains(resp.Header.Get("Accept-Ranges"), "bytes") &&
 			resp.Header.Get("Content-Range") == "" {
@@ -265,7 +271,7 @@ func fetchRange(client *http.Client, url string, start, end int64, headers map[s
 		return nil, fmt.Errorf("unexpected status %d for range request", resp.StatusCode)
 	}
 
-	return io.ReadAll(resp.Body)
+	return io.ReadAll(io.LimitReader(resp.Body, end-start+1))
 }
 
 // FormatFFmpegHeaders 将 headers map 格式化为 ffprobe/ffmpeg -headers 参数值。

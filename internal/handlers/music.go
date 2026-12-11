@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -763,6 +764,46 @@ func (h *SongHandler) GetSong(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, song)
 }
 
+type playbackDurationResponse struct {
+	Duration float64 `json:"duration"`
+}
+
+// GetSongPlaybackDuration 探测固定直链当前的曲长。
+// @Summary 探测固定直链的当前播放时长
+// @Description 对开启不缓存的歌曲回源探测，最多等待 4 秒。不修改曲库，无法测得时返回 0。
+// @Tags 歌曲管理
+// @Produce json
+// @Param id path int true "歌曲ID"
+// @Success 200 {object} playbackDurationResponse "当前时长（秒）"
+// @Failure 400 {object} models.ErrorResponse "歌曲未开启不缓存或 ID 无效"
+// @Failure 404 {object} models.ErrorResponse "歌曲不存在"
+// @Security BearerAuth
+// @Router /songs/{id}/playback-duration [get]
+func (h *SongHandler) GetSongPlaybackDuration(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id <= 0 {
+		respondError(w, http.StatusBadRequest, "无效的歌曲ID", nil)
+		return
+	}
+	song, err := h.songService.GetByID(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !song.BypassCache {
+		respondError(w, http.StatusBadRequest, "歌曲未开启不缓存", nil)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	defer cancel()
+	duration := h.cacheService.ProbePlaybackDuration(ctx, song)
+	if math.IsNaN(duration) || math.IsInf(duration, 0) || duration < 0 {
+		duration = 0
+	}
+	respondJSON(w, http.StatusOK, playbackDurationResponse{Duration: duration})
+}
+
 // songArtistsResponse 歌曲参与歌手响应体。
 type songArtistsResponse struct {
 	Artists []models.SongArtist `json:"artists"`
@@ -1044,12 +1085,12 @@ func (h *SongHandler) BatchDeleteSongs(w http.ResponseWriter, r *http.Request) {
 
 // UpdateSong 更新歌曲信息
 // @Summary 更新歌曲信息
-// @Description 更新网络歌曲或电台。电台可将 radio_mode 设为 hls、flv 或 audio_only（服务端输出 MP3），空字符串恢复自动识别并探测无已知后缀的源，省略则保留手选模式。自动模式换源时重新探测。纯音频模式清除 is_video。cover_url 不得指向本服务的歌曲或歌单封面接口。
+// @Description 更新网络歌曲或电台。直链 HTTP(S) 网络歌曲设置 bypass_cache=true 后每次播放回源，跳过已有缓存和预热。false 恢复默认缓存，省略保留当前设置。切换开关会更新播放 URL 和媒体版本，并清除曲目的缓存路径和技术元数据。电台可将 radio_mode 设为 hls、flv 或 audio_only（服务端输出 MP3），空字符串恢复自动识别并探测无已知后缀的源，省略则保留手选模式。自动模式换源时重新探测。纯音频模式清除 is_video。cover_url 不得指向本服务的歌曲或歌单封面接口。
 // @Tags 歌曲管理
 // @Accept json
 // @Produce json
 // @Param id path int true "歌曲ID"
-// @Param request body object{title=string,artist=string,album=string,url=string,cover_url=string,is_live=boolean,is_video=boolean,radio_mode=string} true "歌曲信息"
+// @Param request body object{title=string,artist=string,album=string,url=string,cover_url=string,is_live=boolean,is_video=boolean,radio_mode=string,bypass_cache=boolean} true "歌曲信息"
 // @Success 200 {object} models.Song "更新成功"
 // @Failure 400 {object} map[string]string "请求数据错误"
 // @Failure 404 {object} map[string]string "歌曲不存在"
@@ -1075,14 +1116,15 @@ func (h *SongHandler) UpdateSong(w http.ResponseWriter, r *http.Request) {
 
 	// 解析请求
 	var req struct {
-		Title     string            `json:"title"`
-		Artist    string            `json:"artist"`
-		Album     string            `json:"album"`
-		URL       string            `json:"url"`
-		CoverURL  string            `json:"cover_url"`
-		IsLive    *bool             `json:"is_live"`
-		IsVideo   *bool             `json:"is_video"` // 是否含视频画面;仅在显式提供时更新
-		RadioMode *models.RadioMode `json:"radio_mode"`
+		Title       string            `json:"title"`
+		Artist      string            `json:"artist"`
+		Album       string            `json:"album"`
+		URL         string            `json:"url"`
+		CoverURL    string            `json:"cover_url"`
+		IsLive      *bool             `json:"is_live"`
+		IsVideo     *bool             `json:"is_video"` // 是否含视频画面;仅在显式提供时更新
+		RadioMode   *models.RadioMode `json:"radio_mode"`
+		BypassCache *bool             `json:"bypass_cache"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1141,10 +1183,27 @@ func (h *SongHandler) UpdateSong(w http.ResponseWriter, r *http.Request) {
 	if previousURL != existingSong.URL {
 		existingSong.RadioDetectedMode = models.RadioModeAuto
 	}
+	bypassChanged := req.BypassCache != nil && *req.BypassCache != existingSong.BypassCache
+	if bypassChanged {
+		existingSong.BypassCache = *req.BypassCache
+	}
+	if existingSong.BypassCache && !existingSong.SupportsCacheBypass() {
+		respondError(w, http.StatusBadRequest, "仅 HTTP(S) 直链网络歌曲支持不缓存", nil)
+		return
+	}
+	existingSong.ApplyCacheBypass()
 
 	if err := h.songService.UpdateUserSong(ctx, existingSong); err != nil {
 		respondError(w, http.StatusInternalServerError, "更新歌曲失败", err)
 		return
+	}
+	if existingSong.Type == models.TypeRemote && (bypassChanged || previousURL != existingSong.URL) {
+		updated, err := h.songService.GetByID(ctx, id)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "读取更新后的歌曲失败", err)
+			return
+		}
+		existingSong = updated
 	}
 	if existingSong.Type == models.TypeRadio && existingSong.RadioMode == models.RadioModeAuto && (req.RadioMode != nil || previousURL != existingSong.URL) {
 		h.songService.RefreshRadioModes(ctx, []*models.Song{existingSong})
@@ -1159,7 +1218,7 @@ func (h *SongHandler) UpdateSong(w http.ResponseWriter, r *http.Request) {
 // @Tags 歌曲管理
 // @Accept json
 // @Produce json
-// @Param request body []object{url=string,title=string,artist=string,album=string,cover_url=string,duration=number,plugin_entry_path=string,source_data=string,dedup_key=string,lyric=string,lyric_source=string,lyric_remote_url=string,is_video=boolean} true "网络歌曲列表"
+// @Param request body []object{url=string,title=string,artist=string,album=string,cover_url=string,duration=number,plugin_entry_path=string,source_data=string,dedup_key=string,lyric=string,lyric_source=string,lyric_remote_url=string,is_video=boolean,bypass_cache=boolean} true "网络歌曲列表。直链 HTTP(S) 歌曲可设 bypass_cache=true，每次播放回源"
 // @Success 201 {object} object{songs=[]models.Song,count=int} "添加成功"
 // @Failure 400 {object} map[string]string "请求数据错误"
 // @Failure 500 {object} map[string]string "添加失败"
@@ -1182,6 +1241,7 @@ func (h *SongHandler) AddRemoteSongs(w http.ResponseWriter, r *http.Request) {
 		LyricSource     string  `json:"lyric_source"`
 		LyricRemoteURL  string  `json:"lyric_remote_url"`
 		IsVideo         bool    `json:"is_video"` // 是否含视频画面;网络歌曲不走扫描 ffprobe,由调用方(客户端开关)显式声明
+		BypassCache     bool    `json:"bypass_cache"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&reqs); err != nil {
@@ -1206,6 +1266,11 @@ func (h *SongHandler) AddRemoteSongs(w http.ResponseWriter, r *http.Request) {
 			respondError(w, http.StatusBadRequest, fmt.Sprintf("第 %d 条:必须提供 url 或 (plugin_entry_path + source_data)", i+1), nil)
 			return
 		}
+		source := models.Song{Type: models.TypeRemote, URL: req.URL, PluginEntryPath: req.PluginEntryPath, SourceData: req.SourceData}
+		if req.BypassCache && !source.SupportsCacheBypass() {
+			respondError(w, http.StatusBadRequest, fmt.Sprintf("第 %d 条：仅 HTTP(S) 直链网络歌曲支持不缓存", i+1), nil)
+			return
+		}
 		if referencesLocalCover(r, h.urlResolver, req.CoverURL) {
 			respondError(w, http.StatusBadRequest, fmt.Sprintf("第 %d 条：%s", i+1, invalidCoverReference), nil)
 			return
@@ -1224,6 +1289,7 @@ func (h *SongHandler) AddRemoteSongs(w http.ResponseWriter, r *http.Request) {
 			LyricSource:     req.LyricSource,
 			LyricRemoteURL:  req.LyricRemoteURL,
 			IsVideo:         req.IsVideo,
+			BypassCache:     req.BypassCache,
 		})
 	}
 
@@ -1553,6 +1619,12 @@ func (h *SongHandler) GetSongPlay(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if revision := chi.URLParam(r, "revision"); revision != "" &&
+		(song.Type != models.TypeRemote || revision != strconv.FormatInt(song.MediaRevision, 10)) {
+		w.Header().Set("Cache-Control", "no-store")
+		respondError(w, http.StatusConflict, "播放地址已变更，请重新获取歌曲", nil)
+		return
+	}
 	if mp3Radio && (song.Type != models.TypeRadio || song.URL == "") {
 		http.NotFound(w, r)
 		return
@@ -1632,18 +1704,10 @@ func (h *SongHandler) GetSongPlay(w http.ResponseWriter, r *http.Request) {
 		targetFormat = "mp3"
 	}
 
-	// seek=N：从第 N 秒起播，服务端产出以该位置为开头的 MP3 流（songloft-plugin-miot#60）。
-	// videoIntent 下忽略（seek 流一律 -vn 出 MP3，会丢画面）；HEAD 忽略（探测请求不该起 ffmpeg）。
-	var seekSeconds float64
-	if !videoIntent && r.Method != http.MethodHead {
+	// 绕过缓存时，HEAD 使用相同的播放参数查找已生成的临时文件。
+	seekSeconds, speed := 0.0, 1.0
+	if !videoIntent && (r.Method != http.MethodHead || song.BypassCache) {
 		seekSeconds = parseSeekSeconds(r.URL.Query().Get("seek"), song.Duration)
-	}
-
-	// speed=N：播放倍速（0.5–2.0），服务端用 ffmpeg atempo 滤镜实时变速（不变调）。
-	// 与 seek 同理：videoIntent 下忽略（-vn 会丢画面，且视频变速需要 setpts，不是本参数的职责范围）；
-	// HEAD 忽略（探测请求不该起 ffmpeg）；电台是直播流，serveRadio 不读取 opts，天然忽略。
-	var speed float64 = 1.0
-	if !videoIntent && r.Method != http.MethodHead {
 		speed = parseSpeed(r.URL.Query().Get("speed"))
 	}
 
@@ -1653,11 +1717,13 @@ func (h *SongHandler) GetSongPlay(w http.ResponseWriter, r *http.Request) {
 	// （songloft-org/songloft#300）：prefetch 天然为「下一首」预热，切到当前歌时不能连带杀掉
 	// 下一首的预热转码。转码跑完后 prepareSongPlayback 返回、defer release() 注销 entry。
 	if prefetch {
-		go func() {
-			pctx, release := h.trackActivity(context.Background(), sk, song.ID, playactivity.CatPrefetch)
-			defer release()
-			h.prepareSongPlayback(pctx, song, targetFormat, bitrate, normalize)
-		}()
+		if !song.BypassCache {
+			go func() {
+				pctx, release := h.trackActivity(context.Background(), sk, song.ID, playactivity.CatPrefetch)
+				defer release()
+				h.prepareSongPlayback(pctx, song, targetFormat, bitrate, normalize)
+			}()
+		}
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
@@ -1699,6 +1765,24 @@ func (h *SongHandler) GetSongPlay(w http.ResponseWriter, r *http.Request) {
 	default:
 		respondError(w, http.StatusInternalServerError, "unsupported song type", nil)
 	}
+}
+
+// GetVersionedSongPlay 返回带媒体版本的网络歌曲播放流。
+// @Summary 播放指定媒体版本的网络歌曲
+// @Description 与歌曲播放参数一致。缓存策略切换后旧版本返回 409。临时转码用 play_session 复用同次播放的响应，HEAD 不创建转码任务。
+// @Tags 歌曲管理
+// @Produce octet-stream
+// @Param id path int true "歌曲ID"
+// @Param revision path int true "媒体版本"
+// @Param play_session query string false "单次播放的标识，省略时转码 GET 返回 307"
+// @Success 200 {file} file "音频流"
+// @Success 206 {file} file "分段音频流"
+// @Success 307 {string} string "带播放标识的地址"
+// @Failure 409 {object} models.ErrorResponse "媒体版本变更，请重新获取歌曲"
+// @Security BearerAuth
+// @Router /songs/{id}/play/v{revision} [get]
+func (h *SongHandler) GetVersionedSongPlay(w http.ResponseWriter, r *http.Request) {
+	h.GetSongPlay(w, r)
 }
 
 // servePlayOptions 是 serveLocal / serveRemote / serveCachedFile 共用的播放参数。
@@ -2417,6 +2501,10 @@ func (h *SongHandler) serveLocal(w http.ResponseWriter, r *http.Request, song *m
 // serveAudioFile 与 http.ServeFile 保持 Range、条件请求和 MIME 推断语义，同时让播放活动取消
 // 能在下一次读取前停止文件流。http.ServeFile 直接持有 *os.File，无法观察派生 context。
 func serveAudioFile(w http.ResponseWriter, r *http.Request, path string) {
+	serveAudioFileContent(w, r, path, true)
+}
+
+func serveAudioFileContent(w http.ResponseWriter, r *http.Request, path string, sendLastModified bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		http.NotFound(w, r)
@@ -2429,7 +2517,11 @@ func serveAudioFile(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	contentWriter := &contextResponseWriter{ResponseWriter: w, ctx: r.Context()}
-	http.ServeContent(contentWriter, r, info.Name(), info.ModTime(), &contextReadSeeker{
+	var modTime time.Time
+	if sendLastModified {
+		modTime = info.ModTime()
+	}
+	http.ServeContent(contentWriter, r, info.Name(), modTime, &contextReadSeeker{
 		ctx:  r.Context(),
 		file: f,
 	})
@@ -2746,6 +2838,10 @@ func radioTranscodeContentType(format string) string {
 // 失败时:返回 502,后台异步切源(若注入了 reassigner),客户端下次播放该 song 会用新源。
 // targetFormat 非空且与原格式不同时,对已缓存文件走 ffmpeg 转码。
 func (h *SongHandler) serveRemote(w http.ResponseWriter, r *http.Request, song *models.Song, opts servePlayOptions) {
+	if song.BypassCache {
+		h.serveUncachedRemote(w, r, song, opts)
+		return
+	}
 	// 1. 缓存命中 → 直接 ServeFile
 	if cachedPath, ok := h.cacheService.FindCachedFileBySong(song); ok {
 		h.serveCachedFile(w, r, song, cachedPath, opts)
@@ -2826,6 +2922,71 @@ func (h *SongHandler) serveRemote(w http.ResponseWriter, r *http.Request, song *
 			h.cacheService.AsyncDownloadAndCache(context.Background(), &songCopy, playURL, upstreamHeaders)
 		},
 	)
+}
+
+func (h *SongHandler) serveUncachedRemote(w http.ResponseWriter, r *http.Request, song *models.Song, opts servePlayOptions) {
+	w.Header().Set("Cache-Control", "no-store")
+	if opts.targetFormat == "" && opts.trackIndex < 0 && opts.seekSeconds == 0 && !speedRequested(opts.speed) {
+		ServeRemoteResourceWithCache(w, r, song.URL, nil, nil, nil)
+		return
+	}
+
+	session := r.URL.Query().Get("play_session")
+	if session == "" && r.Method != http.MethodHead {
+		query := r.URL.RawQuery
+		if query != "" {
+			query += "&"
+		}
+		// A query-only redirect preserves proxy prefixes and the original token order.
+		w.Header().Set("Location", "?"+query+"play_session="+rand.Text())
+		w.WriteHeader(http.StatusTemporaryRedirect)
+		return
+	}
+	if session != "" && (len(session) < 8 || len(session) > 96 || strings.ContainsFunc(session, func(ch rune) bool {
+		return (ch < 'a' || ch > 'z') && (ch < 'A' || ch > 'Z') && (ch < '0' || ch > '9') && ch != '-' && ch != '_'
+	})) {
+		respondError(w, http.StatusBadRequest, "无效的播放标识", nil)
+		return
+	}
+
+	// HEAD looks up the same representation without taking the GET path's work.
+	options := services.PlaybackMediaOptions{
+		Format: services.NormalizeFormat(opts.targetFormat), Bitrate: opts.bitrate,
+		TrackIndex: opts.trackIndex, Normalize: opts.normalize, Seek: opts.seekSeconds, Speed: opts.speed,
+	}
+	key := services.PlaybackMediaKey{
+		SongID: song.ID, Revision: song.MediaRevision, Session: session,
+		Client:  playactivity.SessionFromContext(r.Context()).ClientID,
+		Options: options,
+	}
+	var build func(context.Context) (string, error)
+	if r.Method != http.MethodHead {
+		build = func(ctx context.Context) (string, error) {
+			return h.cacheService.BuildPlaybackMedia(ctx, song, options)
+		}
+	}
+	media, release, err := h.cacheService.AcquirePlaybackMedia(r.Context(), key, build)
+	switch {
+	case err == nil:
+		defer release()
+		w.Header().Set("ETag", media.ETag)
+		serveAudioFileContent(w, r, media.Path, false)
+	case errors.Is(err, services.ErrPlaybackMediaMissing):
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		status, err := h.cacheService.ProbePlaybackSource(ctx, song)
+		if err != nil {
+			status = http.StatusBadGateway
+		}
+		w.WriteHeader(status)
+	case errors.Is(err, services.ErrPlaybackMediaBusy):
+		respondError(w, http.StatusServiceUnavailable, "临时转码已满", nil)
+	case errors.Is(err, services.ErrPlaybackMediaTooLarge):
+		respondError(w, http.StatusRequestEntityTooLarge, "媒体超出临时转码大小限制", nil)
+	case r.Context().Err() == nil:
+		slog.Warn("uncached playback preparation failed", "songId", song.ID, "error", err)
+		respondError(w, http.StatusBadGateway, "source unavailable", nil)
+	}
 }
 
 // serveCachedFile 从缓存文件提供服务,支持转码。

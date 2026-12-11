@@ -50,7 +50,7 @@ func TestCacheGet_InflightWaiterCanceledByOwnCtx(t *testing.T) {
 	song := &models.Song{ID: 9001, Type: "remote", URL: "http://example.invalid/song.mp3"}
 
 	// 模拟首请求已经在 inflight，dl.done 永不关闭
-	cs.startSongDownload(song.ID, false)
+	cs.startSongDownload(songMediaVersion{song.ID, song.MediaRevision}, false)
 
 	// 第二个等待者：ctx 短时间内取消
 	ctx, cancel := context.WithCancel(context.Background())
@@ -83,7 +83,7 @@ func TestGetOrTranscode_InflightWaiterCanceledByOwnCtx(t *testing.T) {
 	targetFormat := "mp3"
 
 	// 手动注入一个永不完成的转码 inflight（key 含 bitrate=0、trackIndex=-1）
-	inflightKey := "tc_9002_mp3_0_t-1"
+	inflightKey := "tc_9002_v0_mp3_0_t-1"
 	state := getSongState()
 	state.transcodeInflightMu.Lock()
 	dl := &inflightDownload{done: make(chan struct{})}

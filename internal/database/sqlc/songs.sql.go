@@ -38,6 +38,21 @@ func (q *Queries) ClearCachePath(ctx context.Context, id int64) error {
 	return err
 }
 
+const clearCachePathIfCurrent = `-- name: ClearCachePathIfCurrent :exec
+UPDATE songs SET cache_path = '', updated_at = CURRENT_TIMESTAMP
+WHERE id = ? AND cache_path = ?
+`
+
+type ClearCachePathIfCurrentParams struct {
+	ID        int64
+	CachePath string
+}
+
+func (q *Queries) ClearCachePathIfCurrent(ctx context.Context, arg ClearCachePathIfCurrentParams) error {
+	_, err := q.db.ExecContext(ctx, clearCachePathIfCurrent, arg.ID, arg.CachePath)
+	return err
+}
+
 const countLocalFingerprints = `-- name: CountLocalFingerprints :one
 SELECT
     COUNT(*) AS total,
@@ -114,8 +129,8 @@ INSERT INTO songs (
     isrc, track, disc,
     cue_source_path, cue_track_index, cue_audio_path,
     file_modified_at, is_video,
-    cue_start_seconds, cue_end_seconds, rating, radio_mode
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    cue_start_seconds, cue_end_seconds, rating, radio_mode, bypass_cache
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateSongParams struct {
@@ -157,6 +172,7 @@ type CreateSongParams struct {
 	CueEndSeconds       float64
 	Rating              int64
 	RadioMode           string
+	BypassCache         int64
 }
 
 func (q *Queries) CreateSong(ctx context.Context, arg CreateSongParams) (int64, error) {
@@ -199,6 +215,7 @@ func (q *Queries) CreateSong(ctx context.Context, arg CreateSongParams) (int64, 
 		arg.CueEndSeconds,
 		arg.Rating,
 		arg.RadioMode,
+		arg.BypassCache,
 	)
 	if err != nil {
 		return 0, err
@@ -258,7 +275,7 @@ SELECT id, type, title, artist, album, duration, file_path, url,
     cue_source_path, cue_track_index, cue_audio_path,
     file_modified_at, track, language, style, is_video,
     cue_start_seconds, cue_end_seconds, fingerprint_attempted_at,
-    fingerprint_error, disc, rating, radio_mode, metadata_override_mask, metadata_edited_at, radio_detected_mode
+    fingerprint_error, disc, rating, radio_mode, metadata_override_mask, metadata_edited_at, radio_detected_mode, bypass_cache, media_revision
 FROM songs WHERE id = ?
 `
 
@@ -313,6 +330,8 @@ func (q *Queries) GetSongByID(ctx context.Context, id int64) (Song, error) {
 		&i.MetadataOverrideMask,
 		&i.MetadataEditedAt,
 		&i.RadioDetectedMode,
+		&i.BypassCache,
+		&i.MediaRevision,
 	)
 	return i, err
 }
@@ -775,9 +794,9 @@ func (q *Queries) ListSongsByFingerprint(ctx context.Context, fingerprint string
 const listSongsNeedingMetadata = `-- name: ListSongsNeedingMetadata :many
 SELECT id, type, file_path, cache_path,
     title, artist, album, duration,
-    bit_rate, sample_rate, format, cover_path, cover_url
+    bit_rate, sample_rate, format, cover_path, cover_url, media_revision
 FROM songs
-WHERE (
+WHERE bypass_cache = 0 AND (
     duration = 0 OR duration IS NULL
     OR bit_rate = 0 OR sample_rate = 0 OR format = ''
 ) AND (
@@ -787,19 +806,20 @@ WHERE (
 `
 
 type ListSongsNeedingMetadataRow struct {
-	ID         int64
-	Type       string
-	FilePath   string
-	CachePath  string
-	Title      string
-	Artist     string
-	Album      string
-	Duration   float64
-	BitRate    int64
-	SampleRate int64
-	Format     string
-	CoverPath  string
-	CoverUrl   string
+	ID            int64
+	Type          string
+	FilePath      string
+	CachePath     string
+	Title         string
+	Artist        string
+	Album         string
+	Duration      float64
+	BitRate       int64
+	SampleRate    int64
+	Format        string
+	CoverPath     string
+	CoverUrl      string
+	MediaRevision int64
 }
 
 func (q *Queries) ListSongsNeedingMetadata(ctx context.Context) ([]ListSongsNeedingMetadataRow, error) {
@@ -825,6 +845,7 @@ func (q *Queries) ListSongsNeedingMetadata(ctx context.Context) ([]ListSongsNeed
 			&i.Format,
 			&i.CoverPath,
 			&i.CoverUrl,
+			&i.MediaRevision,
 		); err != nil {
 			return nil, err
 		}
@@ -851,7 +872,7 @@ SELECT id, type, title, artist, album, duration, file_path, url,
     cue_source_path, cue_track_index, cue_audio_path,
     file_modified_at, track, language, style, is_video,
     cue_start_seconds, cue_end_seconds, fingerprint_attempted_at,
-    fingerprint_error, disc, rating, radio_mode, metadata_override_mask, metadata_edited_at, radio_detected_mode
+    fingerprint_error, disc, rating, radio_mode, metadata_override_mask, metadata_edited_at, radio_detected_mode, bypass_cache, media_revision
 FROM songs WHERE cache_path != ''
 `
 
@@ -912,6 +933,8 @@ func (q *Queries) ListSongsWithCache(ctx context.Context) ([]Song, error) {
 			&i.MetadataOverrideMask,
 			&i.MetadataEditedAt,
 			&i.RadioDetectedMode,
+			&i.BypassCache,
+			&i.MediaRevision,
 		); err != nil {
 			return nil, err
 		}
@@ -951,7 +974,7 @@ func (q *Queries) ResetFailedFingerprintAttempts(ctx context.Context) error {
 }
 
 const updateCachePath = `-- name: UpdateCachePath :exec
-UPDATE songs SET cache_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+UPDATE songs SET cache_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND bypass_cache = 0
 `
 
 type UpdateCachePathParams struct {
@@ -962,6 +985,25 @@ type UpdateCachePathParams struct {
 func (q *Queries) UpdateCachePath(ctx context.Context, arg UpdateCachePathParams) error {
 	_, err := q.db.ExecContext(ctx, updateCachePath, arg.CachePath, arg.ID)
 	return err
+}
+
+const updateCachePathForRevision = `-- name: UpdateCachePathForRevision :execrows
+UPDATE songs SET cache_path = ?, updated_at = CURRENT_TIMESTAMP
+WHERE id = ? AND bypass_cache = 0 AND media_revision = ?
+`
+
+type UpdateCachePathForRevisionParams struct {
+	CachePath     string
+	ID            int64
+	MediaRevision int64
+}
+
+func (q *Queries) UpdateCachePathForRevision(ctx context.Context, arg UpdateCachePathForRevisionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateCachePathForRevision, arg.CachePath, arg.ID, arg.MediaRevision)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateRadioDetectedMode = `-- name: UpdateRadioDetectedMode :execrows
@@ -1056,7 +1098,7 @@ UPDATE songs SET
     isrc = ?, track = ?, disc = ?,
     cue_source_path = ?, cue_track_index = ?, cue_audio_path = ?,
     file_modified_at = ?, is_video = ?,
-    cue_start_seconds = ?, cue_end_seconds = ?, rating = ?, radio_mode = ?
+    cue_start_seconds = ?, cue_end_seconds = ?, rating = ?, radio_mode = ?, bypass_cache = ?
 WHERE id = ?
 `
 
@@ -1099,6 +1141,7 @@ type UpdateSongParams struct {
 	CueEndSeconds       float64
 	Rating              int64
 	RadioMode           string
+	BypassCache         int64
 	ID                  int64
 }
 
@@ -1142,6 +1185,7 @@ func (q *Queries) UpdateSong(ctx context.Context, arg UpdateSongParams) (int64, 
 		arg.CueEndSeconds,
 		arg.Rating,
 		arg.RadioMode,
+		arg.BypassCache,
 		arg.ID,
 	)
 	if err != nil {
@@ -1169,7 +1213,7 @@ func (q *Queries) UpdateSongCoverURL(ctx context.Context, arg UpdateSongCoverURL
 
 const updateSongDuration = `-- name: UpdateSongDuration :exec
 UPDATE songs SET duration = ?, updated_at = CURRENT_TIMESTAMP
-WHERE id = ? AND (duration = 0 OR duration IS NULL)
+WHERE id = ? AND bypass_cache = 0 AND (duration = 0 OR duration IS NULL)
 `
 
 type UpdateSongDurationParams struct {
@@ -1276,27 +1320,29 @@ UPDATE songs SET
     album       = CASE WHEN album = ''      AND ? != '' AND (metadata_override_mask & 4) = 0 THEN ? ELSE album END,
     cover_path  = CASE WHEN cover_path = '' AND ? != '' AND (metadata_override_mask & 1024) = 0 THEN ? ELSE cover_path END,
     updated_at  = CURRENT_TIMESTAMP
-WHERE id = ?
+WHERE id = ? AND bypass_cache = 0
+    AND media_revision = COALESCE(CAST(?18 AS INTEGER), media_revision)
 `
 
 type UpdateSongMetadataParams struct {
-	Column1    interface{}
-	Duration   float64
-	Column3    interface{}
-	BitRate    int64
-	Column5    interface{}
-	SampleRate int64
-	Column7    interface{}
-	Format     string
-	Column9    interface{}
-	Title      string
-	Column11   interface{}
-	Artist     string
-	Column13   interface{}
-	Album      string
-	Column15   interface{}
-	CoverPath  string
-	ID         int64
+	Column1               interface{}
+	Duration              float64
+	Column3               interface{}
+	BitRate               int64
+	Column5               interface{}
+	SampleRate            int64
+	Column7               interface{}
+	Format                string
+	Column9               interface{}
+	Title                 string
+	Column11              interface{}
+	Artist                string
+	Column13              interface{}
+	Album                 string
+	Column15              interface{}
+	CoverPath             string
+	ID                    int64
+	ExpectedMediaRevision sql.NullInt64
 }
 
 // Manual bits follow models.SongMetadataMask values (title, artist, album, picture).
@@ -1319,6 +1365,7 @@ func (q *Queries) UpdateSongMetadata(ctx context.Context, arg UpdateSongMetadata
 		arg.Column15,
 		arg.CoverPath,
 		arg.ID,
+		arg.ExpectedMediaRevision,
 	)
 	return err
 }
@@ -1362,17 +1409,19 @@ UPDATE songs SET
     artist = CASE WHEN ? != '' AND (metadata_override_mask & 2) = 0 THEN ? ELSE artist END,
     album  = CASE WHEN ? != '' AND (metadata_override_mask & 4) = 0 THEN ? ELSE album END,
     updated_at = CURRENT_TIMESTAMP
-WHERE id = ?
+WHERE id = ? AND bypass_cache = 0
+    AND media_revision = COALESCE(CAST(?8 AS INTEGER), media_revision)
 `
 
 type UpdateSongTagFieldsParams struct {
-	Column1 interface{}
-	Title   string
-	Column3 interface{}
-	Artist  string
-	Column5 interface{}
-	Album   string
-	ID      int64
+	Column1               interface{}
+	Title                 string
+	Column3               interface{}
+	Artist                string
+	Column5               interface{}
+	Album                 string
+	ID                    int64
+	ExpectedMediaRevision sql.NullInt64
 }
 
 // Manual bits follow models.SongMetadataMask values (title, artist, album).
@@ -1385,6 +1434,7 @@ func (q *Queries) UpdateSongTagFields(ctx context.Context, arg UpdateSongTagFiel
 		arg.Column5,
 		arg.Album,
 		arg.ID,
+		arg.ExpectedMediaRevision,
 	)
 	return err
 }

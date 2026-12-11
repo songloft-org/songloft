@@ -721,7 +721,7 @@ func (m *MetadataExtractor) ProbeMetadataFromURL(ctx context.Context, rawURL str
 
 // probeWithTagLib 通过 HTTP Range + tag 库提取元数据。
 func (m *MetadataExtractor) probeWithTagLib(ctx context.Context, rawURL string, headers map[string]string, result *RemoteProbeResult) error {
-	reader, err := httputil.NewHTTPReadSeekerWithHeaders(m.config.Load().HTTPClient, rawURL, headers)
+	reader, err := httputil.NewHTTPReadSeekerWithContext(ctx, m.config.Load().HTTPClient, rawURL, headers)
 	if err != nil {
 		return fmt.Errorf("create http reader: %w", err)
 	}
@@ -754,6 +754,27 @@ func (m *MetadataExtractor) probeWithTagLib(ctx context.Context, rawURL string, 
 	}
 
 	return nil
+}
+
+// ProbeDurationFromURL measures the current source without writing tags, covers, or media.
+func (m *MetadataExtractor) ProbeDurationFromURL(ctx context.Context, rawURL string) float64 {
+	headers := map[string]string{"Cache-Control": "no-cache"}
+	client := m.config.Load().HTTPClient
+	if client == nil {
+		client = httputil.NewClient(5 * time.Second)
+	}
+	if reader, err := httputil.NewHTTPReadSeekerWithContext(ctx, client, rawURL, headers); err == nil {
+		if metadata, err := tag.ReadFrom(reader); err == nil && metadata.Duration() > 0 {
+			return metadata.Duration().Seconds()
+		}
+	}
+	if ctx.Err() == nil {
+		var result RemoteProbeResult
+		if m.probeWithFFProbe(ctx, rawURL, headers, &result) == nil {
+			return result.Duration
+		}
+	}
+	return 0
 }
 
 // probeWithFFProbe 通过 ffprobe 补充缺失的元数据字段。

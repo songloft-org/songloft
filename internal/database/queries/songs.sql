@@ -10,7 +10,7 @@ SELECT id, type, title, artist, album, duration, file_path, url,
     cue_source_path, cue_track_index, cue_audio_path,
     file_modified_at, track, language, style, is_video,
     cue_start_seconds, cue_end_seconds, fingerprint_attempted_at,
-    fingerprint_error, disc, rating, radio_mode, metadata_override_mask, metadata_edited_at, radio_detected_mode
+    fingerprint_error, disc, rating, radio_mode, metadata_override_mask, metadata_edited_at, radio_detected_mode, bypass_cache, media_revision
 FROM songs WHERE id = ?;
 
 -- name: CreateSong :execlastid
@@ -24,8 +24,8 @@ INSERT INTO songs (
     isrc, track, disc,
     cue_source_path, cue_track_index, cue_audio_path,
     file_modified_at, is_video,
-    cue_start_seconds, cue_end_seconds, rating, radio_mode
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    cue_start_seconds, cue_end_seconds, rating, radio_mode, bypass_cache
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateSong :execrows
 UPDATE songs SET
@@ -39,7 +39,7 @@ UPDATE songs SET
     isrc = ?, track = ?, disc = ?,
     cue_source_path = ?, cue_track_index = ?, cue_audio_path = ?,
     file_modified_at = ?, is_video = ?,
-    cue_start_seconds = ?, cue_end_seconds = ?, rating = ?, radio_mode = ?
+    cue_start_seconds = ?, cue_end_seconds = ?, rating = ?, radio_mode = ?, bypass_cache = ?
 WHERE id = ?;
 
 -- name: UpdateRadioDetectedMode :execrows
@@ -60,7 +60,7 @@ UPDATE songs SET rating = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;
 
 -- name: UpdateSongDuration :exec
 UPDATE songs SET duration = ?, updated_at = CURRENT_TIMESTAMP
-WHERE id = ? AND (duration = 0 OR duration IS NULL);
+WHERE id = ? AND bypass_cache = 0 AND (duration = 0 OR duration IS NULL);
 
 -- name: UpdateSongSource :exec
 UPDATE songs SET plugin_entry_path = ?, source_data = ?, updated_at = CURRENT_TIMESTAMP
@@ -167,7 +167,15 @@ WHERE type = 'local' AND fingerprint IN (
 ORDER BY fingerprint, fingerprint_duration;
 
 -- name: UpdateCachePath :exec
-UPDATE songs SET cache_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;
+UPDATE songs SET cache_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND bypass_cache = 0;
+
+-- name: UpdateCachePathForRevision :execrows
+UPDATE songs SET cache_path = ?, updated_at = CURRENT_TIMESTAMP
+WHERE id = ? AND bypass_cache = 0 AND media_revision = ?;
+
+-- name: ClearCachePathIfCurrent :exec
+UPDATE songs SET cache_path = '', updated_at = CURRENT_TIMESTAMP
+WHERE id = ? AND cache_path = ?;
 
 -- name: ClearCachePath :exec
 UPDATE songs SET cache_path = '', updated_at = CURRENT_TIMESTAMP WHERE id = ?;
@@ -187,15 +195,15 @@ SELECT id, type, title, artist, album, duration, file_path, url,
     cue_source_path, cue_track_index, cue_audio_path,
     file_modified_at, track, language, style, is_video,
     cue_start_seconds, cue_end_seconds, fingerprint_attempted_at,
-    fingerprint_error, disc, rating, radio_mode, metadata_override_mask, metadata_edited_at, radio_detected_mode
+    fingerprint_error, disc, rating, radio_mode, metadata_override_mask, metadata_edited_at, radio_detected_mode, bypass_cache, media_revision
 FROM songs WHERE cache_path != '';
 
 -- name: ListSongsNeedingMetadata :many
 SELECT id, type, file_path, cache_path,
     title, artist, album, duration,
-    bit_rate, sample_rate, format, cover_path, cover_url
+    bit_rate, sample_rate, format, cover_path, cover_url, media_revision
 FROM songs
-WHERE (
+WHERE bypass_cache = 0 AND (
     duration = 0 OR duration IS NULL
     OR bit_rate = 0 OR sample_rate = 0 OR format = ''
 ) AND (
@@ -215,7 +223,8 @@ UPDATE songs SET
     album       = CASE WHEN album = ''      AND ? != '' AND (metadata_override_mask & 4) = 0 THEN ? ELSE album END,
     cover_path  = CASE WHEN cover_path = '' AND ? != '' AND (metadata_override_mask & 1024) = 0 THEN ? ELSE cover_path END,
     updated_at  = CURRENT_TIMESTAMP
-WHERE id = ?;
+WHERE id = ? AND bypass_cache = 0
+    AND media_revision = COALESCE(CAST(sqlc.narg(expected_media_revision) AS INTEGER), media_revision);
 
 -- name: UpdateSongTagFields :exec
 -- Manual bits follow models.SongMetadataMask values (title, artist, album).
@@ -224,7 +233,8 @@ UPDATE songs SET
     artist = CASE WHEN ? != '' AND (metadata_override_mask & 2) = 0 THEN ? ELSE artist END,
     album  = CASE WHEN ? != '' AND (metadata_override_mask & 4) = 0 THEN ? ELSE album END,
     updated_at = CURRENT_TIMESTAMP
-WHERE id = ?;
+WHERE id = ? AND bypass_cache = 0
+    AND media_revision = COALESCE(CAST(sqlc.narg(expected_media_revision) AS INTEGER), media_revision);
 
 -- name: ListCueSources :many
 SELECT DISTINCT cue_source_path

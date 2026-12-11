@@ -1418,6 +1418,7 @@ type RemoteSongInput struct {
 	LyricSource     string // 歌词来源类型
 	LyricRemoteURL  string // 歌词远程 URL(直传,优先于 Lyric+LyricSource=url 间接方式)
 	IsVideo         bool   // 是否含视频画面(网络歌曲不走扫描 ffprobe,由客户端开关声明)
+	BypassCache     bool
 }
 
 // RadioInput 批量添加电台的单条输入
@@ -1448,8 +1449,15 @@ func (s *SongService) AddRemoteSongs(ctx context.Context, inputs []RemoteSongInp
 			SourceData:      input.SourceData,
 			DedupKey:        input.DedupKey,
 			IsVideo:         input.IsVideo,
+			BypassCache:     input.BypassCache,
 			AddedAt:         now,
 			UpdatedAt:       now,
+		}
+		if song := songs[i]; song.BypassCache {
+			if !song.SupportsCacheBypass() {
+				return nil, fmt.Errorf("song %d: cache bypass requires a direct HTTP(S) source", i+1)
+			}
+			song.ApplyCacheBypass()
 		}
 		models.ApplyLyricToSong(songs[i], input.Lyric, input.LyricSource)
 		if input.LyricRemoteURL != "" {

@@ -146,6 +146,7 @@ func ParseBitrate(s string) int {
 // songloft-org/songloft#298）；< 0 表示不抽轨、保持原有行为。指定时强制走 ffmpeg，
 // 且缓存文件名含 track 维度，不同轨缓存互不覆盖。
 // normalize 为 true 时使用 EBU R128 loudnorm 滤镜均衡音量（songloft-org/songloft#315）。
+// 对不缓存的歌曲，若返回的路径不同于 srcPath，调用者负责在使用后删除临时产物。
 func (c *CacheService) GetOrTranscode(ctx context.Context, srcPath string, song *models.Song, targetFormat string, bitrate, trackIndex int, normalize bool) (string, error) {
 	if song == nil {
 		return "", errors.New("song is nil")
@@ -167,6 +168,9 @@ func (c *CacheService) GetOrTranscode(ctx context.Context, srcPath string, song 
 			"srcFmt", srcFmt, "targetFormat", targetFormat, "bitrate", bitrate, "srcPath", srcPath)
 		return srcPath, nil
 	}
+	if song.BypassCache {
+		return c.transcodeUncached(ctx, srcPath, song, targetFormat, bitrate, trackIndex, normalize, filePlaybackTransform{})
+	}
 	slog.Info("transcode needed",
 		"songId", song.ID, "songFormat", song.Format,
 		"srcFmt", srcFmt, "targetFormat", targetFormat, "bitrate", bitrate, "trackIndex", trackIndex, "srcPath", srcPath)
@@ -182,7 +186,7 @@ func (c *CacheService) GetOrTranscode(ctx context.Context, srcPath string, song 
 	if normalize {
 		normFlag = "_norm" + c.normalizeLoudnessTag()
 	}
-	inflightKey := fmt.Sprintf("tc_%d_%s_%d_t%d%s", song.ID, targetFormat, bitrate, trackIndex, normFlag)
+	inflightKey := fmt.Sprintf("tc_%d_v%d_%s_%d_t%d%s", song.ID, song.MediaRevision, targetFormat, bitrate, trackIndex, normFlag)
 	state := getSongState()
 	state.transcodeInflightMu.Lock()
 	if dl, ok := state.transcodeInflight[inflightKey]; ok {
@@ -225,7 +229,7 @@ func (c *CacheService) GetOrTranscode(ctx context.Context, srcPath string, song 
 // 文件名形如 "{id}.{key}.tc.{format}"、"{id}.tc.{format}"、含码率的 "{id}.tc.{N}k.{format}"，
 // 或含抽轨标记的 "{id}.tc.a{idx}.{format}"（songloft-org/songloft#298）。
 func (c *CacheService) FindTranscodedFile(song *models.Song, targetFormat string, bitrate, trackIndex int, normalize bool) (string, bool) {
-	if song == nil {
+	if song == nil || song.BypassCache {
 		return "", false
 	}
 	name := c.transcodedFileName(song, targetFormat, bitrate, trackIndex, normalize)
@@ -236,6 +240,36 @@ func (c *CacheService) FindTranscodedFile(song *models.Song, targetFormat string
 		return path, true
 	}
 	return "", false
+}
+
+func (c *CacheService) transcodeUncached(ctx context.Context, srcPath string, song *models.Song, targetFormat string, bitrate, trackIndex int, normalize bool, transform filePlaybackTransform) (string, error) {
+	if _, _, _, err := ffmpegArgs(targetFormat, bitrate); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp("", "songloft-uncached-tc-*."+NormalizeFormat(targetFormat))
+	if err != nil {
+		return "", err
+	}
+	path := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(path)
+		return "", err
+	}
+	if err := c.runFileTranscode(ctx, srcPath, path, song, targetFormat, bitrate, trackIndex, normalize, transform); err != nil {
+		_ = os.Remove(path)
+		return "", err
+	}
+	if transform.maxBytes > 0 {
+		info, err := os.Stat(path)
+		if err != nil || info.Size() > transform.maxBytes {
+			_ = os.Remove(path)
+			if err == nil {
+				err = ErrPlaybackMediaTooLarge
+			}
+			return "", err
+		}
+	}
+	return path, nil
 }
 
 // doTranscode 执行 ffmpeg 转码并写入缓存。
@@ -279,6 +313,15 @@ func (c *CacheService) doTranscode(ctx context.Context, srcPath string, song *mo
 // 提取对应时间段，同格式时 stream copy 免重编码。
 // normalize 为 true 时插入 -af loudnorm 滤镜均衡音量（songloft-org/songloft#315）。
 func (c *CacheService) runFFmpeg(ctx context.Context, srcPath, dstPath string, song *models.Song, targetFormat string, bitrate, trackIndex int, normalize bool) error {
+	return c.runFileTranscode(ctx, srcPath, dstPath, song, targetFormat, bitrate, trackIndex, normalize, filePlaybackTransform{})
+}
+
+type filePlaybackTransform struct {
+	seek, speed float64
+	maxBytes    int64
+}
+
+func (c *CacheService) runFileTranscode(ctx context.Context, srcPath, dstPath string, song *models.Song, targetFormat string, bitrate, trackIndex int, normalize bool, transform filePlaybackTransform) error {
 	isCue := song != nil && song.CueSourcePath != ""
 	hasCueTiming := isCue && (song.CueStartSeconds > 0 || song.CueEndSeconds > 0)
 
@@ -287,6 +330,8 @@ func (c *CacheService) runFFmpeg(ctx context.Context, srcPath, dstPath string, s
 	// CUE track: -ss 放在 -i 之前使用 input seek（O(1) 性能）
 	if hasCueTiming {
 		args = append(args, "-ss", fmt.Sprintf("%.3f", song.CueStartSeconds))
+	} else if transform.seek > 0 {
+		args = append(args, "-ss", fmt.Sprintf("%.3f", transform.seek))
 	}
 
 	if trackIndex >= 0 && NormalizeFormat(targetFormat) == "m4a" && !normalize {
@@ -294,7 +339,7 @@ func (c *CacheService) runFFmpeg(ctx context.Context, srcPath, dstPath string, s
 		if hasCueTiming && song.CueEndSeconds > song.CueStartSeconds {
 			args = append(args, "-t", fmt.Sprintf("%.3f", song.CueEndSeconds-song.CueStartSeconds))
 		}
-		args = append(args, "-map", fmt.Sprintf("0:a:%d", trackIndex), "-c:a", "copy", "-f", "ipod", "-y", dstPath)
+		args = append(args, "-map", fmt.Sprintf("0:a:%d", trackIndex), "-c:a", "copy", "-f", "ipod")
 	} else {
 		// CUE 同格式提取使用 stream copy 免重编码；APE 源已在上游转为 flac targetFormat
 		// normalize 需要重编码，不能使用 stream copy
@@ -336,12 +381,23 @@ func (c *CacheService) runFFmpeg(ctx context.Context, srcPath, dstPath string, s
 			args = append(args, "-map", fmt.Sprintf("0:a:%d", trackIndex))
 		}
 		args = append(args, "-vn", "-codec:a", encoder)
+		var filters []string
+		if speedActive(transform.speed) {
+			filters = append(filters, fmt.Sprintf("atempo=%.3f", transform.speed))
+		}
 		if normalize && encoder != "copy" {
-			args = append(args, "-af", c.normalizeLoudnessFilter())
+			filters = append(filters, c.normalizeLoudnessFilter())
+		}
+		if len(filters) > 0 {
+			args = append(args, "-af", strings.Join(filters, ","))
 		}
 		args = append(args, qualityArgs...)
-		args = append(args, "-f", muxer, "-y", dstPath)
+		args = append(args, "-f", muxer)
 	}
+	if transform.maxBytes > 0 {
+		args = append(args, "-fs", strconv.FormatInt(transform.maxBytes+1, 10))
+	}
+	args = append(args, "-y", dstPath)
 
 	ffmpegPath := c.getFFmpegPath()
 	if ffmpegPath == "" {

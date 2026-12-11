@@ -85,10 +85,12 @@ type CacheService struct {
 	cacheTranscodeFormat  atomic.Value // string
 	cacheTranscodeBitrate atomic.Int64
 	// 预取、显式下载的缓存读取及流式播放触发的全量补缓存共用同曲下载任务。
-	songDownloads sync.Map // songID(int64) -> *songCacheDownload
+	songDownloads   sync.Map // songMediaVersion -> *songCacheDownload
+	playbackMediaMu sync.Mutex
+	playbackMedia   map[PlaybackMediaKey]*playbackMediaEntry
 	// 回调：由 app.go 注入,连接 SongRepository
-	updateCachePath    func(ctx context.Context, songID int64, cachePath string) error
-	clearCachePath     func(ctx context.Context, songID int64) error
+	updateCachePath    func(ctx context.Context, songID, revision int64, cachePath string) (bool, error)
+	clearCachePath     func(ctx context.Context, songID int64, cachePath string) error
 	clearAllCachePaths func(ctx context.Context) error
 	listSongsWithCache func(ctx context.Context) ([]*models.Song, error)
 	// 缓存完成回调：完整元数据兜底提取
@@ -111,6 +113,7 @@ func NewCacheService(defaultCacheDir string, configService *ConfigService) *Cach
 		downloadClient: httputil.NewDownloadClient(),
 		shutdownCtx:    ctx,
 		shutdownCancel: cancel,
+		playbackMedia:  make(map[PlaybackMediaKey]*playbackMediaEntry),
 	}
 	cs.cacheDir.Store(defaultCacheDir)
 	var cfg CacheConfig
@@ -150,12 +153,13 @@ func (c *CacheService) Shutdown() {
 	if c.shutdownCancel != nil {
 		c.shutdownCancel()
 	}
+	c.closePlaybackMedia()
 }
 
 // SetCachePathCallbacks 注入缓存路径更新回调（由 app.go 调用）。
 func (c *CacheService) SetCachePathCallbacks(
-	update func(ctx context.Context, songID int64, cachePath string) error,
-	clear func(ctx context.Context, songID int64) error,
+	update func(ctx context.Context, songID, revision int64, cachePath string) (bool, error),
+	clear func(ctx context.Context, songID int64, cachePath string) error,
 	clearAll func(ctx context.Context) error,
 	listWithCache func(ctx context.Context) ([]*models.Song, error),
 ) {

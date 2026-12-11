@@ -10,6 +10,11 @@
 
 ## 条目
 
+### 固定 URL 的音频更新要验证旧缓存命中
+
+- [songloft-org/songloft#629](https://github.com/songloft-org/songloft/issues/629) 在后端基线 `e0a385c` 用 32 秒 M4A 建好原码和 MP3 缓存，保持 URL 与曲目 ID，换成 41 秒 M4A。旧实现继续返回旧文件，即使源站起初声明 `no-store`。
+- 同次复审在真实 Chromium 中复现了旧播放 URL 命中浏览器缓存。回归先用默认浏览器缓存策略读到旧音频，再确认开关两次切换均使用新 URL 和新音频。转码回归同时验证首次 HEAD 只探测源站，以及一字节 Range 使用同次播放的稳定产物。Seen 1× (2026-12-11)。 [音乐缓存](docs/pitfalls.md#music-cache)
+
 ### 同时审查文档源码和构建产物
 
 - 主仓库基线 `a7edcaa` 的文档站会把带「文档」标签的 GitHub Issue 和评论原样导入。已上线的插件合集出现了第三方平台名称，单查 Git 管理的 Markdown 无法发现这部分内容。

@@ -55,7 +55,7 @@ func newAutoDownloadTestEnv(t *testing.T) *autoDownloadTestEnv {
 	cacheDir := t.TempDir()
 	cache := NewCacheService(cacheDir, cfg)
 	repo := db.SongRepository()
-	cache.SetCachePathCallbacks(repo.UpdateCachePath, repo.ClearCachePath, repo.ClearAllCachePaths, repo.ListSongsWithCache)
+	cache.SetCachePathCallbacks(repo.UpdateCachePathForRevision, repo.ClearCachePathIfCurrent, repo.ClearAllCachePaths, repo.ListSongsWithCache)
 	cache.SetFFmpegPath(ffmpeg)
 	t.Cleanup(cache.Shutdown)
 

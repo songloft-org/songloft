@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Test a cache hit when audio at a fixed URL changes
+
+- For [songloft-org/songloft#629](https://github.com/songloft-org/songloft/issues/629), backend baseline `e0a385c` cached both the original 32-second M4A and an MP3 derivative. After the origin switched to a 41-second M4A at the same URL and song ID, playback still served the old file even though the origin had initially sent `no-store`.
+- During the same review, Chromium served stale audio from its cache at the old URL. The browser regression first reads that cached copy and then verifies both setting changes return new URLs and fresh audio. The conversion regression also verifies that an initial HEAD only probes the origin and a one-byte Range uses the same representation as the rest of the play. Seen 1× (2026-12-11). [Music caching](docs/en/pitfalls.md#music-cache)
+
 ### Review documentation sources and generated output together
 
 - At main repository baseline `a7edcaa`, the documentation build copied labeled GitHub issues and comments directly. The published plugin collection included a third-party platform name that a scan of tracked Markdown alone could not find.

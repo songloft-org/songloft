@@ -358,6 +358,11 @@ definitions:
       level:
         type: string
     type: object
+  handlers.playbackDurationResponse:
+    properties:
+      duration:
+        type: number
+    type: object
   handlers.pluginAutoUpdateSetting:
     properties:
       enabled:
@@ -1378,6 +1383,9 @@ definitions:
         description: 比特率（kbps）
         example: 320
         type: integer
+      bypass_cache:
+        description: 固定 HTTP(S) 网络歌曲每次回源
+        type: boolean
       cover_url:
         description: 封面图片URL
         example: https://example.com/cover.jpg
@@ -1450,6 +1458,9 @@ definitions:
       lyric_url:
         description: 歌词端点 URL(客户端唯一可见字段,指向 /api/v1/songs/{id}/lyric)
         type: string
+      media_revision:
+        description: 缓存策略或媒体来源变化时递增
+        type: integer
       playlist_added_at:
         description: 加入当前歌单的时间，仅歌单成员查询返回
         type: string
@@ -7733,7 +7744,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: 更新网络歌曲或电台。电台可将 radio_mode 设为 hls、flv 或 audio_only（服务端输出 MP3），空字符串恢复自动识别并探测无已知后缀的源，省略则保留手选模式。自动模式换源时重新探测。纯音频模式清除
+      description: 更新网络歌曲或电台。直链 HTTP(S) 网络歌曲设置 bypass_cache=true 后每次播放回源，跳过已有缓存和预热。false
+        恢复默认缓存，省略保留当前设置。切换开关会更新播放 URL 和媒体版本，并清除曲目的缓存路径和技术元数据。电台可将 radio_mode 设为 hls、flv
+        或 audio_only（服务端输出 MP3），空字符串恢复自动识别并探测无已知后缀的源，省略则保留手选模式。自动模式换源时重新探测。纯音频模式清除
         is_video。cover_url 不得指向本服务的歌曲或歌单封面接口。
       parameters:
       - description: 歌曲ID
@@ -7751,6 +7764,8 @@ paths:
               type: string
             artist:
               type: string
+            bypass_cache:
+              type: boolean
             cover_url:
               type: string
             is_live:
@@ -8731,6 +8746,77 @@ paths:
       security:
       - BearerAuth: []
       summary: 流式播放歌曲
+      tags:
+      - 歌曲管理
+  /songs/{id}/play/v{revision}:
+    get:
+      description: 与歌曲播放参数一致。缓存策略切换后旧版本返回 409。临时转码用 play_session 复用同次播放的响应，HEAD 不创建转码任务。
+      parameters:
+      - description: 歌曲ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 媒体版本
+        in: path
+        name: revision
+        required: true
+        type: integer
+      - description: 单次播放的标识，省略时转码 GET 返回 307
+        in: query
+        name: play_session
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: 音频流
+          schema:
+            type: file
+        "206":
+          description: 分段音频流
+          schema:
+            type: file
+        "307":
+          description: 带播放标识的地址
+          schema:
+            type: string
+        "409":
+          description: 媒体版本变更，请重新获取歌曲
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 播放指定媒体版本的网络歌曲
+      tags:
+      - 歌曲管理
+  /songs/{id}/playback-duration:
+    get:
+      description: 对开启不缓存的歌曲回源探测，最多等待 4 秒。不修改曲库，无法测得时返回 0。
+      parameters:
+      - description: 歌曲ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 当前时长（秒）
+          schema:
+            $ref: '#/definitions/handlers.playbackDurationResponse'
+        "400":
+          description: 歌曲未开启不缓存或 ID 无效
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: 歌曲不存在
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 探测固定直链的当前播放时长
       tags:
       - 歌曲管理
   /songs/{id}/played:
@@ -9792,7 +9878,7 @@ paths:
         的间接方式。副作用：插入成功后，对缺失技术元数据（duration/bitrate/samplerate/format）的歌曲异步探测补齐（限并发后台执行，不阻塞响应），确保
         WebDAV 等无法自带时长的音源在首次播放前就落库 duration，供音箱等仅依赖服务端时长的消费端自动切歌。
       parameters:
-      - description: 网络歌曲列表
+      - description: 网络歌曲列表。直链 HTTP(S) 歌曲可设 bypass_cache=true，每次播放回源
         in: body
         name: request
         required: true
@@ -9803,6 +9889,8 @@ paths:
                 type: string
               artist:
                 type: string
+              bypass_cache:
+                type: boolean
               cover_url:
                 type: string
               dedup_key:

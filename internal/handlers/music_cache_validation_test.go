@@ -65,7 +65,7 @@ func TestCacheValidationProxyMP3(t *testing.T) {
 				repo := db.SongRepository()
 				c := services.NewCacheService(t.TempDir(), services.NewConfigService(db.ConfigRepository()))
 				defer c.Shutdown()
-				c.SetCachePathCallbacks(repo.UpdateCachePath, repo.ClearCachePath, repo.ClearAllCachePaths, repo.ListSongsWithCache)
+				c.SetCachePathCallbacks(repo.UpdateCachePathForRevision, repo.ClearCachePathIfCurrent, repo.ClearAllCachePaths, repo.ListSongsWithCache)
 				song := &models.Song{Type: models.TypeRemote, URL: "https://example.invalid/audio.mp3", Duration: 40}
 				if err := repo.Create(context.Background(), song); err != nil {
 					t.Fatal(err)
@@ -137,7 +137,7 @@ func TestCacheValidationPlayRejectsOldPrompt(t *testing.T) {
 	config := services.NewConfigService(db.ConfigRepository())
 	c := services.NewCacheService(t.TempDir(), config)
 	defer c.Shutdown()
-	c.SetCachePathCallbacks(repo.UpdateCachePath, repo.ClearCachePath, repo.ClearAllCachePaths, repo.ListSongsWithCache)
+	c.SetCachePathCallbacks(repo.UpdateCachePathForRevision, repo.ClearCachePathIfCurrent, repo.ClearAllCachePaths, repo.ListSongsWithCache)
 	s := services.NewSongService(repo, nil, nil, nil, nil, nil)
 	h := NewSongHandler(s, c, nil, nil, nil, nil)
 	good := cacheTestWAV(40)

@@ -44,6 +44,7 @@ type BackupSong struct {
 	IsLive          bool      `json:"is_live"`
 	IsVideo         bool      `json:"is_video,omitempty"`
 	RadioMode       RadioMode `json:"radio_mode,omitempty"`
+	BypassCache     bool      `json:"bypass_cache,omitempty"`
 	PluginEntryPath string    `json:"plugin_entry_path"`
 	SourceData      string    `json:"source_data"`
 	DedupKey        string    `json:"dedup_key"`

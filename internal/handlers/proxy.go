@@ -463,7 +463,12 @@ func ServeRemoteResourceWithCache(
 	onCached func(tmpPath, contentType string),
 	onCacheMiss func(),
 ) {
-	upstreamReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, resourceURL, nil)
+	bypassCache := onCached == nil && onCacheMiss == nil
+	method := http.MethodGet
+	if bypassCache && r.Method == http.MethodHead {
+		method = http.MethodHead
+	}
+	upstreamReq, err := http.NewRequestWithContext(r.Context(), method, resourceURL, nil)
 	if err != nil {
 		slog.Warn("remote resource request creation failed", "url", resourceURL, "error", err)
 		respondError(w, http.StatusInternalServerError, "resource fetch failed", nil)
@@ -488,6 +493,12 @@ func ServeRemoteResourceWithCache(
 	for k, v := range headers {
 		upstreamReq.Header.Set(k, v)
 	}
+	if bypassCache {
+		upstreamReq.Header.Set("Cache-Control", "no-cache")
+		if ifRange := r.Header.Get("If-Range"); ifRange != "" {
+			upstreamReq.Header.Set("If-Range", ifRange)
+		}
+	}
 	httputil.ApplyBasicAuthFromURL(upstreamReq)
 
 	// 流式播放代理不能用「整请求硬超时」的 client：客户端（尤其小爱音箱等硬件播放器）
@@ -510,6 +521,14 @@ func ServeRemoteResourceWithCache(
 	defer resp.Body.Close()
 
 	forwardResponseHeaders(w, resp)
+	if bypassCache {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(resp.StatusCode)
+		if _, err := io.Copy(w, resp.Body); err != nil && !errors.Is(err, context.Canceled) {
+			slog.Debug("proxy stream copy failed", "error", err)
+		}
+		return
+	}
 	w.WriteHeader(resp.StatusCode)
 
 	switch resp.StatusCode {
@@ -530,7 +549,7 @@ func ServeRemoteResourceWithCache(
 		written, copyErr := io.Copy(w, tee)
 		tmpFile.Close()
 
-		if copyErr == nil && written >= services.MinAudioSize {
+		if copyErr == nil && written >= services.MinAudioSize && onCached != nil {
 			go onCached(tmpPath, contentType)
 		} else {
 			os.Remove(tmpPath)

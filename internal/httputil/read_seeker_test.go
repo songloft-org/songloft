@@ -24,7 +24,7 @@ func TestFetchContentLengthHeadSupported(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	size, err := fetchContentLength(srv.Client(), srv.URL, nil)
+	size, err := fetchContentLength(t.Context(), srv.Client(), srv.URL, nil)
 	if err != nil {
 		t.Fatalf("fetchContentLength() error = %v", err)
 	}
@@ -53,7 +53,7 @@ func TestFetchContentLengthHead404FallsBackToRange(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	size, err := fetchContentLength(srv.Client(), srv.URL, nil)
+	size, err := fetchContentLength(t.Context(), srv.Client(), srv.URL, nil)
 	if err != nil {
 		t.Fatalf("fetchContentLength() error = %v", err)
 	}
@@ -75,7 +75,7 @@ func TestFetchContentLengthFallsBackTo416Total(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	size, err := fetchContentLength(srv.Client(), srv.URL, nil)
+	size, err := fetchContentLength(t.Context(), srv.Client(), srv.URL, nil)
 	if err != nil {
 		t.Fatalf("fetchContentLength() error = %v", err)
 	}
@@ -97,7 +97,7 @@ func TestFetchContentLengthFallsBackWhenRangeIgnored(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	size, err := fetchContentLength(srv.Client(), srv.URL, nil)
+	size, err := fetchContentLength(t.Context(), srv.Client(), srv.URL, nil)
 	if err != nil {
 		t.Fatalf("fetchContentLength() error = %v", err)
 	}
@@ -113,7 +113,7 @@ func TestFetchContentLengthBothProbesFail(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, err := fetchContentLength(srv.Client(), srv.URL, nil); err == nil {
+	if _, err := fetchContentLength(t.Context(), srv.Client(), srv.URL, nil); err == nil {
 		t.Fatal("expected error when both HEAD and range probe fail")
 	}
 }
