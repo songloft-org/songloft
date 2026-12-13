@@ -45,6 +45,7 @@ type SongRepository interface {
 	BatchDelete(ctx context.Context, ids []int64) (int, error)
 	BatchCreate(ctx context.Context, songs []*models.Song) error
 	ListByIDs(ctx context.Context, ids []int64) ([]*models.Song, error)
+	ListPlaybackByIDs(ctx context.Context, ids []int64) ([]models.SongPlayback, error)
 	UpsertRemote(ctx context.Context, song *models.Song) error
 	UpdateLyrics(ctx context.Context, id int64, lyric, lyricSource, lyricRemoteURL string) error
 	UpdateCoverURL(ctx context.Context, id int64, coverURL string) error
@@ -238,6 +239,16 @@ func (s *SongService) GetByID(ctx context.Context, id int64) (*models.Song, erro
 		return nil, fmt.Errorf("failed to get song: %w", err)
 	}
 	return song, nil
+}
+
+// ListByIDs retrieves details for the requested songs.
+func (s *SongService) ListByIDs(ctx context.Context, ids []int64) ([]*models.Song, error) {
+	return s.songs.ListByIDs(ctx, ids)
+}
+
+// ListPlaybackByIDs retrieves the queue restoration fields for the requested songs.
+func (s *SongService) ListPlaybackByIDs(ctx context.Context, ids []int64) ([]models.SongPlayback, error) {
+	return s.songs.ListPlaybackByIDs(ctx, ids)
 }
 
 // Update 更新歌曲

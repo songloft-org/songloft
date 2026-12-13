@@ -210,6 +210,7 @@ func (a *App) setupAPIV1Router() {
 			r.Post("/songs/remote", songHandler.AddRemoteSongs)
 			r.Post("/songs/radio", songHandler.AddRadios)
 			r.Post("/songs/clean", songHandler.CleanInvalidSongs)
+			r.Post("/songs/batch", songHandler.GetSongsBatch)
 			r.Post("/songs/batch-delete", songHandler.BatchDeleteSongs)
 			r.Post("/songs/batch-rating", songHandler.BatchUpdateSongRating)
 			r.Post("/songs/batch-radio-mode", songHandler.BatchUpdateRadioMode)

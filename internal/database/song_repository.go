@@ -690,6 +690,63 @@ func (r *SongRepository) listSongsByIDBatch(ctx context.Context, ids []int64) ([
 	return songs, nil
 }
 
+// ListPlaybackByIDs queries the fields needed for queue restoration. Callers
+// pass a single batch of IDs within SQLite's parameter limit.
+func (r *SongRepository) ListPlaybackByIDs(ctx context.Context, ids []int64) ([]models.SongPlayback, error) {
+	// The URL helpers and SupportsCacheBypass only need to know whether these
+	// strings are empty. SQLite can get their byte lengths from the row header.
+	query, args, err := sq.Select(
+		"id", "type", "title", "artist", "album", "duration", "url",
+		"format", "is_live", "is_video <> 0", "radio_mode", "radio_detected_mode", "bypass_cache <> 0", "media_revision",
+		"updated_at", "CASE WHEN octet_length(cover_path) > 0 OR octet_length(cover_url) > 0 THEN '1' ELSE '' END",
+		"lyric_source", "CASE WHEN octet_length(lyric) > 0 THEN '1' ELSE '' END",
+		"CASE WHEN octet_length(lyric_remote_url) > 0 THEN '1' ELSE '' END",
+		"COALESCE(plugin_entry_path, '')", "CASE WHEN octet_length(source_data) > 0 THEN '1' ELSE '' END",
+	).From("songs").Where(sq.Eq{"id": ids}).ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("build list songs for playback sql: %w", err)
+	}
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list songs for playback: %w", err)
+	}
+	defer rows.Close()
+
+	songs := make([]models.SongPlayback, 0, len(ids))
+	for rows.Next() {
+		var song models.Song
+		if err := rows.Scan(
+			&song.ID, &song.Type, &song.Title, &song.Artist, &song.Album, &song.Duration, &song.URL,
+			&song.Format, &song.IsLive, &song.IsVideo, &song.RadioMode, &song.RadioDetectedMode, &song.BypassCache, &song.MediaRevision,
+			&song.UpdatedAt, &song.CoverURL, &song.LyricSource, &song.Lyric, &song.LyricRemoteURL,
+			&song.PluginEntryPath, &song.SourceData,
+		); err != nil {
+			return nil, fmt.Errorf("scan song for playback: %w", err)
+		}
+		var bypassCache *bool
+		if song.SupportsCacheBypass() {
+			bypassCache = new(song.BypassCache)
+		}
+		songs = append(songs, models.SongPlayback{
+			SongBrief:     song.Brief(),
+			Type:          song.Type,
+			URL:           song.PlaybackURL(),
+			LyricURL:      song.LyricURLPath(),
+			Format:        song.Format,
+			IsLive:        song.IsLive,
+			IsVideo:       song.IsVideo,
+			RadioMode:     song.RadioMode,
+			BypassCache:   bypassCache,
+			MediaRevision: song.MediaRevision,
+			UpdatedAt:     song.UpdatedAt,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate songs for playback: %w", err)
+	}
+	return songs, nil
+}
+
 // Count 与 List 共享过滤条件，返回匹配行数。
 func (r *SongRepository) Count(ctx context.Context, filter *SongFilter) (int64, error) {
 	if filter == nil {

@@ -21,6 +21,7 @@
    - [GET /songs/random -- 随机歌曲](#26-get-songsrandom----随机歌曲)
    - [GET /songs/folders -- 文件夹浏览](#27-get-songsfolders----文件夹浏览)
    - [GET /songs/names -- 歌名与歌手名清单](#28-get-songsnames----歌名与歌手名清单)
+   - [POST /songs/batch -- 按 ID 批量获取歌曲](#post-songsbatch----按-id-批量获取歌曲)
 3. [增删改](#3-增删改)
    - [GET /songs/{id} -- 获取详情](#31-get-songsid----获取详情)
    - [PUT /songs/{id} -- 更新歌曲](#32-put-songsid----更新歌曲)
@@ -290,6 +291,21 @@
 **成功响应 (200):** `{"field": "artist", "names": ["周杰伦", "林俊杰"], "total": 2}`
 
 **错误:** `400` 缺少或不支持的 `field` | `500` 获取曲库名录失败
+
+---
+
+### POST /songs/batch -- 按 ID 批量获取歌曲
+
+向 `POST /api/v1/songs/batch` 发送带 Bearer Token 的 JSON 请求。
+
+```json
+{"ids":[8,3,8,99]}
+```
+
+- `ids` 必填，每批接受 1–200 个正整数，重复项计入上限。
+- `view` 默认 `playback`，返回 `id`、`type`、`title`、`artist`、`album`、`duration`、`url`、`cover_url`、`lyric_url`、`format`、`is_live`、`is_video`、`radio_mode`、`bypass_cache`、`media_revision` 和用于缓存校验的 `updated_at`。歌词 URL、手选电台模式和媒体版本在适用时返回。支持绕过缓存的直链歌曲始终返回 `bypass_cache`，关闭时为 `false`。传 `view: "full"` 可获取与 `GET /api/v1/songs/{id}` 一致的完整详情。
+- HTTP 200 响应包含 `songs` 对象，键是歌曲 ID 的十进制字符串。若只有 ID 3 和 8 存在，对象就只有 `"3"` 和 `"8"` 两个键。按原 ID 列表逐项取值可恢复 `8、3、8` 的播放顺序。全部 ID 缺失时返回 `{"songs":{}}`。
+- 请求体或参数无效时返回 HTTP 400，查询失败时返回 HTTP 500。
 
 ---
 

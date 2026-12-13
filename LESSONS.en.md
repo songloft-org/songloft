@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Limit the database projection for compact batch responses
+
+- At baseline `20a26c5` for [songloft-org/songloft#633](https://github.com/songloft-org/songloft/issues/633), a Linux amd64 fixture with Go 1.26.0 used 500 synthetic songs with 800 KB of plugin metadata per song. The 500 uncompressed single-song HTTP response bodies totaled 400,228,960 bytes. The three playback batch bodies totaled 115,996 bytes.
+- Compare both database projections with the same batches, and check the returned IDs and response sizes. Reading complete songs before trimming the response yielded a backend peak RSS of 270,180 KiB. Selecting queue fields and cover and lyrics availability yielded 132,320 KiB. Regression checks verify that full batch values match individual song details and that the compact view preserves playback, cover, and lyrics URLs. Seen 1× (2026-12-13).
+- A same-day review measured the default response for 200 songs with large metadata. Making the playback view the default reduced the uncompressed body from 160,098,564 to 51,272 bytes and peak backend RSS from 639,612 to 134,976 KiB. Check compact fields against client cache keys and optional field semantics. The playback view now includes `updated_at` and preserves `bypass_cache: false` for eligible direct links. Plugin-sourced songs omit the flag.
+
 ### Verify that cursor pagination can seek within a shared timestamp
 
 - At baseline `fd85f02` for [songloft-org/songloft#632](https://github.com/songloft-org/songloft/issues/632), the SQLite 3.49.1 query plan for `(added_at, id) < (?, ?)` sought on `added_at` alone. Even with an explicit two-column index, it visited earlier rows within the same second.

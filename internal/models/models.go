@@ -153,6 +153,21 @@ func (s *Song) Brief() SongBrief {
 	}
 }
 
+// SongPlayback contains the display and playback fields needed to restore a queue.
+type SongPlayback struct {
+	SongBrief
+	Type          string    `json:"type" enums:"local,remote,radio"`
+	URL           string    `json:"url"`
+	LyricURL      string    `json:"lyric_url,omitempty"`
+	Format        string    `json:"format"`
+	IsLive        bool      `json:"is_live"`
+	IsVideo       bool      `json:"is_video"`
+	RadioMode     RadioMode `json:"radio_mode,omitempty"`
+	BypassCache   *bool     `json:"bypass_cache,omitempty"`
+	MediaRevision int64     `json:"media_revision,omitempty"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 // IsPluginSourced 判断是否插件来源的歌曲
 func (s *Song) IsPluginSourced() bool {
 	return s.PluginEntryPath != "" && s.SourceData != ""

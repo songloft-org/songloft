@@ -8542,6 +8542,78 @@
                 }
             }
         },
+        "/songs/batch": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "一次接受 1–200 个正整数歌曲 ID（包含重复项）。songs 对象以歌曲 ID 的十进制字符串为键，缺失 ID 省略，重复 ID 只返回一次。客户端可遍历原 ID 列表恢复顺序。\n默认 view=playback，返回队列显示及播放所需字段，updated_at 用于客户端缓存校验，支持缓存绕过的直链歌曲始终返回 bypass_cache。传 view=full 获取与单曲详情相同的字段。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "歌曲管理"
+                ],
+                "summary": "按 ID 批量获取歌曲",
+                "parameters": [
+                    {
+                        "description": "歌曲 ID 和响应模式",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.songBatchRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "按 ID 返回歌曲，full 模式返回完整 Song 对象",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/handlers.songBatchResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "songs": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "$ref": "#/definitions/models.SongPlayback"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "请求格式、ID 数量、ID 或 view 无效",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "获取歌曲失败",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/songs/batch-delete": {
             "post": {
                 "security": [
@@ -13485,6 +13557,47 @@
                 }
             }
         },
+        "handlers.songBatchRequest": {
+            "type": "object",
+            "required": [
+                "ids"
+            ],
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "items": {
+                        "type": "integer"
+                    },
+                    "example": [
+                        3,
+                        1,
+                        2
+                    ]
+                },
+                "view": {
+                    "type": "string",
+                    "default": "playback",
+                    "enum": [
+                        "playback",
+                        "full"
+                    ]
+                }
+            }
+        },
+        "handlers.songBatchResponse": {
+            "type": "object",
+            "required": [
+                "songs"
+            ],
+            "properties": {
+                "songs": {
+                    "type": "object",
+                    "additionalProperties": {}
+                }
+            }
+        },
         "handlers.songListResponse": {
             "type": "object",
             "properties": {
@@ -14839,6 +14952,67 @@
                 },
                 "role": {
                     "description": "artist | album_artist",
+                    "type": "string"
+                }
+            }
+        },
+        "models.SongPlayback": {
+            "type": "object",
+            "properties": {
+                "album": {
+                    "type": "string"
+                },
+                "artist": {
+                    "type": "string"
+                },
+                "bypass_cache": {
+                    "type": "boolean"
+                },
+                "cover_url": {
+                    "type": "string"
+                },
+                "duration": {
+                    "type": "number"
+                },
+                "format": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "is_live": {
+                    "type": "boolean"
+                },
+                "is_video": {
+                    "type": "boolean"
+                },
+                "lyric_url": {
+                    "type": "string"
+                },
+                "media_revision": {
+                    "type": "integer"
+                },
+                "playlist_added_at": {
+                    "type": "string"
+                },
+                "radio_mode": {
+                    "$ref": "#/definitions/models.RadioMode"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "remote",
+                        "radio"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "url": {
                     "type": "string"
                 }
             }

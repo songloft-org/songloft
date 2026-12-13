@@ -17,6 +17,7 @@ This document is based on the following source files:
    - [GET /songs/ids -- ID List](#22-get-songsids----id-list)
    - [GET /songs/duplicates -- Duplicate Detection](#23-get-songsduplicates----duplicate-detection)
    - [GET /songs/facets -- Facet Aggregation](#24-get-songsfacets----facet-aggregation)
+   - [POST /songs/batch -- Get Songs by ID](#post-songsbatch----get-songs-by-id)
 3. [Create, Update, Delete](#3-create-update-delete)
    - [GET /songs/{id} -- Get Details](#31-get-songsid----get-details)
    - [PUT /songs/{id} -- Update Song](#32-put-songsid----update-song)
@@ -180,6 +181,21 @@ Aggregates the library by a specified dimension, returning the non-empty values 
 `total` is the total number of distinct values for that dimension.
 
 **Errors:** `400` Missing or unsupported `field` | `500` Server error
+
+---
+
+### POST /songs/batch -- Get Songs by ID
+
+Send a JSON request to `POST /api/v1/songs/batch` with a bearer token.
+
+```json
+{"ids":[8,3,8,99]}
+```
+
+- `ids` is required and accepts 1–200 positive integers per request. Duplicates count toward the limit.
+- `view` defaults to `playback` and returns `id`, `type`, `title`, `artist`, `album`, `duration`, `url`, `cover_url`, `lyric_url`, `format`, `is_live`, `is_video`, `radio_mode`, `bypass_cache`, `media_revision`, and `updated_at` for cache validation. The lyrics URL, manual radio mode, and media revision appear when applicable. Direct-link songs that support cache bypass always include `bypass_cache`, with `false` when disabled. Use `view: "full"` to get the same details as `GET /api/v1/songs/{id}`.
+- The HTTP 200 response contains a `songs` object keyed by decimal ID strings. If only songs 3 and 8 exist, the object contains the keys `"3"` and `"8"`. Look them up in the original ID order to restore `8, 3, 8`. When all IDs are missing, the response is `{"songs":{}}`.
+- Invalid request bodies or parameters return HTTP 400. A query failure returns HTTP 500.
 
 ---
 

@@ -591,6 +591,35 @@ definitions:
           $ref: '#/definitions/models.SongArtist'
         type: array
     type: object
+  handlers.songBatchRequest:
+    properties:
+      ids:
+        example:
+        - 3
+        - 1
+        - 2
+        items:
+          type: integer
+        maxItems: 200
+        minItems: 1
+        type: array
+      view:
+        default: playback
+        enum:
+        - playback
+        - full
+        type: string
+    required:
+    - ids
+    type: object
+  handlers.songBatchResponse:
+    properties:
+      songs:
+        additionalProperties: {}
+        type: object
+    required:
+    - songs
+    type: object
   handlers.songListResponse:
     properties:
       has_more:
@@ -1552,6 +1581,47 @@ definitions:
         type: integer
       role:
         description: artist | album_artist
+        type: string
+    type: object
+  models.SongPlayback:
+    properties:
+      album:
+        type: string
+      artist:
+        type: string
+      bypass_cache:
+        type: boolean
+      cover_url:
+        type: string
+      duration:
+        type: number
+      format:
+        type: string
+      id:
+        type: integer
+      is_live:
+        type: boolean
+      is_video:
+        type: boolean
+      lyric_url:
+        type: string
+      media_revision:
+        type: integer
+      playlist_added_at:
+        type: string
+      radio_mode:
+        $ref: '#/definitions/models.RadioMode'
+      title:
+        type: string
+      type:
+        enum:
+        - local
+        - remote
+        - radio
+        type: string
+      updated_at:
+        type: string
+      url:
         type: string
     type: object
   models.SongTag:
@@ -9194,6 +9264,51 @@ paths:
       security:
       - BearerAuth: []
       summary: 获取视频 HLS 播放列表
+      tags:
+      - 歌曲管理
+  /songs/batch:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        一次接受 1–200 个正整数歌曲 ID（包含重复项）。songs 对象以歌曲 ID 的十进制字符串为键，缺失 ID 省略，重复 ID 只返回一次。客户端可遍历原 ID 列表恢复顺序。
+        默认 view=playback，返回队列显示及播放所需字段，updated_at 用于客户端缓存校验，支持缓存绕过的直链歌曲始终返回 bypass_cache。传 view=full 获取与单曲详情相同的字段。
+      parameters:
+      - description: 歌曲 ID 和响应模式
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.songBatchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 按 ID 返回歌曲，full 模式返回完整 Song 对象
+          schema:
+            allOf:
+            - $ref: '#/definitions/handlers.songBatchResponse'
+            - properties:
+                songs:
+                  additionalProperties:
+                    $ref: '#/definitions/models.SongPlayback'
+                  type: object
+              type: object
+        "400":
+          description: 请求格式、ID 数量、ID 或 view 无效
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: 获取歌曲失败
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 按 ID 批量获取歌曲
       tags:
       - 歌曲管理
   /songs/batch-delete:
