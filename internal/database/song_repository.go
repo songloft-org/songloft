@@ -499,9 +499,13 @@ func (r *SongRepository) List(ctx context.Context, filter *SongFilter) ([]*model
 		filter = &SongFilter{}
 	}
 	sb := songSelectBuilder()
-	sb = applySongFilter(sb, filter)
-	sb = applySongOrder(sb, filter)
-	sb = applyPagination(sb, filter.Limit, filter.Offset)
+	if filter.Cursor != nil {
+		sb = buildSongCursorPage(sb, filter)
+	} else {
+		sb = applySongFilter(sb, filter)
+		sb = applySongOrder(sb, filter)
+		sb = applyPagination(sb, filter.Limit, filter.Offset)
+	}
 
 	query, args, err := sb.ToSql()
 	if err != nil {
@@ -525,6 +529,40 @@ func (r *SongRepository) List(ctx context.Context, filter *SongFilter) ([]*model
 		return nil, fmt.Errorf("iterate songs: %w", err)
 	}
 	return songs, nil
+}
+
+func buildSongCursorPage(sb sq.SelectBuilder, filter *SongFilter) sq.SelectBuilder {
+	// Walk the existing added_at DESC index, whose implicit rowid is ASC.
+	// Scan the index backwards for ascending added_at.
+	order := []string{"added_at DESC", "id ASC"}
+	timeComparison, idComparison := "added_at < ?", "id > ?"
+	if strings.EqualFold(filter.Order, "ASC") {
+		order = []string{"added_at ASC", "id DESC"}
+		timeComparison, idComparison = "added_at > ?", "id < ?"
+	}
+	const indexedSongs = "songs INDEXED BY idx_songs_added_at"
+	cursor := filter.Cursor
+	if cursor.ID == 0 {
+		sb = applySongFilter(sb.From(indexedSongs), filter)
+		return applyPagination(sb.OrderBy(order...), filter.Limit, 0)
+	}
+
+	// Song inserts use SQLite's UTC CURRENT_TIMESTAMP. Bind its sortable text format.
+	addedAt := cursor.AddedAt.UTC().Format("2006-01-02 15:04:05.999999999")
+	matchingIDs := applySongFilter(sq.Select("id AS song_id").From(indexedSongs), filter)
+	sameTime := matchingIDs.Where(sq.Eq{"added_at": addedAt}).Where(sq.Expr(idComparison, cursor.ID)).OrderBy(order...)
+	otherTimes := matchingIDs.Where(sq.Expr(timeComparison, addedAt)).OrderBy(order...)
+	if filter.Limit > 0 {
+		sameTime = sameTime.Limit(uint64(filter.Limit))
+		// A zero limit skips the second index scan when the first range fills the page.
+		otherTimes = otherTimes.Suffix("LIMIT ? - (SELECT count(*) FROM same_time)", filter.Limit)
+	}
+
+	// Seek the two disjoint ranges by index. Load and sort only the selected page.
+	pageIDs := sq.Select("song_id").From("same_time").
+		SuffixExpr(sq.Expr("UNION ALL SELECT song_id FROM (?)", otherTimes))
+	return sb.PrefixExpr(sq.Expr("WITH same_time AS MATERIALIZED (?)", sameTime)).
+		FromSelect(pageIDs, "page").Join("songs ON songs.id = page.song_id").OrderBy(order...)
 }
 
 // ListRandom 与 List 共享过滤条件，随机返回 limit 首歌曲（完整对象）。

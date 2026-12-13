@@ -8372,7 +8372,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "获取歌曲列表，支持按类型过滤、关键词搜索和分页。默认排除隐藏歌单里的歌，传 exclude_playlist_labels=none 显示全部\n默认返回精确 total。传 include_total=false 跳过总数统计，返回 has_more 表示是否还有下一页。",
+                "description": "获取歌曲列表，支持按类型过滤、关键词搜索和分页。默认排除隐藏歌单里的歌，传 exclude_playlist_labels=none 显示全部\n偏移分页默认返回精确 total。传 include_total=false 跳过总数统计，返回 has_more 表示是否还有下一页。\n传 after= 开始游标分页，再用响应的 next_cursor 作为 after，保持筛选条件和排序方向一致。游标模式始终返回 has_more，默认跳过总数统计。显式传 include_total=true 可返回全部匹配歌曲的精确总数。\n游标模式按 added_at 排序（包括专辑筛选），支持 asc 和 desc。同一时刻的歌曲在 desc 时按 ID 升序，在 asc 时按 ID 降序。",
                 "consumes": [
                     "application/json"
                 ],
@@ -8472,15 +8472,19 @@ const docTemplate = `{
                     },
                     {
                         "type": "integer",
-                        "default": 0,
-                        "description": "偏移量",
+                        "description": "偏移量，默认 0，游标分页时省略",
                         "name": "offset",
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "游标，格式为 RFC3339 时间和歌曲 ID（以逗号分隔），空值表示游标分页的第一页",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
                         "type": "boolean",
-                        "default": true,
-                        "description": "是否统计并返回精确总数，设为 false 时返回 has_more",
+                        "description": "是否统计并返回精确总数，偏移分页默认 true，游标分页默认 false",
                         "name": "include_total",
                         "in": "query"
                     },
@@ -8501,7 +8505,7 @@ const docTemplate = `{
                             "rating"
                         ],
                         "type": "string",
-                        "description": "排序字段；指定 album 时缺省 track（碟号、音轨号数字排序），其他情况缺省 added_at；未知轨号排在同碟末尾",
+                        "description": "排序字段；游标分页支持 added_at；偏移分页默认 added_at，指定 album 时默认 track（数字碟号、音轨号，未知轨号排在同碟末尾）",
                         "name": "sort",
                         "in": "query"
                     },
@@ -8524,7 +8528,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "歌曲类型或 include_total 参数无效",
+                        "description": "歌曲类型、include_total、游标或游标排序无效，或同时传入 after 和 offset",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -13491,13 +13495,18 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "has_more": {
-                    "description": "是否还有下一页，仅在 include_total=false 时返回",
+                    "description": "游标模式或 include_total=false 时返回",
                     "type": "boolean"
                 },
                 "limit": {
                     "type": "integer"
                 },
+                "next_cursor": {
+                    "description": "游标模式有下一页时返回，作为下次请求的 after",
+                    "type": "string"
+                },
                 "offset": {
+                    "description": "偏移分页时返回",
                     "type": "integer"
                 },
                 "songs": {
@@ -13507,7 +13516,7 @@ const docTemplate = `{
                     }
                 },
                 "total": {
-                    "description": "匹配筛选条件的精确总数，仅在 include_total=true 时返回",
+                    "description": "匹配筛选条件的精确总数",
                     "type": "integer"
                 }
             }

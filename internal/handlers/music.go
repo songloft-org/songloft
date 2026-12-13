@@ -374,17 +374,36 @@ func parseSongTypeQuery(r *http.Request) (string, error) {
 }
 
 type songListResponse struct {
-	Songs   []*models.Song `json:"songs"`
-	Total   *int64         `json:"total,omitempty"`    // 匹配筛选条件的精确总数，仅在 include_total=true 时返回
-	HasMore *bool          `json:"has_more,omitempty"` // 是否还有下一页，仅在 include_total=false 时返回
-	Limit   int            `json:"limit"`
-	Offset  int            `json:"offset"`
+	Songs      []*models.Song `json:"songs"`
+	Total      *int64         `json:"total,omitempty"`       // 匹配筛选条件的精确总数
+	HasMore    *bool          `json:"has_more,omitempty"`    // 游标模式或 include_total=false 时返回
+	NextCursor string         `json:"next_cursor,omitempty"` // 游标模式有下一页时返回，作为下次请求的 after
+	Limit      int            `json:"limit"`
+	Offset     *int           `json:"offset,omitempty"` // 偏移分页时返回
+}
+
+func parseSongCursor(values []string) (*database.SongCursor, error) {
+	if len(values) != 1 {
+		return nil, errors.New("after 只能传一次")
+	}
+	if values[0] == "" {
+		return &database.SongCursor{}, nil
+	}
+	timestamp, rawID, _ := strings.Cut(values[0], ",")
+	addedAt, timeErr := time.Parse(time.RFC3339Nano, timestamp)
+	id, idErr := strconv.ParseInt(rawID, 10, 64)
+	if timeErr != nil || idErr != nil || id <= 0 {
+		return nil, errors.New("需要 RFC3339 格式的添加时间和正整数歌曲 ID，以逗号分隔")
+	}
+	return &database.SongCursor{AddedAt: addedAt, ID: id}, nil
 }
 
 // ListSongs 获取歌曲列表
 // @Summary 获取歌曲列表
 // @Description 获取歌曲列表，支持按类型过滤、关键词搜索和分页。默认排除隐藏歌单里的歌，传 exclude_playlist_labels=none 显示全部
-// @Description 默认返回精确 total。传 include_total=false 跳过总数统计，返回 has_more 表示是否还有下一页。
+// @Description 偏移分页默认返回精确 total。传 include_total=false 跳过总数统计，返回 has_more 表示是否还有下一页。
+// @Description 传 after= 开始游标分页，再用响应的 next_cursor 作为 after，保持筛选条件和排序方向一致。游标模式始终返回 has_more，默认跳过总数统计。显式传 include_total=true 可返回全部匹配歌曲的精确总数。
+// @Description 游标模式按 added_at 排序（包括专辑筛选），支持 asc 和 desc。同一时刻的歌曲在 desc 时按 ID 升序，在 asc 时按 ID 降序。
 // @Tags 歌曲管理
 // @Accept json
 // @Produce json
@@ -402,12 +421,13 @@ type songListResponse struct {
 // @Param min_rating query int false "按评级下限过滤（如 60 = 至少 3 星）；与 rating 同时出现时 rating=-1 优先生效"
 // @Param exclude_playlist_labels query string false "排除属于这些 label 歌单的歌曲(逗号分隔), 默认 hidden; 传 none 显示全部" default(hidden)
 // @Param limit query int false "每页数量" default(20)
-// @Param offset query int false "偏移量" default(0)
-// @Param include_total query bool false "是否统计并返回精确总数，设为 false 时返回 has_more" default(true)
-// @Param sort query string false "排序字段；指定 album 时缺省 track（碟号、音轨号数字排序），其他情况缺省 added_at；未知轨号排在同碟末尾" Enums(id, title, artist, album, duration, added_at, updated_at, file_modified_at, year, genre, file_size, track, rating)
+// @Param offset query int false "偏移量，默认 0，游标分页时省略"
+// @Param after query string false "游标，格式为 RFC3339 时间和歌曲 ID（以逗号分隔），空值表示游标分页的第一页"
+// @Param include_total query bool false "是否统计并返回精确总数，偏移分页默认 true，游标分页默认 false"
+// @Param sort query string false "排序字段；游标分页支持 added_at；偏移分页默认 added_at，指定 album 时默认 track（数字碟号、音轨号，未知轨号排在同碟末尾）" Enums(id, title, artist, album, duration, added_at, updated_at, file_modified_at, year, genre, file_size, track, rating)
 // @Param order query string false "排序方向，track/rating 缺省 asc，其他字段缺省 desc" Enums(asc, desc)
 // @Success 200 {object} songListResponse "成功返回歌曲列表"
-// @Failure 400 {object} map[string]string "歌曲类型或 include_total 参数无效"
+// @Failure 400 {object} map[string]string "歌曲类型、include_total、游标或游标排序无效，或同时传入 after 和 offset"
 // @Failure 500 {object} map[string]string "服务器错误"
 // @Security BearerAuth
 // @Router /songs [get]
@@ -421,7 +441,24 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	params := r.URL.Query()
-	includeTotal := true
+	orderBy, order := parseSongSort(params.Get("sort"), params.Get("order"))
+	var cursor *database.SongCursor
+	if after, ok := params["after"]; ok {
+		cursor, err = parseSongCursor(after)
+		if err != nil {
+			respondError(w, http.StatusBadRequest, "after 参数无效", err)
+			return
+		}
+		if params.Has("offset") {
+			respondError(w, http.StatusBadRequest, "after 和 offset 不能同时使用", nil)
+			return
+		}
+		if orderBy != "added_at" || (!strings.EqualFold(order, "asc") && !strings.EqualFold(order, "desc")) {
+			respondError(w, http.StatusBadRequest, "游标分页仅支持按 added_at 升序或降序排列", nil)
+			return
+		}
+	}
+	includeTotal := cursor == nil
 	if raw := params.Get("include_total"); raw != "" {
 		includeTotal, err = strconv.ParseBool(raw)
 		if err != nil {
@@ -429,8 +466,6 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	orderBy, order := parseSongSort(params.Get("sort"), params.Get("order"))
-
 	limit, offset := parsePagination(r, models.DefaultPaginationLimit, models.MaxPaginationLimit)
 
 	// 构建过滤条件
@@ -441,11 +476,12 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 		ExcludePlaylistLabels: parseExcludePlaylistLabels(params.Get("exclude_playlist_labels")),
 		Limit:                 limit,
 		Offset:                offset,
+		Cursor:                cursor,
 		OrderBy:               orderBy,
 		Order:                 order,
 	}
 	applySongTagFilters(filter, params)
-	if !includeTotal {
+	if cursor != nil || !includeTotal {
 		// Read one extra matching row to determine whether there is another page.
 		filter.Limit++
 	}
@@ -457,22 +493,27 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := songListResponse{Songs: songs, Limit: limit, Offset: offset}
-	if !includeTotal {
+	response := songListResponse{Songs: songs, Limit: limit}
+	if cursor == nil {
+		response.Offset = &offset
+	}
+	if cursor != nil || !includeTotal {
 		hasMore := len(songs) > limit
 		response.HasMore = &hasMore
 		response.Songs = songs[:min(len(songs), limit)]
-		respondJSON(w, http.StatusOK, response)
-		return
+		if cursor != nil && hasMore {
+			last := response.Songs[limit-1]
+			response.NextCursor = last.AddedAt.UTC().Format(time.RFC3339Nano) + "," + strconv.FormatInt(last.ID, 10)
+		}
 	}
-
-	total, err := h.songService.Count(ctx, filter)
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "获取歌曲总数失败", err)
-		return
+	if includeTotal {
+		total, err := h.songService.Count(ctx, filter)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "获取歌曲总数失败", err)
+			return
+		}
+		response.Total = &total
 	}
-
-	response.Total = &total
 	respondJSON(w, http.StatusOK, response)
 }
 
@@ -591,7 +632,7 @@ func applySongTagFilters(filter *database.SongFilter, q url.Values) {
 	filter.Genre = q.Get("genre")
 	filter.Artist = q.Get("artist")
 	filter.Album = q.Get("album")
-	if filter.Album != "" && q.Get("sort") == "" {
+	if filter.Cursor == nil && filter.Album != "" && q.Get("sort") == "" {
 		filter.OrderBy, filter.Order = parseSongSort("track", q.Get("order"))
 	}
 	filter.Language = q.Get("language")

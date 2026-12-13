@@ -2,6 +2,7 @@ package database
 
 import (
 	"strings"
+	"time"
 
 	sq "github.com/Masterminds/squirrel"
 )
@@ -44,8 +45,15 @@ type SongFilter struct {
 	ExcludePlaylistLabels []string
 	Limit                 int
 	Offset                int
+	Cursor                *SongCursor
 	OrderBy               string
 	Order                 string
+}
+
+// SongCursor marks a position in the library's added_at order. ID 0 starts at the first page.
+type SongCursor struct {
+	AddedAt time.Time
+	ID      int64
 }
 
 // PlaylistFilter 歌单过滤条件

@@ -39,6 +39,10 @@ Creation and list responses use `Cache-Control: no-store`. Names must contain 1â
 {"songs":[...], "total":100, "limit":20, "offset":0}
 ```
 
+Start cursor pagination with `GET /api/v1/songs?after=&limit=20`. The response includes `has_more` and supplies `next_cursor` when there is another page. Pass that value as `after` on the next request and keep the same filters and sort direction. You can also build a cursor from the last song's RFC3339 `added_at` and `id`, for example `2026-12-13T10:11:12Z,42`.
+
+Cursor pagination sorts by newest addition first, with ascending IDs for songs added at the same time. Use `order=asc` to reverse that order. Sending both `offset` and `after` returns HTTP 400. Cursor pages omit `total` by default. Use `include_total=true` for an exact count of all songs matching the filters. Each page reads the library as it exists when that request runs.
+
 ### Operation Result â€” `{"message": "..."}`
 
 ```json

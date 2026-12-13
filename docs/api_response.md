@@ -39,6 +39,10 @@
 {"songs":[...], "total":100, "limit":20, "offset":0}
 ```
 
+使用 `GET /api/v1/songs?after=&limit=20` 开始游标分页。响应包含 `has_more`，有下一页时还会返回 `next_cursor`。把这个值作为下一次请求的 `after`，继续使用相同的筛选条件和排序方向。也可以用上一页最后一首歌的 RFC3339 格式 `added_at` 和 `id` 组成游标，例如 `2026-12-13T10:11:12Z,42`。
+
+游标分页按添加时间降序排列，同一时间按 ID 升序。传 `order=asc` 可反向遍历。同时传入 `offset` 和 `after` 会收到 HTTP 400。游标分页默认省略 `total`，需要精确的筛选总数时可传 `include_total=true`。不同页的请求各自读取请求时的曲库。
+
 ### 操作结果 — `{"message": "..."}`
 
 ```json

@@ -10,6 +10,13 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Verify that cursor pagination can seek within a shared timestamp
+
+- At baseline `fd85f02` for [songloft-org/songloft#632](https://github.com/songloft-org/songloft/issues/632), the SQLite 3.49.1 query plan for `(added_at, id) < (?, ?)` sought on `added_at` alone. Even with an explicit two-column index, it visited earlier rows within the same second.
+- Merge the ID range for the cursor timestamp with the range for other timestamps. The project's SQLite 3.53.0 seeks both ranges through the existing index in either direction and uses both `added_at` and `rowid` for the shared timestamp. The regression covers tied timestamps, deletion of the cursor row, and an exactly full last page. Some filter plans return timestamp ties in a different order for offset pagination, so verify the returned IDs before comparing timings.
+- The same review used 100,000 songs of a different type at other timestamps. SQLite tried to read both ranges before merging them and scanned the other timestamps even though the shared timestamp could fill the page. Select IDs from the shared timestamp first, use the remaining page capacity to limit the second range, then load the page details. SQLite 3.49.1 ran about 3,600 virtual machine instructions instead of 400,400 and returned the same IDs.
+- The final authenticated HTTP run on Linux amd64 skipped the total count for both pagination modes. With 3,244 songs and 14,451 playlist memberships, the median for one 30-song page after position 3,000 was 17.26 ms with offset pagination and 2.23 ms with a cursor. With 100,000 songs sharing a timestamp, the corresponding timings after position 90,000 were 15.47 ms and 1.97 ms. Seen 1× (2026-12-13).
+
 ### Measure the page and count queries separately
 
 - For [songloft-org/songloft#631](https://github.com/songloft-org/songloft/issues/631), a fixture with 3,244 songs, 14 custom playlists, and 14,451 playlist memberships reproduced query overhead at baseline `36b9e68`. The SQLite query plan showed that both queries started from the membership table and repeatedly checked the playlist JSON for each excluded label.
