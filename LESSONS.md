@@ -10,6 +10,11 @@
 
 ## 条目
 
+### 并发分页压测使用部署对应的 SQLite 连接模式
+
+- 排查 [songloft-org/songloft#634](https://github.com/songloft-org/songloft/issues/634) 时，在后端 `5684ce3`、Linux amd64、Go 1.26.0 和 SQLite 3.53.0 上，用 10 万首歌及 144,510 条歌单成员关系测量带认证的 HTTP 请求。每轮将一笔 `offset=2670&limit=30` 与五笔 `limit=1` 的请求同时发出，均保留精确总数。五轮中，单连接内存库的首字节最长约 2.78 秒，使用生产连接池上限 10 的本地 WAL 文件库最长约 1.39 秒。
+- 复查文件库部署的并发长尾时，保留 WAL 和连接池设置，并分别记录客户端首字节和服务端 `access` 日志的 `dur_ms`。原 NAS 与客户端链路待复测，报告中的 26.7 秒未在本地复现。Seen 1× (2026-12-13)。
+
 ### 批量精简接口同时缩减数据库投影
 
 - [songloft-org/songloft#633](https://github.com/songloft-org/songloft/issues/633) 基线 `20a26c5`。Linux amd64 和 Go 1.26.0 上，用 500 首各含 800 KB 插件元数据的合成歌曲验证。逐首查询的 500 个未压缩 HTTP 响应体共 400,228,960 字节，队列模式的 3 个响应体共 115,996 字节。

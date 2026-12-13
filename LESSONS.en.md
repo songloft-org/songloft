@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Match SQLite connection settings to the deployment in concurrent pagination tests
+
+- For [songloft-org/songloft#634](https://github.com/songloft-org/songloft/issues/634), authenticated HTTP measurements at backend `5684ce3` used Linux amd64, Go 1.26.0, SQLite 3.53.0, 100,000 songs, and 144,510 playlist memberships. Each of five rounds sent one `offset=2670&limit=30` request alongside five `limit=1` requests, all requesting exact counts. Peak time to first byte was about 2.78 seconds with the single-connection in-memory database and 1.39 seconds with a local WAL database using the production limit of ten connections.
+- When investigating concurrent latency in a file-backed deployment, preserve the WAL and pool settings. Record client time to first byte and the server's `dur_ms` from the access log. The original NAS and client network path still need testing. The reported 26.7-second delay did not occur locally. Seen 1× (2026-12-13).
+
 ### Limit the database projection for compact batch responses
 
 - At baseline `20a26c5` for [songloft-org/songloft#633](https://github.com/songloft-org/songloft/issues/633), a Linux amd64 fixture with Go 1.26.0 used 500 synthetic songs with 800 KB of plugin metadata per song. The 500 uncompressed single-song HTTP response bodies totaled 400,228,960 bytes. The three playback batch bodies totaled 115,996 bytes.
