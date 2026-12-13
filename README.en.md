@@ -290,12 +290,16 @@ ADMIN_USERNAME=admin ADMIN_PASSWORD='your_strong_password' ./songloft
 
 #### 🤖 Android (Termux)
 
-On ARM64 devices running Android 7.0 or later, look for `songloft-android-arm64` in the stable Release Assets. If it is missing, download it from the [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev). This build uses Android's system DNS. Keep the executable in Termux's home directory. To upgrade an existing installation, launch it from the same working directory with your existing database and music paths.
+On ARM64 devices running Android 7.0 or later, use `songloft-android-arm64` or `songloft-android-arm64-lite`. Both builds use Android's system DNS. If the stable release lacks the file you need, download the [full dev build](https://github.com/songloft-org/songloft/releases/download/dev/songloft-android-arm64) or the [lite dev build](https://github.com/songloft-org/songloft/releases/download/dev/songloft-android-arm64-lite).
+
+Keep the executable in Termux's home directory. When upgrading, stop the old process, then launch the new executable from the same working directory with your existing database and music paths.
 
 ```bash
 chmod +x songloft-android-arm64
 ./songloft-android-arm64
 ```
+
+After startup, confirm that the platform log entry (「服务器平台已写入配置」) shows `platform=android-arm64`. A value of `platform=linux-arm64` means the running process is using the Linux build.
 
 Install the Termux media tools with `pkg install ffmpeg` for media probing and transcoding.
 
