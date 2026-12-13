@@ -373,9 +373,18 @@ func parseSongTypeQuery(r *http.Request) (string, error) {
 	return raw, err
 }
 
+type songListResponse struct {
+	Songs   []*models.Song `json:"songs"`
+	Total   *int64         `json:"total,omitempty"`    // 匹配筛选条件的精确总数，仅在 include_total=true 时返回
+	HasMore *bool          `json:"has_more,omitempty"` // 是否还有下一页，仅在 include_total=false 时返回
+	Limit   int            `json:"limit"`
+	Offset  int            `json:"offset"`
+}
+
 // ListSongs 获取歌曲列表
 // @Summary 获取歌曲列表
 // @Description 获取歌曲列表，支持按类型过滤、关键词搜索和分页。默认排除隐藏歌单里的歌，传 exclude_playlist_labels=none 显示全部
+// @Description 默认返回精确 total。传 include_total=false 跳过总数统计，返回 has_more 表示是否还有下一页。
 // @Tags 歌曲管理
 // @Accept json
 // @Produce json
@@ -394,10 +403,11 @@ func parseSongTypeQuery(r *http.Request) (string, error) {
 // @Param exclude_playlist_labels query string false "排除属于这些 label 歌单的歌曲(逗号分隔), 默认 hidden; 传 none 显示全部" default(hidden)
 // @Param limit query int false "每页数量" default(20)
 // @Param offset query int false "偏移量" default(0)
+// @Param include_total query bool false "是否统计并返回精确总数，设为 false 时返回 has_more" default(true)
 // @Param sort query string false "排序字段；指定 album 时缺省 track（碟号、音轨号数字排序），其他情况缺省 added_at；未知轨号排在同碟末尾" Enums(id, title, artist, album, duration, added_at, updated_at, file_modified_at, year, genre, file_size, track, rating)
 // @Param order query string false "排序方向，track/rating 缺省 asc，其他字段缺省 desc" Enums(asc, desc)
-// @Success 200 {object} map[string]any "成功返回歌曲列表"
-// @Failure 400 {object} map[string]string "歌曲类型参数无效"
+// @Success 200 {object} songListResponse "成功返回歌曲列表"
+// @Failure 400 {object} map[string]string "歌曲类型或 include_total 参数无效"
 // @Failure 500 {object} map[string]string "服务器错误"
 // @Security BearerAuth
 // @Router /songs [get]
@@ -410,24 +420,35 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "歌曲类型参数无效", err)
 		return
 	}
-	keyword := r.URL.Query().Get("keyword")
-	pathPrefix := r.URL.Query().Get("path_prefix")
-	orderBy, order := parseSongSort(r.URL.Query().Get("sort"), r.URL.Query().Get("order"))
+	params := r.URL.Query()
+	includeTotal := true
+	if raw := params.Get("include_total"); raw != "" {
+		includeTotal, err = strconv.ParseBool(raw)
+		if err != nil {
+			respondError(w, http.StatusBadRequest, "include_total 参数无效", err)
+			return
+		}
+	}
+	orderBy, order := parseSongSort(params.Get("sort"), params.Get("order"))
 
 	limit, offset := parsePagination(r, models.DefaultPaginationLimit, models.MaxPaginationLimit)
 
 	// 构建过滤条件
 	filter := &database.SongFilter{
 		Type:                  songType,
-		Keyword:               keyword,
-		PathPrefix:            pathPrefix,
-		ExcludePlaylistLabels: parseExcludePlaylistLabels(r.URL.Query().Get("exclude_playlist_labels")),
+		Keyword:               params.Get("keyword"),
+		PathPrefix:            params.Get("path_prefix"),
+		ExcludePlaylistLabels: parseExcludePlaylistLabels(params.Get("exclude_playlist_labels")),
 		Limit:                 limit,
 		Offset:                offset,
 		OrderBy:               orderBy,
 		Order:                 order,
 	}
-	applySongTagFilters(filter, r.URL.Query())
+	applySongTagFilters(filter, params)
+	if !includeTotal {
+		// Read one extra matching row to determine whether there is another page.
+		filter.Limit++
+	}
 
 	// 获取歌曲列表
 	songs, err := h.songService.List(ctx, filter)
@@ -436,19 +457,23 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 获取总数
+	response := songListResponse{Songs: songs, Limit: limit, Offset: offset}
+	if !includeTotal {
+		hasMore := len(songs) > limit
+		response.HasMore = &hasMore
+		response.Songs = songs[:min(len(songs), limit)]
+		respondJSON(w, http.StatusOK, response)
+		return
+	}
+
 	total, err := h.songService.Count(ctx, filter)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "获取歌曲总数失败", err)
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]any{
-		"songs":  songs,
-		"total":  total,
-		"limit":  limit,
-		"offset": offset,
-	})
+	response.Total = &total
+	respondJSON(w, http.StatusOK, response)
 }
 
 // ListRandomSongs 随机返回匹配过滤条件的 N 首歌曲（完整对象）。

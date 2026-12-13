@@ -90,10 +90,15 @@ Gets the song list, supporting filtering by type, keyword search, path-prefix fi
 | `sort` | string | No | -- | Use `rating` to order by rating |
 | `limit` | int | No | `20` | Items per page, upper limit `100000` |
 | `offset` | int | No | `0` | Offset |
+| `include_total` | bool | No | `true` | Whether to calculate and return the exact total |
 
 **Success response (200):** `{"songs": [Song...], "total": 100, "limit": 20, "offset": 0}`
 
-**Errors:** `500` Failed to get song list / total
+Set `include_total=false` to skip counting when you only need to know whether to fetch another page. The response omits `total` and includes `has_more`, which indicates whether more songs match the filters.
+An example response is `{"songs": [Song...], "has_more": true, "limit": 20, "offset": 20}`.
+
+- `400` Invalid song type or `include_total` value
+- `500` Failed to get the song list or total
 
 ---
 

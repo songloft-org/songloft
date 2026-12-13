@@ -824,13 +824,19 @@ func applySongFilter(sb sq.SelectBuilder, filter *SongFilter) sq.SelectBuilder {
 // applySongPlaylistLabelExclusions removes songs that belong to any playlist
 // carrying one of the requested labels.
 func applySongPlaylistLabelExclusions(sb sq.SelectBuilder, idColumn string, labels []string) sq.SelectBuilder {
-	for _, label := range labels {
-		sb = sb.Where(fmt.Sprintf(`%s NOT IN (
-			SELECT ps.song_id FROM playlist_songs ps
-			JOIN playlists p ON p.id = ps.playlist_id
-			WHERE EXISTS (SELECT 1 FROM json_each(p.labels) WHERE value = ?))`, idColumn), label)
+	if len(labels) == 0 {
+		return sb
 	}
-	return sb
+
+	// Evaluate the JSON labels once per playlist, then look up memberships
+	// by playlist_id. Joining memberships first repeats the JSON scan per song.
+	// Treat invalid legacy labels as empty, as playlist reads do.
+	matchingLabels := sq.Select("1").
+		From("json_each(CASE WHEN json_valid(p.labels) THEN p.labels ELSE '[]' END)").
+		Where(sq.Eq{"value": labels})
+	excludedPlaylists := sq.Select("p.id").From("playlists p").Where(sq.Expr("EXISTS (?)", matchingLabels))
+	excludedSongs := sq.Select("song_id").From("playlist_songs").Where(sq.Expr("playlist_id IN (?)", excludedPlaylists))
+	return sb.Where(sq.Expr(idColumn+" NOT IN (?)", excludedSongs))
 }
 
 // applySongTypeFilter applies the public comma-separated song type filter.

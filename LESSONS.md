@@ -10,6 +10,12 @@
 
 ## 条目
 
+### 分开测量分页列表和总数查询
+
+- [songloft-org/songloft#631](https://github.com/songloft-org/songloft/issues/631) 在基线 `36b9e68` 上用 3,244 首歌、14 个自建歌单和 14,451 条歌单成员关系复现了查询开销。SQLite 查询计划显示，列表和计数都从成员表开始，并为每个排除标签重复检查歌单的 JSON。
+- 先用 `EXPLAIN QUERY PLAN` 查看两个查询，再分别测量。重写后先匹配歌单标签，再用已有索引按歌单 ID 取成员。Linux amd64 和 Go 1.26.0 上，排除 `hidden,audiobook` 时，三轮基准的中位数从 13.17 ms 降至 1.26 ms（计数），分页接口从 29.34 ms 降至 8.40 ms（`limit=30`）。跳过总数统计的分页也要覆盖刚好填满的末页和越界页，验证两者都返回 `has_more=false`。
+- 同次复审用一个没有成员且标签字段为空字符串的歌单复现了列表 500。先检查标签 JSON，再按歌单读取的既有语义将无效值视为空标签。回归验证了默认筛选和精确总数。Seen 1× (2026-12-13)。
+
 ### 固定 URL 的音频更新要验证旧缓存命中
 
 - [songloft-org/songloft#629](https://github.com/songloft-org/songloft/issues/629) 在后端基线 `e0a385c` 用 32 秒 M4A 建好原码和 MP3 缓存，保持 URL 与曲目 ID，换成 41 秒 M4A。旧实现继续返回旧文件，即使源站起初声明 `no-store`。

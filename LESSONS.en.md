@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Measure the page and count queries separately
+
+- For [songloft-org/songloft#631](https://github.com/songloft-org/songloft/issues/631), a fixture with 3,244 songs, 14 custom playlists, and 14,451 playlist memberships reproduced query overhead at baseline `36b9e68`. The SQLite query plan showed that both queries started from the membership table and repeatedly checked the playlist JSON for each excluded label.
+- Inspect both queries with `EXPLAIN QUERY PLAN` and measure them separately. The revised query matches playlist labels before looking up members by playlist ID through the existing index. On Linux amd64 with Go 1.26.0 and `hidden,audiobook` excluded, the median of three benchmark runs fell from 13.17 ms to 1.26 ms for the count and from 29.34 ms to 8.40 ms for the endpoint with `limit=30`. For pages that skip the count, verify that both an exactly full final page and an out-of-range page return `has_more=false`.
+- The same review reproduced an HTTP 500 with an empty playlist whose labels column held an empty string. Validate the stored JSON and treat invalid values as empty labels, matching playlist reads. The regression verifies default filtering and the exact total. Seen 1× (2026-12-13).
+
 ### Test a cache hit when audio at a fixed URL changes
 
 - For [songloft-org/songloft#629](https://github.com/songloft-org/songloft/issues/629), backend baseline `e0a385c` cached both the original 32-second M4A and an MP3 derivative. After the origin switched to a 41-second M4A at the same URL and song ID, playback still served the old file even though the origin had initially sent `no-store`.

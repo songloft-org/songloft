@@ -99,10 +99,15 @@
 | `sort` | string | 否 | -- | 使用 `rating` 按评级排序 |
 | `limit` | int | 否 | `20` | 每页数量，上限 `100000` |
 | `offset` | int | 否 | `0` | 偏移量 |
+| `include_total` | bool | 否 | `true` | 是否统计并返回精确总数 |
 
 **成功响应 (200):** `{"songs": [Song...], "total": 100, "limit": 20, "offset": 0}`
 
-**错误:** `500` 获取歌曲列表/总数失败
+只需判断是否继续翻页时，可传 `include_total=false` 跳过计数。响应中的 `has_more` 表示是否还有匹配的歌曲，此时省略 `total`。
+例如 `{"songs": [Song...], "has_more": true, "limit": 20, "offset": 20}`。
+
+- `400` 歌曲类型或 `include_total` 参数无效
+- `500` 获取歌曲列表或总数失败
 
 ---
 

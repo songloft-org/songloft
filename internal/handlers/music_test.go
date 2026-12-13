@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -130,6 +131,126 @@ func TestListSongsWithCommaSeparatedTypes(t *testing.T) {
 	}
 	if got := int(resp["total"].(float64)); got != 2 {
 		t.Fatalf("total = %d, want 2", got)
+	}
+}
+
+func TestListSongsIncludeTotal(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenMemoryDB(t)
+	repo := db.SongRepository()
+	handler := NewSongHandler(services.NewSongService(repo, nil, nil, nil, nil, nil), nil, nil, nil, nil, nil)
+	first := seedSong(t, repo, &models.Song{Type: models.TypeLocal, Title: "First"})
+	second := seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "Second"})
+	third := seedSong(t, repo, &models.Song{Type: models.TypeLocal, Title: "Third"})
+	fourth := seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "Fourth"})
+	hidden := seedSong(t, repo, &models.Song{Type: models.TypeLocal, Title: "Hidden"})
+	book := seedSong(t, repo, &models.Song{Type: models.TypeLocal, Title: "Audiobook"})
+	seedSong(t, repo, &models.Song{Type: models.TypeRadio, Title: "Radio"})
+
+	for _, group := range []struct {
+		label string
+		ids   []int64
+	}{
+		{models.PlaylistLabelHidden, []int64{hidden}},
+		{models.PlaylistLabelAudiobook, []int64{hidden, book}},
+		{"hidden-preview", []int64{first, hidden}},
+	} {
+		playlist := &models.Playlist{Type: models.PlaylistTypeNormal, Name: group.label, Labels: []string{group.label}}
+		if err := db.PlaylistRepository().Create(ctx, playlist); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := db.PlaylistSongRepository().AddSongsBatch(ctx, playlist.ID, 0, group.ids); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const url = "/api/v1/songs?type=local,remote&exclude_playlist_labels=hidden,audiobook&sort=id&order=asc"
+	for _, tt := range []struct {
+		name, query string
+		ids         []int64
+		limit       int
+		offset      int
+		total       int64 // -1 means the field is absent
+		hasMore     bool
+	}{
+		{name: "default count query", query: "&limit=1", ids: []int64{first}, limit: 1, total: 4},
+		{name: "explicit total on later page", query: "&limit=2&offset=2&include_total=true", ids: []int64{third, fourth}, limit: 2, offset: 2, total: 4},
+		{name: "explicit zero total", query: "&limit=2&keyword=missing&include_total=true", limit: 2},
+		{name: "first page", query: "&limit=2&include_total=false", ids: []int64{first, second}, limit: 2, total: -1, hasMore: true},
+		{name: "full last page", query: "&limit=2&offset=2&include_total=false", ids: []int64{third, fourth}, limit: 2, offset: 2, total: -1},
+		{name: "partial last page", query: "&limit=2&offset=3&include_total=false", ids: []int64{fourth}, limit: 2, offset: 3, total: -1},
+		{name: "past end", query: "&limit=2&offset=8&include_total=false", limit: 2, offset: 8, total: -1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rr := httptest.NewRecorder()
+			handler.ListSongs(rr, httptest.NewRequest(http.MethodGet, url+tt.query, nil))
+			if rr.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+			}
+			var body struct {
+				Songs   []models.Song `json:"songs"`
+				Total   *int64        `json:"total"`
+				HasMore *bool         `json:"has_more"`
+				Limit   int           `json:"limit"`
+				Offset  int           `json:"offset"`
+			}
+			if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			var ids []int64
+			for _, song := range body.Songs {
+				ids = append(ids, song.ID)
+			}
+			if body.Songs == nil || !slices.Equal(ids, tt.ids) || body.Limit != tt.limit || body.Offset != tt.offset {
+				t.Fatalf("unexpected page: %s", rr.Body.String())
+			}
+			if tt.total == -1 {
+				if body.Total != nil || body.HasMore == nil || *body.HasMore != tt.hasMore {
+					t.Fatalf("expected has_more=%t and no total: %s", tt.hasMore, rr.Body.String())
+				}
+			} else if body.Total == nil || *body.Total != tt.total || body.HasMore != nil {
+				t.Fatalf("expected total=%d and no has_more: %s", tt.total, rr.Body.String())
+			}
+		})
+	}
+
+	rr := httptest.NewRecorder()
+	handler.ListSongs(rr, httptest.NewRequest(http.MethodGet, url+"&include_total=invalid", nil))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("invalid include_total returned status %d", rr.Code)
+	}
+}
+
+func TestListSongsWithLegacyEmptyPlaylistLabels(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenMemoryDB(t)
+	repo := db.SongRepository()
+	id := seedSong(t, repo, &models.Song{Type: models.TypeLocal, Title: "Visible"})
+
+	playlist := &models.Playlist{Type: models.PlaylistTypeNormal, Name: "Empty"}
+	if err := db.PlaylistRepository().Create(ctx, playlist); err != nil {
+		t.Fatal(err)
+	}
+	// Playlist reads treat a stored empty string as an empty label list.
+	if _, err := db.DB().ExecContext(ctx, "UPDATE playlists SET labels = '' WHERE id = ?", playlist.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := NewSongHandler(services.NewSongService(repo, nil, nil, nil, nil, nil), nil, nil, nil, nil, nil)
+	rr := httptest.NewRecorder()
+	handler.ListSongs(rr, httptest.NewRequest(http.MethodGet, "/api/v1/songs", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	var body struct {
+		Songs []models.Song `json:"songs"`
+		Total int           `json:"total"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Total != 1 || len(body.Songs) != 1 || body.Songs[0].ID != id {
+		t.Fatalf("unexpected page: %s", rr.Body.String())
 	}
 }
 

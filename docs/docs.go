@@ -8372,7 +8372,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "获取歌曲列表，支持按类型过滤、关键词搜索和分页。默认排除隐藏歌单里的歌，传 exclude_playlist_labels=none 显示全部",
+                "description": "获取歌曲列表，支持按类型过滤、关键词搜索和分页。默认排除隐藏歌单里的歌，传 exclude_playlist_labels=none 显示全部\n默认返回精确 total。传 include_total=false 跳过总数统计，返回 has_more 表示是否还有下一页。",
                 "consumes": [
                     "application/json"
                 ],
@@ -8478,6 +8478,13 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "是否统计并返回精确总数，设为 false 时返回 has_more",
+                        "name": "include_total",
+                        "in": "query"
+                    },
+                    {
                         "enum": [
                             "id",
                             "title",
@@ -8513,12 +8520,11 @@ const docTemplate = `{
                     "200": {
                         "description": "成功返回歌曲列表",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/handlers.songListResponse"
                         }
                     },
                     "400": {
-                        "description": "歌曲类型参数无效",
+                        "description": "歌曲类型或 include_total 参数无效",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -13478,6 +13484,31 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/models.SongArtist"
                     }
+                }
+            }
+        },
+        "handlers.songListResponse": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "description": "是否还有下一页，仅在 include_total=false 时返回",
+                    "type": "boolean"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "songs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.Song"
+                    }
+                },
+                "total": {
+                    "description": "匹配筛选条件的精确总数，仅在 include_total=true 时返回",
+                    "type": "integer"
                 }
             }
         },
