@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../../internal/jsplugin/assets/common.js', import.meta.url), 'utf8');
 
-function page(platform) {
+function page(platform, fetchRequest = fetch) {
   const handlers = new Map(), timers = new Map(), sent = [];
   const element = { setAttribute() {}, getAttribute() { return 'light'; }, removeAttribute() {},
     classList: { add() {}, remove() {} }, style: { setProperty() {}, removeProperty() {} } };
@@ -25,11 +25,31 @@ function page(platform) {
     localStorage: { getItem() {}, setItem() {} }, URLSearchParams, console,
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
     setTimeout: fn => { const id = timers.size + 1; timers.set(id, fn); return id; },
-    clearTimeout: id => timers.delete(id), fetch,
+    clearTimeout: id => timers.delete(id), fetch: fetchRequest,
   });
   return { api: window.SongloftPlugin, sent, timers,
     reply: (message, from = window.parent) => handlers.get('message')({ data: message, source: from }) };
 }
+
+test('plugin API helpers send the extended budget', async () => {
+  const calls = [];
+  const p = page('iframe', async (url, options) => {
+    calls.push([url, options]);
+    return { ok: true, text: async () => '{"ok":true}' };
+  });
+  for (const [method, call] of [
+    ['GET', p.api.apiGet],
+    ['POST', p.api.apiPost],
+    ['PUT', p.api.apiPut],
+    ['DELETE', p.api.apiDelete],
+  ]) {
+    assert.equal((await call('/api/import', { source: 'fixture' })).ok, true);
+    const [url, options] = calls.at(-1);
+    assert.equal(url, './api/import');
+    assert.equal(options.method, method);
+    assert.equal(options.headers['X-Plugin-Timeout-Ms'], '300000');
+  }
+});
 
 for (const platform of ['android', 'ios', 'harmony', 'iframe']) {
   test(`${platform}: real common.js sends SDK calls and correlates success and failure`, async () => {

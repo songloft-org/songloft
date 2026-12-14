@@ -709,18 +709,13 @@ func parsePluginCallTimeout(header string) time.Duration {
 	if header == "" {
 		return 0
 	}
-	ms, err := strconv.Atoi(strings.TrimSpace(header))
+	ms, err := strconv.ParseInt(strings.TrimSpace(header), 10, 64)
 	if err != nil || ms <= 0 {
 		return 0
 	}
-	d := time.Duration(ms) * time.Millisecond
-	if d < defaultCallTimeout {
-		return defaultCallTimeout
-	}
-	if d > maxCallTimeout {
-		return maxCallTimeout
-	}
-	return d
+	// Clamp in milliseconds before converting to a duration to avoid overflow.
+	ms = min(max(ms, defaultCallTimeout.Milliseconds()), maxCallTimeout.Milliseconds())
+	return time.Duration(ms) * time.Millisecond
 }
 
 func writeJSONError(w http.ResponseWriter, status int, errMsg, detail string) {

@@ -10,9 +10,35 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
+
+func TestParsePluginCallTimeout(t *testing.T) {
+	for _, tt := range []struct {
+		header string
+		want   time.Duration
+	}{
+		{"", 0},
+		{"invalid", 0},
+		{"0", 0},
+		{"-1", 0},
+		{"1", defaultCallTimeout},
+		{"30000", defaultCallTimeout},
+		{" 120000 ", 120 * time.Second},
+		{"300000", maxCallTimeout},
+		{"300001", maxCallTimeout},
+		{"18446744073710", maxCallTimeout},
+		{"9223372036854775807", maxCallTimeout},
+	} {
+		t.Run(tt.header, func(t *testing.T) {
+			if got := parsePluginCallTimeout(tt.header); got != tt.want {
+				t.Errorf("parsePluginCallTimeout(%q) = %v, want %v", tt.header, got, tt.want)
+			}
+		})
+	}
+}
 
 func TestWebCoreAssets(t *testing.T) {
 	// 模拟正式镜像：有内嵌 Web 前端，没有独立 web-core 磁盘目录。

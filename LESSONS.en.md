@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Check how the packaged plugin sends requests when changing call timeouts
+
+- During songloft-org/songloft#635, the host at baseline `dcbf9d5` accepted a timeout header, but the public page helpers omitted it. The release discussed in the issue's added logs used its own `fetch` for the import route, so it inherited the host default. Check which request path the packaged plugin uses before changing the public SDK. [Issue](https://github.com/songloft-org/songloft/issues/635)
+- Exercise the public helpers and the Lynx fallback script separately, and test the bounds on explicitly requested timeouts. Clamp in milliseconds before converting to a Go duration so large integers cannot overflow into a shorter budget. Seen 1× (2026-12-14).
+- A Chromium run against the real Linux backend imported 320 synthetic tracks. The control request omitted the timeout header and received a 504 after about 30 seconds, with zero playlist members at response time. The test plugin continued writing afterward. The public helper returned 200 after about 32 seconds and saved tracks in input order. Check database state at response time and after background work has had time to run.
+
 ### Match SQLite connection settings to the deployment in concurrent pagination tests
 
 - For [songloft-org/songloft#634](https://github.com/songloft-org/songloft/issues/634), authenticated HTTP measurements at backend `5684ce3` used Linux amd64, Go 1.26.0, SQLite 3.53.0, 100,000 songs, and 144,510 playlist memberships. Each of five rounds sent one `offset=2670&limit=30` request alongside five `limit=1` requests, all requesting exact counts. Peak time to first byte was about 2.78 seconds with the single-connection in-memory database and 1.39 seconds with a local WAL database using the production limit of ten connections.

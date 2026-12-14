@@ -13,7 +13,9 @@ const source = readFileSync(
 test("fallback configures its bridge before starting an absolute bundle under a deploy prefix", async () => {
   const replies = [],
     calls = [],
-    attrs = [];
+    attrs = [],
+    timeouts = [],
+    clearedTimeouts = [];
   const view = {
     setAttribute: (...args) => attrs.push(args),
     sendGlobalEvent: (...args) => replies.push(args),
@@ -21,8 +23,8 @@ test("fallback configures its bridge before starting an absolute bundle under a 
   await runInNewContext(source, {
     URL,
     Promise,
-    setTimeout,
-    clearTimeout,
+    setTimeout: (_, ms) => timeouts.push(ms),
+    clearTimeout: (timer) => clearedTimeouts.push(timer),
     customElements: { whenDefined: async () => {} },
     location: { pathname: "/music/api/v1/jsplugin/bili/static/index.html" },
     document: {
@@ -112,6 +114,8 @@ test("fallback configures its bridge before starting an absolute bundle under a 
     ["PUT", "/api/groups?id=1", { name: "卧室" }],
     ["DELETE", "/api/groups?id=1"],
   ]);
+  assert.deepEqual(timeouts, [300_000, 300_000, 300_000]);
+  assert.deepEqual(clearedTimeouts, [1, 2, 3]);
 });
 
 test("fallback sockets are scoped, authenticated and released; navigation reconnects a late worker", async () => {

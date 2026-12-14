@@ -1187,6 +1187,10 @@ onThemeChange(theme => console.log('主题切换到:', theme));
 const { apiGet, apiPost } = SongloftPlugin;
 ```
 
+页面 API 方法会发送 `X-Plugin-Timeout-Ms: 300000`，向宿主申请最多 5 分钟的同步调用时间。自行使用 `fetch` 的插件可以显式设置此头，宿主收到缺少此头的请求时默认等待 30 秒。调用链上的 SDK、原生客户端或反向代理可以设定更短的超时。
+
+大量曲目导入应由短请求启动，返回任务 ID 后让页面轮询进度和结果。任务先完成曲目匹配，再写入歌单和成员。任务失败时应报告错误，并清理本次导入留下的不完整歌单，以便重试。
+
 ### 客户端 SDK —— 调用宿主播放器（webview 页面专用）
 
 在 Songloft 客户端中打开的插件页面，可通过 `window.SongloftPlugin.host` / `.player` 调用宿主客户端能力——最常见的是改写宿主的「正在播放队列」。

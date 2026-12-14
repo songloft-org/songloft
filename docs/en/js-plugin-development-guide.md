@@ -1188,6 +1188,10 @@ If a plugin has multiple JS files, just destructure from the global at the top o
 const { apiGet, apiPost } = SongloftPlugin;
 ```
 
+The page API methods send `X-Plugin-Timeout-Ms: 300000` to request up to five minutes for a synchronous host call. Plugins using `fetch` directly can set the header explicitly. The host waits 30 seconds by default for requests that arrive without the header. An SDK, native client, or reverse proxy in the request path can impose a shorter timeout.
+
+For large playlist imports, start the job with a short request that returns a job ID, then poll for progress and results. Finish matching tracks before writing the playlist and its members. If the job fails, report the error and remove any incomplete playlist created by that job so the user can retry.
+
 ### Client SDK — Controlling the Host Player (webview pages only)
 
 Plugin pages opened inside the Songloft client can call host client capabilities via `window.SongloftPlugin.host` / `.player` — most commonly to rewrite the host's "now playing queue".

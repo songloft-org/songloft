@@ -331,7 +331,10 @@
     }
 
     function buildHeaders() {
-        var headers = { 'Content-Type': 'application/json' };
+        var headers = {
+            'Content-Type': 'application/json',
+            'X-Plugin-Timeout-Ms': '300000'
+        };
         var token = getAuthToken();
         if (token) {
             headers['Authorization'] = 'Bearer ' + token;

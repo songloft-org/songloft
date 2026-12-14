@@ -362,7 +362,7 @@
         new Promise(function (_, reject) {
           timer = setTimeout(function () {
             reject(new Error('plugin API timeout'))
-          }, 60000)
+          }, 300000)
         }),
       ])
     } finally {
