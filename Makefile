@@ -95,7 +95,7 @@ build-go-mobile-android: ## 编译 Go 后端为 Android .aar（gomobile bind）
 	@echo "$(BLUE)正在编译 Go 后端为 Android .aar...$(NC)"
 	@which gomobile > /dev/null || (echo "$(RED)错误: gomobile 未安装，请运行: go install golang.org/x/mobile/cmd/gomobile@latest && gomobile init$(NC)" && exit 1)
 	gomobile bind -v -target=android/arm64,android/arm,android/amd64 -androidapi 23 \
-		-tags lite \
+		-tags "lite sqlite_fts5" \
 		-ldflags="$(LDFLAGS)" \
 		-o clients/player-flutter/android/app/libs/songloft.aar ./mobile
 	@echo "$(GREEN)✓ Go Android .aar 编译完成$(NC)"
