@@ -621,6 +621,31 @@ async function storageExample() {
 - Values are JSON-serialized automatically; you can store objects/arrays/numbers directly, and `get` asynchronously returns the original-typed value or null
 - Each plugin has its own independent storage space
 
+### songloft.fs — File System
+
+`readFile(path, { encoding })` supports `utf8` (default) and `base64`. Both allow up to **10 MiB (10,485,760 bytes)** before encoding. A file at the limit can be read. Larger files are rejected with `fs.readFile: file exceeds 10MB limit`. `writeFile` limits the decoded data to 10 MiB, and `appendFile` limits the resulting file to 10 MiB.
+
+#### Tag and move an MP3 before indexing
+
+Once a download finishes, use `fs.writeAudioTags` to write tags and move the file. The method requires `fs:music`, distinct `music://` paths, and existing parent directories. The destination filesystem must support hard links or a native exclusive rename. The host streams the MP3. The plugin supplies the paths and tags.
+
+```javascript
+const result = await songloft.fs.writeAudioTags(
+  "music://fetch/download.mp3",
+  { title: "Song title", album: "Album name", publisher: "Publisher" },
+  { targetPath: "music://Song title.mp3" },
+);
+```
+
+Supply at least one tag. Each value must be non-blank text of up to 4,096 UTF-8 bytes. Omitted tags and the audio are preserved. The publisher is written to the standard ID3v2 `TPUB` frame and can be read by tag editors that support it.
+
+- `moved` returns `path` and `scanReadyAt` in UTC. After processing a batch, wait until the latest `scanReadyAt` before starting an incremental scan. The scanner skips files modified within the past 10 seconds.
+- `source_retained` means the destination was published and the source still needs attention. It returns the destination `path`, `sourcePath`, and `detail`. Check the source before scanning the batch.
+- `already_indexed`, `target_exists`, `source_not_found`, `source_changed`, `unsupported`, `scan_in_progress`, `invalid_request`, and `error` return `detail`. Retry a busy scan after it finishes. The promise rejects when permission is missing or the request cannot be parsed.
+
+If automatic scanning is enabled, you can exclude the `fetch` staging directory by path and move processed files to a destination that is scanned.
+Plugins that support older hosts can check availability with `typeof songloft.fs.writeAudioTags === "function"`.
+
 ### songloft.songs — Song Operations
 
 Requires permission: `songs.read`

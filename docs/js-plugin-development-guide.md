@@ -619,6 +619,31 @@ async function storageExample() {
 - 值经 JSON 自动序列化，可直接存对象/数组/数字；`get` 异步返回原类型值或 null
 - 每个插件有独立的存储空间
 
+### songloft.fs — 文件系统
+
+`readFile(path, { encoding })` 支持 `utf8`（默认）和 `base64`，两者都按编码前的文件大小限制为 **10 MiB（10,485,760 字节）**。恰好达到上限可以读取，超出时报错 `fs.readFile: file exceeds 10MB limit`。`writeFile` 按解码后的数据限制为 10 MiB，`appendFile` 按追加后的文件总大小限制为 10 MiB。
+
+#### 入库前写入 MP3 标签并移动文件
+
+下载完成后，使用 `fs.writeAudioTags` 写标签并移动文件。需要 `fs:music` 权限，源和目标必须是不同的 `music://` 路径，父目录须已存在。目标文件系统须支持硬链接或系统提供的独占重命名。宿主流式处理 MP3，插件只需传路径和标签。
+
+```javascript
+const result = await songloft.fs.writeAudioTags(
+  "music://fetch/download.mp3",
+  { title: "歌曲标题", album: "专辑名", publisher: "发行商" },
+  { targetPath: "music://歌曲标题.mp3" },
+);
+```
+
+至少传一个标签。每个值须为非空白文本，最多 4,096 个 UTF-8 字节。省略的标签及音频内容会保留。发行商写入标准 ID3v2 `TPUB` 帧，可用支持该帧的标签工具读取。
+
+- `moved` 返回 `path` 和 UTC 格式的 `scanReadyAt`。整理一批文件后，等到最晚的 `scanReadyAt` 再用现有增量扫描入库。扫描器会跳过最近 10 秒内修改的文件。
+- `source_retained` 表示目标已发布，源文件仍需处理。返回目标 `path`、`sourcePath` 和 `detail`，批量扫描前先核对源文件。
+- `already_indexed`、`target_exists`、`source_not_found`、`source_changed`、`unsupported`、`scan_in_progress`、`invalid_request` 和 `error` 返回 `detail`。扫描占用时可等扫描结束后重试。缺少 `fs:music` 权限或参数无法解析时 Promise 拒绝。
+
+如果启用了自动扫描，可按路径将下载暂存目录 `fetch` 加入扫描排除，再把处理好的文件移入正常扫描的目标目录。
+兼容旧版宿主的插件可以用 `typeof songloft.fs.writeAudioTags === "function"` 检查接口是否可用。
+
 ### songloft.songs — 歌曲操作
 
 需要权限：`songs.read`

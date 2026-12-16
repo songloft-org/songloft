@@ -59,7 +59,8 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 ### Use finished audio files for library smoke tests
 
 - After a fresh installation, scan audio that finished copying at least 10 seconds ago. For generated fixtures, backdate their modification time and verify both the scan result and the playback endpoint. Songloft skips recent writes to avoid importing incomplete tracks.
-- While verifying the AI installation guide's Compose example at repository baseline `6847287`, the cached development image `sha256:618e702a7d01d420774673ad6ee3feb911640d728311e6d1d844ee990f897847` on Linux skipped a freshly generated WAV. After backdating the fixture by one minute, the same read-only mount imported the file and returned a WAV stream. The library survived container recreation. Seen 1× (2026-12-08).
+- While verifying the AI installation guide's Compose example at repository baseline `6847287`, the cached development image `sha256:618e702a7d01d420774673ad6ee3feb911640d728311e6d1d844ee990f897847` on Linux skipped a freshly generated WAV. After backdating the fixture by one minute, the same read-only mount imported the file and returned a WAV stream. The library survived container recreation.
+- For [songloft-org/songloft#640](https://github.com/songloft-org/songloft/issues/640), `TestPluginWriteAudioTagsAndScan` on the working tree based on `de5fcb0` used the actual QuickJS bridge to edit and move an MP3 larger than 10 MiB. An isolated control that returned the file modification time as `scanReadyAt` imported zero songs. Adding the scanner's stability window and rounding up to JavaScript's millisecond precision imported the destination in one scan. The test observes the real stability window to verify that plugins can use the returned timestamp. Seen 2× (2026-12-08, 2026-12-16).
 
 ### Verify plugin manifests through the real scaffolding wizard
 

@@ -2,13 +2,16 @@ package jsplugin
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"songloft/internal/fileutil"
 	"strings"
+
+	"songloft/internal/fileutil"
+	"songloft/internal/services"
 )
 
 const maxFSFileSize = 10 << 20 // 10MB
@@ -19,6 +22,8 @@ func (h *BridgeHandler) handleFS(action, data string) (string, error) {
 		return h.fsReadFile(data)
 	case "fs.writeFile":
 		return h.fsWriteFile(data)
+	case "fs.writeAudioTags":
+		return h.fsWriteAudioTags(data)
 	case "fs.appendFile":
 		return h.fsAppendFile(data)
 	case "fs.readdir":
@@ -121,6 +126,41 @@ func (h *BridgeHandler) getMusicPath() string {
 
 func (h *BridgeHandler) getPluginExternalPaths() []string {
 	return h.service.plugin.ExternalPaths
+}
+
+func (h *BridgeHandler) fsWriteAudioTags(data string) (string, error) {
+	if !CheckPermission(h.permissions, PermFSMusic) {
+		return "", fmt.Errorf("fs.writeAudioTags: requires fs:music permission")
+	}
+	if h.songService == nil {
+		return "", fmt.Errorf("fs.writeAudioTags: local song service is unavailable")
+	}
+	var req struct {
+		Path       string                      `json:"path"`
+		TargetPath string                      `json:"targetPath"`
+		Tags       services.LocalAudioTagPatch `json:"tags"`
+	}
+	if len(data) > 96<<10 || !json.Valid([]byte(data)) {
+		return "", fmt.Errorf("fs.writeAudioTags: invalid request payload")
+	}
+	decoder := json.NewDecoder(strings.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		return "", fmt.Errorf("fs.writeAudioTags: %w", err)
+	}
+	source, sourceOK := strings.CutPrefix(req.Path, "music://")
+	target, targetOK := strings.CutPrefix(req.TargetPath, "music://")
+	if !sourceOK || !targetOK {
+		return "", fmt.Errorf("fs.writeAudioTags: both paths must start with music://")
+	}
+	ctx, done, err := h.beginLocalOperation(rand.Text())
+	if err != nil {
+		return "", fmt.Errorf("fs.writeAudioTags: %w", err)
+	}
+	defer done()
+	result := h.songService.MoveLocalAudioWithTags(ctx, source, target, req.Tags)
+	out, err := json.Marshal(result)
+	return string(out), err
 }
 
 func (h *BridgeHandler) fsReadFile(data string) (string, error) {

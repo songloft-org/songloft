@@ -502,6 +502,10 @@ songloft.fs = {
         var enc = (options && options.encoding) || 'utf8';
         await __callBridge('fs.writeFile', JSON.stringify({path: path, data: data, encoding: enc}));
     },
+    writeAudioTags: async function(path, tags, options) {
+        var request = {path: path, tags: tags, targetPath: options && options.targetPath};
+        return JSON.parse(await __callBridge('fs.writeAudioTags', JSON.stringify(request)));
+    },
     appendFile: async function(path, data, options) {
         var enc = (options && options.encoding) || 'utf8';
         await __callBridge('fs.appendFile', JSON.stringify({path: path, data: data, encoding: enc}));

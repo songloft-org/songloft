@@ -212,6 +212,16 @@ func (s *SongService) GetScanProgress() ScanProgress {
 	return s.scanProgressManager.GetProgress()
 }
 
+// Call while holding localWriteMu during publication.
+func (s *SongService) scanBlocksLocalWrite() bool {
+	switch s.GetScanProgress().Status {
+	case ScanStatusScanning, ScanStatusImporting, ScanStatusSplittingCue, ScanStatusCreatingPlaylists, ScanStatusCancelling:
+		return true
+	default:
+		return false
+	}
+}
+
 // CancelScan 取消扫描
 func (s *SongService) CancelScan() bool {
 	return s.scanProgressManager.Cancel()

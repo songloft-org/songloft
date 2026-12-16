@@ -116,7 +116,11 @@ func localDirectory(library, dir string, create bool) error {
 
 func sameLocalFile(path string, previous os.FileInfo) bool {
 	current, err := os.Lstat(path)
-	return err == nil && os.SameFile(current, previous) && current.Size() == previous.Size() &&
+	return err == nil && sameLocalFileInfo(current, previous)
+}
+
+func sameLocalFileInfo(current, previous os.FileInfo) bool {
+	return os.SameFile(current, previous) && current.Size() == previous.Size() &&
 		current.Mode() == previous.Mode() && current.ModTime().Equal(previous.ModTime())
 }
 
@@ -464,8 +468,7 @@ func (s *SongService) commitLocal(ctx context.Context, root string, song *models
 	target, stage, sidecar, sidecarTarget string, before, stagedInfo os.FileInfo) error {
 	s.localWriteMu.Lock()
 	defer s.localWriteMu.Unlock()
-	switch s.GetScanProgress().Status {
-	case ScanStatusScanning, ScanStatusImporting, ScanStatusSplittingCue, ScanStatusCreatingPlaylists, ScanStatusCancelling:
+	if s.scanBlocksLocalWrite() {
 		return &LocalFileFailure{"error", errors.New("a library scan is in progress")}
 	}
 	if err := ctx.Err(); err != nil {
