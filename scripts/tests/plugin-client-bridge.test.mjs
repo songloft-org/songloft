@@ -5,11 +5,11 @@ import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../../internal/jsplugin/assets/common.js', import.meta.url), 'utf8');
 
-function page(platform, fetchRequest = fetch) {
+function page(platform, fetchRequest = fetch, handleFlutter = () => ({ ok: true, data: 12 })) {
   const handlers = new Map(), timers = new Map(), sent = [];
   const element = { setAttribute() {}, getAttribute() { return 'light'; }, removeAttribute() {},
     classList: { add() {}, remove() {} }, style: { setProperty() {}, removeProperty() {} } };
-  const window = { location: { search: platform === 'iframe' || platform === 'flutter' ? '' : '?songloft_host=lynx', pathname: '/', origin: 'https://example.com' },
+  const window = { location: { search: platform === 'iframe' || platform === 'flutter' ? '' : '?songloft_host=lynx', pathname: '/', origin: 'https://example.com', href: 'https://example.com/' },
     addEventListener: (name, fn) => handlers.set(name, fn) };
   window.parent = window;
   const send = json => sent.push(JSON.parse(json));
@@ -18,16 +18,22 @@ function page(platform, fetchRequest = fetch) {
   if (platform === 'ios') window.webkit = { messageHandlers: { nativeApp: { postMessage: send } } };
   if (platform === 'iframe') window.parent = { postMessage: message => sent.push(message) };
   if (platform === 'flutter') window.flutter_inappwebview = { callHandler: async (name, request) => {
-    assert.equal(name, 'songloftHost'); sent.push(request); return { ok: true, data: 12 };
+    assert.equal(name, 'songloftHost'); sent.push(request); return handleFlutter(request);
   } };
   runInNewContext(source, { window,
-    document: { documentElement: element, readyState: 'complete', dispatchEvent() {}, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} },
-    localStorage: { getItem() {}, setItem() {} }, URLSearchParams, console,
+    document: { get baseURI() { return window.location.href; }, documentElement: element, readyState: 'complete', dispatchEvent() {}, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} },
+    localStorage: { getItem() {}, setItem() {} }, URL, URLSearchParams, AbortController, Blob, console,
+    FileReader: class {
+      async readAsDataURL(blob) {
+        this.result = 'data:;base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64');
+        this.onload();
+      }
+    },
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
     setTimeout: fn => { const id = timers.size + 1; timers.set(id, fn); return id; },
     clearTimeout: id => timers.delete(id), fetch: fetchRequest,
   });
-  return { api: window.SongloftPlugin, sent, timers,
+  return { api: window.SongloftPlugin, location: window.location, sent, timers,
     reply: (message, from = window.parent) => handlers.get('message')({ data: message, source: from }) };
 }
 
@@ -81,6 +87,53 @@ test('Flutter callHandler transport continues to unwrap the existing envelope', 
   const p = page('flutter');
   assert.equal(await p.api.player.getState(), 12);
   assert.equal(p.sent[0].ns, 'player');
+});
+
+test('plugin file saving fetches in the plugin page and reports the system picker result', async () => {
+  const bytes = new Uint8Array([0, 0xff, 0x80, 42]);
+  for (const [url, origin, saved, authorization] of [
+    ['./api/cover', 'https://example.com', true, 'Bearer fixture'],
+    ['https://images.example.com/cover', 'https://images.example.com', false, undefined],
+    ['./api/cover?access_token=signed', 'https://example.com', true, undefined],
+  ]) {
+    const p = page('flutter', async (url, options) => {
+      assert.equal(new URL(url).origin, origin);
+      assert.equal(options.credentials, 'same-origin');
+      assert.equal(options.headers?.Authorization, authorization);
+      return new Response(bytes, { headers: { 'Content-Disposition': 'attachment; filename=remote.png' } });
+    }, request => request.method === 'getInfo'
+      ? { ok: true, data: { capabilities: ['plugin.saveFile'] } }
+      : { ok: true, data: saved });
+    p.location.pathname = '/server/api/v1/jsplugin/fixture/';
+    p.location.href = 'https://example.com' + p.location.pathname;
+    p.location.search = '?access_token=fixture';
+    assert.equal(await p.api.host.saveFile(url, '封面.png'), saved);
+    assert.deepEqual(JSON.parse(JSON.stringify(p.sent.at(-1))), {
+      ns: 'plugin', method: 'saveFile', params: { filename: '封面.png', base64: 'AP+AKg==' },
+    });
+  }
+});
+
+test('plugin file saving stops before export on unsupported hosts, HTTP errors and oversized streams', async () => {
+  let requests = 0;
+  const unsupported = page('flutter', () => { requests++; });
+  await assert.rejects(unsupported.api.host.saveFile('./cover', 'cover.png'), /unavailable/);
+  await assert.rejects(unsupported.api.host.saveFile('file:///cover.png', 'cover.png'), /invalid download URL/);
+  await assert.rejects(unsupported.api.host.saveFile('./cover', '../cover.png'), /invalid download filename/);
+  assert.equal(requests, 0);
+
+  const oversized = new ReadableStream({ start(controller) {
+    controller.enqueue(new Uint8Array(8 * 1024 * 1024));
+    controller.enqueue(new Uint8Array(1));
+    controller.close();
+  } });
+  for (const [response, error] of [[new Response('', { status: 403 }), /HTTP 403/],
+    [new Response(oversized), /exceeds 8 MiB/]]) {
+    const p = page('flutter', async () => response,
+      () => ({ ok: true, data: { capabilities: ['plugin.saveFile'] } }));
+    await assert.rejects(p.api.host.saveFile('./cover', 'cover.png'), error);
+    assert.equal(p.sent.length, 1);
+  }
 });
 
 test('player UI wrappers send parameterless calls through Flutter and acknowledge Lynx replies', async () => {

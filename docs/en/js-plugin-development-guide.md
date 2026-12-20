@@ -1264,6 +1264,23 @@ Build-free vanilla static pages need no install — just use the injected `windo
 
 Check `host.getInfo().capabilities` for `plugin.openUrl` or `player.openVideo`. WebView plugins use `host.openExternalUrl(url)` and `player.openVideo({ id })`. Native Lynx plugins use `invokeHost('plugin', 'openUrl', { url })` and `invokeHost('player', 'openVideo', { id })`. External links accept absolute HTTP(S) URLs. Fullscreen video accepts a library entry ID. See the [Lynx platform support table](https://github.com/songloft-org/songloft-player-lynx/blob/main/docs/en/reference/plugin-client-sdk.md#lynx-platform-support) for support and verification by platform.
 
+#### Save a file to a phone
+
+HTML and native Lynx plugins can call `host.saveFile(url, filename)` in response to a tap. Check the host capabilities for `plugin.saveFile` first. Flutter on Android and iOS supports HTML plugins. Lynx on Android, iOS, and HarmonyOS supports both plugin types. Old clients and browsers can keep displaying a normal download link.
+
+```ts
+import { host } from '@songloft/client-sdk';
+
+// Call from the download button's click handler.
+const saved = await host.saveFile('./api/cover/download', 'cover.jpg');
+```
+
+HTML plugins check the capability through `host.getInfo()`. Pass an HTTP(S) URL, either absolute or relative to the plugin page. The WebView makes the request with the page's credentials for same-origin URLs. Cross-origin downloads require CORS.
+
+Native Lynx plugins import `host` from `@songloft/lynx-plugin-sdk` and check `data.capabilities` through `invokeHost('host', 'getInfo')`. Pass an absolute HTTP(S) URL, a path such as `./api/...` in the current plugin, or a `/api/v1/...` path on the current server. The host authenticates the initial request to a same-origin Songloft API and accepts signed URLs with their own access token.
+
+The file limit is 8 MiB. Pass a single filename of up to 80 UTF-16 code units as the proposed name. The system dialog lets the user choose the location, such as Downloads on Android or a folder in Files on iOS. The promise resolves to `true` after saving, resolves to `false` on cancellation, and rejects on download or save errors.
+
 ### Reuse the host player bar, fullscreen player, and queue
 
 Lynx and Flutter hosts report `player.playerBar`, `player.openPlayer`, and `player.openQueue` through `host.getInfo`. Add `static/songloft-ui.json` to the plugin package with `{"ui":{"playerBar":"host"}}` to reserve space for the host mini player when a song is loaded. The bar is hidden by default.

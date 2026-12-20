@@ -10,6 +10,12 @@
 
 ## 条目
 
+### 插件下载要用受保护的附件路由验证
+
+- [songloft-org/songloft#642](https://github.com/songloft-org/songloft/issues/642) 的基线 `441032b` 把页面 URL 中的访问令牌放进 localStorage。真实临时后端的附件路由在只有浏览器凭据的请求中返回 401，携带页面 Bearer Token 后返回 200。保存文件沿用 WebView 同源 Cookie，并且只给同源 Songloft API 补页面令牌。回归同时检查跨源请求和已带访问令牌的 URL，确认没有附加 Authorization。Seen 1× (2026-12-20)。
+- Lynx `cc0436c8` 和 Flutter `3a483242` 的工作树均在 Android 14 模拟器上通过插件页面点击保存。Downloads 中的 129 字节与受保护附件完全一致，系统取消回执为 `false`，HTTP 404 在打开保存对话框前报告失败。
+- 同次原生 Lynx SDK 补验用独立的子 frame 插件包重复了保存、取消及 404 检查，并比对 Downloads 内的 129 字节。宿主只为同源 API 的初始请求附加页面所属会话的凭据。Android 原生传输测试还验证了重定向后的请求没有 Authorization。
+
 ### 插件调用预算要核对发布包的实际请求入口
 
 - 排查 songloft-org/songloft#635 时，基线 `dcbf9d5` 的宿主支持超时请求头，但插件页面的公共辅助函数没有发送。Issue 补充日志中涉及的发行包使用自己的 `fetch` 调用导入路由，因此沿用宿主默认预算。修改公共 SDK 前先核对插件发布包实际使用的入口。 [Issue](https://github.com/songloft-org/songloft/issues/635)

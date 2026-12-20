@@ -595,6 +595,8 @@
 
     var HOST_HANDLER = 'songloftHost';
     var HOST_CALL_TIMEOUT_MS = 10000;
+    var SAVE_FILE_TIMEOUT_MS = 5 * 60 * 1000;
+    var SAVE_FILE_MAX_BYTES = 8 * 1024 * 1024;
 
     // native（Android/iOS/桌面）webview：flutter_inappwebview 提供请求/响应式 callHandler。
     function isNativeHost() {
@@ -648,7 +650,7 @@
             var timer = setTimeout(function() {
                 delete hostPending[id];
                 reject(new Error('songloft host call timeout: ' + ns + '.' + method));
-            }, HOST_CALL_TIMEOUT_MS);
+            }, ns === 'plugin' && method === 'saveFile' ? SAVE_FILE_TIMEOUT_MS : HOST_CALL_TIMEOUT_MS);
             hostPending[id] = { resolve: resolve, reject: reject, timer: timer };
             if (ns === 'player' && method === 'openVideo') {
                 params = Object.assign({}, params, { __songloftReplyAck: true });
@@ -716,12 +718,72 @@
         document.dispatchEvent(new CustomEvent('songloft-player-state-change', { detail: state }));
     }
 
+    async function savePluginFile(url, filename) {
+        if (typeof url !== 'string' || !url.trim()) throw new Error('invalid download URL');
+        var target = new URL(url, document.baseURI);
+        if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password) {
+            throw new Error('invalid download URL');
+        }
+        if (typeof filename !== 'string' || !filename || filename !== filename.trim() ||
+            filename === '.' || filename === '..' || filename.length > 80 || /[\\/:*?"<>|\x00-\x1f\x7f]/.test(filename)) {
+            throw new Error('invalid download filename');
+        }
+        var info = await invokeHost('host', 'getInfo');
+        if (!info || !Array.isArray(info.capabilities) || info.capabilities.indexOf('plugin.saveFile') === -1) {
+            throw new Error('saving plugin files is unavailable');
+        }
+
+        var controller = new AbortController();
+        var timer = setTimeout(function() { controller.abort(); }, 60000);
+        var base64;
+        try {
+            var options = { credentials: 'same-origin', signal: controller.signal };
+            var pluginPath = window.location.pathname.indexOf('/api/v1/jsplugin/');
+            if (target.origin === window.location.origin && pluginPath !== -1 &&
+                target.pathname.indexOf(window.location.pathname.slice(0, pluginPath) + '/api/v1/') === 0 &&
+                !target.searchParams.has('access_token')) {
+                var token = getAuthToken();
+                if (token) options.headers = { Authorization: 'Bearer ' + token };
+            }
+            var response = await fetch(target.href, options);
+            if (!response.ok) throw new Error('download failed: HTTP ' + response.status);
+            if (Number(response.headers.get('Content-Length')) > SAVE_FILE_MAX_BYTES) {
+                throw new Error('download exceeds 8 MiB');
+            }
+            var parts = [];
+            var size = 0;
+            if (response.body) {
+                var reader = response.body.getReader();
+                for (;;) {
+                    var chunk = await reader.read();
+                    if (chunk.done) break;
+                    size += chunk.value.byteLength;
+                    if (size > SAVE_FILE_MAX_BYTES) throw new Error('download exceeds 8 MiB');
+                    parts.push(chunk.value);
+                }
+            } else if (response.status !== 204 && response.status !== 205) {
+                throw new Error('streaming downloads are unavailable');
+            }
+            base64 = await new Promise(function(resolve, reject) {
+                var encoder = new FileReader();
+                encoder.onload = function() { resolve(encoder.result.split(',')[1]); };
+                encoder.onerror = function() { reject(new Error('could not read download')); };
+                encoder.readAsDataURL(new Blob(parts));
+            });
+        } finally {
+            clearTimeout(timer);
+            controller.abort();
+        }
+        return invokeHost('plugin', 'saveFile', { filename: filename, base64: base64 });
+    }
+
     var host = {
         isAvailable: isHostAvailable,
         getInfo: function() { return invokeHost('host', 'getInfo'); },
         openExternalUrl: function(url) {
             return invokeHost('plugin', 'openUrl', { url: url }).then(function() {});
-        }
+        },
+        saveFile: savePluginFile
     };
 
     var player = {

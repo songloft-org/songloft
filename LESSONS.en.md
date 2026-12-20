@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Verify plugin downloads against a protected attachment route
+
+- For [songloft-org/songloft#642](https://github.com/songloft-org/songloft/issues/642), baseline `441032b` moves the page URL's access token into localStorage. The attachment endpoint of a real disposable server returned 401 with browser credentials alone and 200 with the page's bearer token. File saving uses the WebView's same-origin cookies and adds the page token only to same-origin Songloft API requests. The regression also checks that cross-origin requests and URLs that already contain an access token receive no Authorization header. Seen 1× (2026-12-20).
+- With the Lynx `cc0436c8` and Flutter `3a483242` worktrees on an Android 14 emulator, tapping Save in the plugin page wrote all 129 bytes of the protected attachment to Downloads. Cancelling in the system dialog returned `false`. A 404 failed before opening the dialog.
+- A separate native Lynx child-frame package repeated the save, cancellation, and 404 checks and matched all 129 bytes in Downloads. The host adds the current session credentials only to the initial same-origin API request. The Android native transport test also verified that a redirected request carries no Authorization header.
+
 ### Check how the packaged plugin sends requests when changing call timeouts
 
 - During songloft-org/songloft#635, the host at baseline `dcbf9d5` accepted a timeout header, but the public page helpers omitted it. The release discussed in the issue's added logs used its own `fetch` for the import route, so it inherited the host default. Check which request path the packaged plugin uses before changing the public SDK. [Issue](https://github.com/songloft-org/songloft/issues/635)

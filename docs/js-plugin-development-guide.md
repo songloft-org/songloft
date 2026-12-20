@@ -1262,6 +1262,23 @@ if (isClient()) {
 
 通过 `host.getInfo().capabilities` 检查 `plugin.openUrl` 或 `player.openVideo`。WebView 分别调用 `host.openExternalUrl(url)` 和 `player.openVideo({ id })`，原生 Lynx 使用 `invokeHost('plugin', 'openUrl', { url })` 和 `invokeHost('player', 'openVideo', { id })`。外链接收绝对 HTTP(S) 地址，曲库全屏视频接收条目 ID。各端的支持和验收状态见 [Lynx 平台支持表](https://github.com/songloft-org/songloft-player-lynx/blob/main/docs/reference/plugin-client-sdk.md#lynx-平台支持)。
 
+#### 保存文件到手机
+
+HTML 插件和原生 Lynx 插件均可在用户点击后调用 `host.saveFile(url, filename)`。先检查宿主公布的能力是否包含 `plugin.saveFile`。Flutter Android/iOS 支持 HTML 插件，Lynx Android/iOS/HarmonyOS 支持两种插件。旧客户端及浏览器可继续显示普通下载链接。
+
+```ts
+import { host } from '@songloft/client-sdk';
+
+// 在下载按钮的点击回调中调用。
+const saved = await host.saveFile('./api/cover/download', '封面.jpg');
+```
+
+HTML 插件通过 `host.getInfo()` 检查能力。支持绝对或相对于当前插件页面的 HTTP(S) URL。请求由 WebView 发出，同源请求沿用页面凭据，跨源请求需要目标允许 CORS。
+
+原生 Lynx 插件从 `@songloft/lynx-plugin-sdk` 导入 `host`，通过 `invokeHost('host', 'getInfo')` 检查 `data.capabilities`。支持绝对 HTTP(S) URL、当前插件下的 `./api/...` 和当前服务器下的 `/api/v1/...`。宿主为同源 Songloft API 的初始请求提供认证，也接受自带访问令牌的签名链接。
+
+文件上限为 8 MiB。传入单个文件名（最多 80 个 UTF-16 代码单元），作为系统保存对话框的建议名称。用户在对话框选择保存位置，例如 Android 的「下载」或 iOS「文件」中的目录。保存成功返回 `true`，取消返回 `false`，下载或保存失败时 Promise 拒绝。
+
 ### 复用宿主播放栏、播放器和队列
 
 Lynx 和 Flutter 宿主在 `host.getInfo` 中公布 `player.playerBar`、`player.openPlayer` 和 `player.openQueue`。插件可在包内放置 `static/songloft-ui.json`，内容为 `{"ui":{"playerBar":"host"}}`。声明后，宿主在有当前歌曲时为迷你播放栏预留空间。默认隐藏。
