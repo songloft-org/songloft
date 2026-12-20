@@ -3,6 +3,7 @@ package cue
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -20,6 +21,7 @@ func ParseFLACCueSheetBlock(data []byte, sampleRate int) (*CUESheet, error) {
 	// 8 bytes: lead-in samples
 	// 1 byte: bit 7 = is_cd, bits 6-0 + 258 bytes reserved
 	// 1 byte: number of tracks
+	isCD := (data[136] & 0x80) != 0
 	offset := 128 + 8 + 1 + 258 + 1
 	if len(data) < offset {
 		return nil, fmt.Errorf("FLAC CUESHEET block too short for header")
@@ -47,19 +49,26 @@ func ParseFLACCueSheetBlock(data []byte, sampleRate int) (*CUESheet, error) {
 		numIndexPoints := int(data[pos+35])
 		pos += 36
 
+		var index01Offset uint64
+		hasIndex01 := false
 		for j := 0; j < numIndexPoints; j++ {
 			if pos+12 > len(data) {
 				break
 			}
+			if !hasIndex01 && data[pos+8] == 1 {
+				index01Offset = binary.BigEndian.Uint64(data[pos : pos+8])
+				hasIndex01 = true
+			}
 			pos += 12
 		}
 
-		// track 170 (0xAA) 是 lead-out，跳过
-		if trackNumber == 170 || !isAudio {
+		isLeadOut := trackNumber == 170 || (!isCD && trackNumber == 255)
+		if isLeadOut || !isAudio {
 			continue
 		}
 
-		startSeconds := float64(trackOffsetSamples) / float64(sampleRate)
+		startSamples := trackOffsetSamples + index01Offset
+		startSeconds := float64(startSamples) / float64(sampleRate)
 		t := secondsToCueTime(startSeconds)
 		track := CUETrack{
 			Number: trackNumber,
@@ -78,7 +87,7 @@ func ParseFLACCueSheetBlock(data []byte, sampleRate int) (*CUESheet, error) {
 }
 
 func secondsToCueTime(seconds float64) CUETime {
-	totalFrames := int(seconds * 75)
+	totalFrames := int(math.Round(seconds * 75))
 	m := totalFrames / (75 * 60)
 	totalFrames -= m * 75 * 60
 	s := totalFrames / 75
