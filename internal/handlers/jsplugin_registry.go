@@ -465,78 +465,92 @@ func (h *JSPluginHandler) handleRegistryInstall(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// 「全部」聚合模式：未显式给 token 时，按来源源 URL 从配置解析 token
+	result := h.runRegistryInstall(r.Context(), context.WithoutCancel(r.Context()), httputil.NewClient(time.Minute), req, nil)
+	if result.Body == nil {
+		respondError(w, result.Status, result.Message, result.err)
+		return
+	}
+	respondJSON(w, result.Status, result.Body)
+}
+
+func (h *JSPluginHandler) runRegistryInstall(downloadCtx, installCtx context.Context, client *http.Client, req registryInstallRequest, stage func(string)) registryInstallResult {
 	if req.Token == "" && req.SourceURL != "" {
 		req.Token = h.resolveSourceToken(req.SourceURL)
 	}
+	if stage != nil {
+		stage("downloading")
+	}
 
 	var zipData []byte
+	var err error
 
-	// GitHub browser-style release URLs don't accept Bearer tokens for private
-	// repos. When a token is provided and the URL matches, use the GitHub API.
+	// 私有 GitHub Release 的浏览器下载 URL 不接受 Bearer Token。
 	if req.Token != "" {
 		if owner, repo, tag, filename, ok := parseGitHubReleaseURL(req.DownloadURL); ok {
-			data, err := downloadGitHubReleaseAsset(r.Context(), owner, repo, tag, filename, req.Token, req.GithubProxy)
-			if err != nil {
-				respondError(w, http.StatusInternalServerError, "下载插件失败", err)
-				return
-			}
-			zipData = data
+			zipData, err = downloadGitHubReleaseAssetWithClient(downloadCtx, client, owner, repo, tag, filename, req.Token, req.GithubProxy)
 		}
 	}
-
-	if zipData == nil {
-		data, err := downloadZIP(r.Context(), req.DownloadURL, req.GithubProxy, req.Token)
-		if err != nil {
-			respondError(w, http.StatusInternalServerError, "下载插件失败", err)
-			return
-		}
-		zipData = data
+	if err == nil && zipData == nil {
+		zipData, err = downloadZIP(downloadCtx, client, req.DownloadURL, req.GithubProxy, req.Token)
+	}
+	if err != nil {
+		return registryInstallResult{State: "failed", Status: http.StatusInternalServerError, Message: "下载插件失败", err: err}
 	}
 
-	plugin, wasUpdate, err := h.packageMgr.InstallFromUploadWithOptions(zipData, jsplugin.InstallOptions{
+	if stage != nil {
+		stage("installing")
+	}
+	// Serialize store installs through activation so a concurrent store update
+	// cannot replace the package before its previous job has reloaded it.
+	select {
+	case h.installJobs.install <- struct{}{}:
+		defer func() { <-h.installJobs.install }()
+	case <-installCtx.Done():
+		return registryInstallResult{State: "failed", Status: http.StatusInternalServerError, Message: "安装插件失败", err: installCtx.Err()}
+	}
+	plugin, wasUpdate, err := h.packageMgr.InstallFromUploadContext(installCtx, zipData, jsplugin.InstallOptions{
 		RejectIdentityConflict: !req.Overwrite,
 	})
 	// entry_path 被另一个作者的插件占用：拒绝并让前端二次确认，而不是静默覆盖。
 	var conflict *jsplugin.EntryPathConflictError
 	if errors.As(err, &conflict) {
-		respondError(w, http.StatusConflict, fmt.Sprintf(
+		return registryInstallResult{State: "conflict", Status: http.StatusConflict, Message: fmt.Sprintf(
 			"插件标识 %q 已被本地插件 %s 占用。继续安装会替换它，且原插件的数据将被新插件继承。",
 			conflict.EntryPath, installedPlugin{
 				Name:    conflict.ExistingName,
 				Author:  conflict.ExistingAuthor,
 				Version: conflict.ExistingVersion,
-			}.describe()), nil)
-		return
+			}.describe())}
 	}
 	if err != nil {
-		respondJSON(w, http.StatusOK, jsPluginUploadResponse{
-			Total:   1,
-			Success: 0,
-			Failed:  1,
-			Results: []jsPluginUploadResult{{
-				FileName: req.DownloadURL,
-				Error:    err.Error(),
-				Success:  false,
-			}},
-			Message: "安装插件失败",
-		})
-		return
+		return registryInstallResult{
+			State: "failed", Status: http.StatusOK, Message: "安装插件失败", err: err,
+			Body: &jsPluginUploadResponse{
+				Total:   1,
+				Failed:  1,
+				Results: []jsPluginUploadResult{{FileName: req.DownloadURL, Error: err.Error()}},
+				Message: "安装插件失败",
+			},
+		}
 	}
 
-	if h.manager != nil {
-		activationCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
+	var activationError string
+	if h.manager != nil && (!wasUpdate || plugin.Status == jsplugin.JSPluginStatusActive) {
+		if stage != nil {
+			stage("activating")
+		}
+		activationCtx, cancel := context.WithTimeout(installCtx, 30*time.Second)
 		defer cancel()
-		if wasUpdate && plugin.Status == jsplugin.JSPluginStatusActive {
-			if reloadErr := h.manager.ReloadPlugin(activationCtx, plugin.EntryPath); reloadErr != nil {
-				slog.Warn("reload plugin after registry install failed", "entryPath", plugin.EntryPath, "error", reloadErr)
+		if wasUpdate {
+			if err := h.manager.ReloadPlugin(activationCtx, plugin.EntryPath); err != nil {
+				activationError = "插件已更新，重载失败"
+				slog.Warn("reload plugin after registry install failed", "entryPath", plugin.EntryPath, "error", err)
 			}
-		} else if !wasUpdate {
-			if enableErr := h.manager.EnablePlugin(activationCtx, plugin.ID); enableErr != nil {
-				slog.Warn("auto-enable plugin after registry install failed", "entryPath", plugin.EntryPath, "error", enableErr)
-			} else {
-				plugin.Status = jsplugin.JSPluginStatusActive
-			}
+		} else if err := h.manager.EnablePlugin(activationCtx, plugin.ID); err != nil {
+			activationError = "插件已安装，启用失败"
+			slog.Warn("auto-enable plugin after registry install failed", "entryPath", plugin.EntryPath, "error", err)
+		} else {
+			plugin.Status = jsplugin.JSPluginStatusActive
 		}
 	}
 
@@ -552,21 +566,22 @@ func (h *JSPluginHandler) handleRegistryInstall(w http.ResponseWriter, r *http.R
 		status = http.StatusCreated
 	}
 
-	respondJSON(w, status, jsPluginUploadResponse{
-		Total:   1,
-		Success: 1,
-		Failed:  0,
-		Results: []jsPluginUploadResult{{
-			FileName: req.DownloadURL,
-			Plugin:   plugin,
-			Success:  true,
-		}},
-		Message: message,
-	})
+	return registryInstallResult{
+		State: "done", Status: status, Message: message, ActivationError: activationError,
+		Body: &jsPluginUploadResponse{
+			Total:   1,
+			Success: 1,
+			Results: []jsPluginUploadResult{{
+				FileName: req.DownloadURL,
+				Plugin:   plugin,
+				Success:  true,
+			}},
+			Message: message,
+		},
+	}
 }
 
-func downloadZIP(ctx context.Context, rawURL string, githubProxy string, token string) ([]byte, error) {
-	client := httputil.NewClient(60 * time.Second)
+func downloadZIP(ctx context.Context, client *http.Client, rawURL string, githubProxy string, token string) ([]byte, error) {
 	var header http.Header
 	if token != "" {
 		githubProxy = ""
@@ -609,15 +624,10 @@ func parseGitHubReleaseURL(rawURL string) (owner, repo, tag, filename string, ok
 	return
 }
 
-// downloadGitHubReleaseAsset downloads a release asset from a private GitHub
+// downloadGitHubReleaseAssetWithClient downloads a release asset from a private GitHub
 // repo via the GitHub API. Browser-style release URLs (github.com/.../releases/
 // download/...) don't accept Bearer tokens for private repos—only the API does.
 // 携带 Token 时，两次 api.github.com 请求都绕过 GitHub 加速代理。
-func downloadGitHubReleaseAsset(ctx context.Context, owner, repo, tag, filename, token, githubProxy string) ([]byte, error) {
-	client := httputil.NewClient(60 * time.Second)
-	return downloadGitHubReleaseAssetWithClient(ctx, client, owner, repo, tag, filename, token, githubProxy)
-}
-
 func downloadGitHubReleaseAssetWithClient(ctx context.Context, client *http.Client, owner, repo, tag, filename, token, githubProxy string) ([]byte, error) {
 	if token != "" {
 		githubProxy = ""

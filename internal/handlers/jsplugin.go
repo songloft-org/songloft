@@ -47,6 +47,7 @@ type JSPluginHandler struct {
 	// registrySvc 长生命周期持有：它内部缓存注册表拉取结果，让商店翻页/搜索
 	// 不必重拉整棵注册表树。每请求新建会让缓存永远命不中。
 	registrySvc *jsplugin.RegistryService
+	installJobs *registryInstallJobs
 }
 
 // NewJSPluginHandler 创建 JS 插件管理处理器
@@ -59,6 +60,7 @@ func NewJSPluginHandler(packageMgr *jsplugin.PackageManager, repo jsplugin.Repos
 		configService: configService,
 		db:            db,
 		registrySvc:   jsplugin.NewRegistryService(),
+		installJobs:   newRegistryInstallJobs(),
 	}
 }
 
@@ -70,6 +72,8 @@ func (h *JSPluginHandler) RegisterRoutes(r chi.Router) {
 		r.Post("/update-all", h.handleBatchUpdate)
 		r.Post("/registry/refresh", h.handleRegistryRefresh)
 		r.Post("/registry/install", h.handleRegistryInstall)
+		r.Post("/registry/install-async", h.handleRegistryInstallAsync)
+		r.Get("/registry/install/progress", h.handleRegistryInstallProgress)
 		r.Get("/{id}", h.handleGet)
 		r.Put("/{id}", h.handleUpdate)
 		r.Delete("/{id}", h.handleDelete)

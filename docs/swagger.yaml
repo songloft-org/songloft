@@ -424,6 +424,32 @@ definitions:
           type: string
         type: array
     type: object
+  handlers.registryInstallJobAccepted:
+    properties:
+      job_id:
+        type: string
+    type: object
+  handlers.registryInstallJobRequest:
+    properties:
+      download_url:
+        type: string
+      github_proxy:
+        type: string
+      overwrite:
+        description: |-
+          Overwrite 为 true 时允许覆盖掉本地已装的同 entry_path 但不同作者的插件。
+          默认 false：这种情况返回 409，由前端二次确认后带该字段重发。
+        type: boolean
+      request_id:
+        type: string
+      source_url:
+        description: |-
+          SourceURL 插件所属订阅源 URL。「全部」聚合模式安装时回传：
+          当未显式提供 token 时，后端据此从 plugin_registries 配置解析该源的 token。
+        type: string
+      token:
+        type: string
+    type: object
   handlers.registryInstallRequest:
     properties:
       download_url:
@@ -442,6 +468,19 @@ definitions:
         type: string
       token:
         type: string
+    type: object
+  handlers.registryInstallResult:
+    properties:
+      activation_error:
+        type: string
+      body:
+        $ref: '#/definitions/handlers.jsPluginUploadResponse'
+      message:
+        type: string
+      state:
+        type: string
+      status:
+        type: integer
     type: object
   handlers.registryPluginEntry:
     properties:
@@ -3593,6 +3632,78 @@ paths:
       security:
       - BearerAuth: []
       summary: 从注册表安装插件
+      tags:
+      - JS插件管理
+  /jsplugins/registry/install-async:
+    post:
+      consumes:
+      - application/json
+      description: 提交商店插件安装任务并立即返回 job_id。下载和安装独立于客户端连接，任务在后端进程内使用三分钟执行预算。可提供 16 至
+        80 字符的 request_id，以相同参数重试时复用原任务。任务终态保留 15 分钟，后端重启后进度丢失。下载权限、代理和覆盖规则与同步接口一致。
+      parameters:
+      - description: 安装请求和可选的幂等请求 ID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.registryInstallJobRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: 已受理或复用任务
+          schema:
+            $ref: '#/definitions/handlers.registryInstallJobAccepted'
+        "400":
+          description: 无效请求参数
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "409":
+          description: request_id 已用于其他参数
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "429":
+          description: 后台安装任务已达上限
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "503":
+          description: 服务正在关闭
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 提交插件安装任务
+      tags:
+      - JS插件管理
+  /jsplugins/registry/install/progress:
+    get:
+      description: 返回 queued、downloading、installing、activating、done、failed 或 conflict。查询成功返回
+        HTTP 200，终态 status 表示安装结果对应的 HTTP 状态。conflict 需要用户确认后用新的 request_id 和 overwrite=true
+        重新提交。启用或重载失败通过 activation_error 返回，已保存的插件可通过列表查看。
+      parameters:
+      - description: 安装任务 ID
+        in: query
+        name: job_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 进度或终态
+          schema:
+            $ref: '#/definitions/handlers.registryInstallResult'
+        "400":
+          description: 缺少 job_id
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: 任务不存在或已过期
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 查询插件安装任务进度
       tags:
       - JS插件管理
   /jsplugins/registry/refresh:

@@ -156,7 +156,7 @@ func (a *App) setupAPIV1Router() {
 	logExportHandler := handlers.NewLogExportHandler(filepath.Join(filepath.Dir(a.config.DBPath), "logs"))
 
 	// 创建 JS 插件管理处理器
-	jsPluginHandler := handlers.NewJSPluginHandler(
+	a.jsPluginHandler = handlers.NewJSPluginHandler(
 		a.jsPluginManager.Packager(),
 		a.db.JSPluginRepository(),
 		a.jsPluginManager,
@@ -332,20 +332,20 @@ func (a *App) setupAPIV1Router() {
 			r.Get("/settings/log-level", logHandler.GetLevelSetting)
 			r.Put("/settings/log-level", logHandler.UpdateLevelSetting)
 			r.Get("/logs/export", logExportHandler.ExportLogs)
-			r.Get("/settings/plugin-registries", jsPluginHandler.GetRegistriesSetting)
-			r.Put("/settings/plugin-registries", jsPluginHandler.UpdateRegistriesSetting)
-			r.Get("/settings/github-discovery-token", jsPluginHandler.GetGithubDiscoveryTokenSetting)
-			r.Put("/settings/github-discovery-token", jsPluginHandler.UpdateGithubDiscoveryTokenSetting)
-			r.Get("/settings/http-proxy", jsPluginHandler.GetHttpProxySetting)
-			r.Put("/settings/http-proxy", jsPluginHandler.UpdateHttpProxySetting)
-			r.Get("/settings/plugin-network-restriction", jsPluginHandler.GetPluginNetworkRestrictionSetting)
-			r.Put("/settings/plugin-network-restriction", jsPluginHandler.UpdatePluginNetworkRestrictionSetting)
+			r.Get("/settings/plugin-registries", a.jsPluginHandler.GetRegistriesSetting)
+			r.Put("/settings/plugin-registries", a.jsPluginHandler.UpdateRegistriesSetting)
+			r.Get("/settings/github-discovery-token", a.jsPluginHandler.GetGithubDiscoveryTokenSetting)
+			r.Put("/settings/github-discovery-token", a.jsPluginHandler.UpdateGithubDiscoveryTokenSetting)
+			r.Get("/settings/http-proxy", a.jsPluginHandler.GetHttpProxySetting)
+			r.Put("/settings/http-proxy", a.jsPluginHandler.UpdateHttpProxySetting)
+			r.Get("/settings/plugin-network-restriction", a.jsPluginHandler.GetPluginNetworkRestrictionSetting)
+			r.Put("/settings/plugin-network-restriction", a.jsPluginHandler.UpdatePluginNetworkRestrictionSetting)
 			r.Get("/settings/github-proxy", upgradeHandler.GetGithubProxySetting)
 			r.Put("/settings/github-proxy", upgradeHandler.UpdateGithubProxySetting)
-			r.Get("/settings/plugin-keep-alive", jsPluginHandler.GetPluginKeepAliveSetting)
-			r.Put("/settings/plugin-keep-alive", jsPluginHandler.UpdatePluginKeepAliveSetting)
-			r.Get("/settings/plugin-auto-update", jsPluginHandler.GetPluginAutoUpdateSetting)
-			r.Put("/settings/plugin-auto-update", jsPluginHandler.UpdatePluginAutoUpdateSetting)
+			r.Get("/settings/plugin-keep-alive", a.jsPluginHandler.GetPluginKeepAliveSetting)
+			r.Put("/settings/plugin-keep-alive", a.jsPluginHandler.UpdatePluginKeepAliveSetting)
+			r.Get("/settings/plugin-auto-update", a.jsPluginHandler.GetPluginAutoUpdateSetting)
+			r.Put("/settings/plugin-auto-update", a.jsPluginHandler.UpdatePluginAutoUpdateSetting)
 			r.Get("/settings/tab-config", configHandler.GetTabConfigSetting)
 			r.Put("/settings/tab-config", configHandler.UpdateTabConfigSetting)
 			r.Get("/settings/plugin-order", configHandler.GetPluginOrderSetting)
@@ -441,7 +441,7 @@ func (a *App) setupAPIV1Router() {
 	// JS 插件管理（RegisterRoutes 内部已定义完整路径 /api/v1/jsplugins，需在根路由上注册）
 	a.router.Group(func(r chi.Router) {
 		r.Use(app_middleware.AuthMiddleware(a.authService))
-		jsPluginHandler.RegisterRoutes(r)
+		a.jsPluginHandler.RegisterRoutes(r)
 	})
 }
 

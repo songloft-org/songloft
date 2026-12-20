@@ -61,6 +61,7 @@ type App struct {
 	autoScanner         *services.AutoScanner
 	metadataExtractor   *services.MetadataExtractor
 	jsPluginManager     *jsplugin.Manager
+	jsPluginHandler     *handlers.JSPluginHandler
 	sourceMetrics       *source.SourceMetrics
 	sourceOrchestrator  *source.SourceOrchestrator
 	metadataRefresher   *services.MetadataRefresher
@@ -105,6 +106,9 @@ func (a *App) Close() error {
 	}
 	if a.hlsTranscodeService != nil {
 		a.hlsTranscodeService.Close()
+	}
+	if a.jsPluginHandler != nil {
+		a.jsPluginHandler.CloseInstallJobs()
 	}
 	// 关闭 JS 插件管理器（健康检查 + 热更新 + 所有服务）
 	if a.jsPluginManager != nil {

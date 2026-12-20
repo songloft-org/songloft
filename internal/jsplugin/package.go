@@ -3,6 +3,7 @@ package jsplugin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -10,9 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"songloft/internal/database"
 	"songloft/internal/httputil"
 )
 
@@ -37,6 +40,7 @@ type PackageManager struct {
 	pluginsDir string // data/jsplugins/ 存放 zip 的目录
 	dataDir    string // 插件数据目录（static 解压位置）
 	repo       Repository
+	writeMu    sync.Mutex
 }
 
 // NewPackageManager 构造函数
@@ -85,6 +89,11 @@ func (pm *PackageManager) InstallFromUpload(zipData []byte) (*JSPlugin, bool, er
 
 // InstallFromUploadWithOptions 同 InstallFromUpload，但可指定冲突处理策略。
 func (pm *PackageManager) InstallFromUploadWithOptions(zipData []byte, opts InstallOptions) (*JSPlugin, bool, error) {
+	return pm.InstallFromUploadContext(context.Background(), zipData, opts)
+}
+
+// InstallFromUploadContext 安装插件，可在任务超时或服务关闭时中止安装。
+func (pm *PackageManager) InstallFromUploadContext(ctx context.Context, zipData []byte, opts InstallOptions) (*JSPlugin, bool, error) {
 	// [1] 解析 plugin.json
 	manifest, err := readPluginManifestFromZip(zipData)
 	if err != nil {
@@ -102,9 +111,17 @@ func (pm *PackageManager) InstallFromUploadWithOptions(zipData []byte, opts Inst
 	}
 
 	// [4] 检查 entryPath 是否已存在：存在则走更新路径，作为手动更新
-	ctx := context.Background()
+	pm.writeMu.Lock()
+	defer pm.writeMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+
 	existing, err := pm.repo.GetByEntryPath(ctx, manifest.EntryPath)
-	if err == nil && existing != nil {
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return nil, false, fmt.Errorf("check existing plugin: %w", err)
+	}
+	if existing != nil {
 		if opts.RejectIdentityConflict {
 			existingID := PluginIdentity(existing.Author, existing.UpdateURL)
 			incomingID := PluginIdentity(manifest.Author, manifest.UpdateURL)
@@ -119,7 +136,7 @@ func (pm *PackageManager) InstallFromUploadWithOptions(zipData []byte, opts Inst
 				}
 			}
 		}
-		updated, updErr := pm.Update(existing.ID, zipData)
+		updated, updErr := pm.update(ctx, existing, zipData)
 		if updErr != nil {
 			return nil, false, updErr
 		}
@@ -147,32 +164,7 @@ func (pm *PackageManager) InstallFromUploadWithOptions(zipData []byte, opts Inst
 		return nil, false, fmt.Errorf("%w: zipHash declared=%s actual=%s", ErrManifestHashMismatch, manifest.ZipHash, zipHash)
 	}
 
-	// [7] 确保 pluginsDir 存在
-	if err := os.MkdirAll(pm.pluginsDir, 0o755); err != nil {
-		return nil, false, fmt.Errorf("create plugins dir: %w", err)
-	}
-
-	// [8] 保存 ZIP 到 pluginsDir
 	zipFileName := manifest.EntryPath + ".jsplugin.zip"
-	zipFilePath := filepath.Join(pm.pluginsDir, zipFileName)
-	if err := os.WriteFile(zipFilePath, zipData, 0o644); err != nil {
-		return nil, false, fmt.Errorf("write zip file: %w", err)
-	}
-
-	// [9] 获取文件修改时间
-	info, err := os.Stat(zipFilePath)
-	if err != nil {
-		return nil, false, fmt.Errorf("stat zip file: %w", err)
-	}
-	fileModTime := info.ModTime().Format(time.RFC3339)
-
-	// [10] 解压 static/ 到 dataDir
-	staticDir := filepath.Join(pm.dataDir, manifest.EntryPath, "static")
-	if err := extractStaticFromZip(zipData, staticDir); err != nil {
-		slog.Warn("extract static files failed (non-fatal)", "plugin", manifest.EntryPath, "error", err)
-	}
-
-	// [11] 构建 JSPlugin 对象
 	plugin := &JSPlugin{
 		Name:           manifest.Name,
 		Version:        manifest.Version,
@@ -193,15 +185,11 @@ func (pm *PackageManager) InstallFromUploadWithOptions(zipData []byte, opts Inst
 		Status:         JSPluginStatusActive,
 		ZipHash:        zipHash,
 		EntryHash:      entryHash,
-		FileModTime:    fileModTime,
 		FilePath:       zipFileName,
 	}
 
-	// [12] 写入数据库
-	if err := pm.repo.Create(ctx, plugin); err != nil {
-		// 回滚：删除已保存的 ZIP 文件
-		_ = os.Remove(zipFilePath)
-		return nil, false, fmt.Errorf("create plugin record: %w", err)
+	if err := pm.commitPluginPackage(ctx, plugin, zipData, pm.repo.Create); err != nil {
+		return nil, false, fmt.Errorf("install plugin: %w", err)
 	}
 
 	slog.Info("plugin installed", "entryPath", plugin.EntryPath, "version", plugin.Version)
@@ -220,14 +208,18 @@ func (pm *PackageManager) InstallFromFile(zipPath string) (*JSPlugin, bool, erro
 // Update 更新已有插件
 // 流程：解析新 ZIP → 验证 → 覆盖旧 ZIP → 更新数据库
 func (pm *PackageManager) Update(pluginID int64, zipData []byte) (*JSPlugin, error) {
-	ctx := context.Background()
+	pm.writeMu.Lock()
+	defer pm.writeMu.Unlock()
 
-	// [1] 获取已有插件
+	ctx := context.Background()
 	existing, err := pm.repo.GetByID(ctx, pluginID)
 	if err != nil {
 		return nil, fmt.Errorf("get plugin by id %d: %w", pluginID, err)
 	}
+	return pm.update(ctx, existing, zipData)
+}
 
+func (pm *PackageManager) update(ctx context.Context, existing *JSPlugin, zipData []byte) (*JSPlugin, error) {
 	// [2] 解析新 ZIP 中的 plugin.json
 	manifest, err := readPluginManifestFromZip(zipData)
 	if err != nil {
@@ -268,28 +260,6 @@ func (pm *PackageManager) Update(pluginID int64, zipData []byte) (*JSPlugin, err
 		return nil, fmt.Errorf("%w: zipHash declared=%s actual=%s", ErrManifestHashMismatch, manifest.ZipHash, zipHash)
 	}
 
-	// [7] 覆盖旧 ZIP 文件
-	zipFilePath := filepath.Join(pm.pluginsDir, existing.FilePath)
-	if err := os.WriteFile(zipFilePath, zipData, 0o644); err != nil {
-		return nil, fmt.Errorf("write zip file: %w", err)
-	}
-
-	// [8] 获取文件修改时间
-	info, err := os.Stat(zipFilePath)
-	if err != nil {
-		return nil, fmt.Errorf("stat zip file: %w", err)
-	}
-	fileModTime := info.ModTime().Format(time.RFC3339)
-
-	// [9] 重新解压 static/
-	staticDir := filepath.Join(pm.dataDir, existing.EntryPath, "static")
-	// 清理旧的 static 目录
-	_ = os.RemoveAll(staticDir)
-	if err := extractStaticFromZip(zipData, staticDir); err != nil {
-		slog.Warn("extract static files failed (non-fatal)", "plugin", existing.EntryPath, "error", err)
-	}
-
-	// [10] 更新数据库记录
 	existing.Name = manifest.Name
 	existing.Version = manifest.Version
 	existing.Description = manifest.Description
@@ -307,10 +277,8 @@ func (pm *PackageManager) Update(pluginID int64, zipData []byte) (*JSPlugin, err
 	existing.DownloadURL = manifest.DownloadURL
 	existing.ZipHash = zipHash
 	existing.EntryHash = entryHash
-	existing.FileModTime = fileModTime
-
-	if err := pm.repo.Update(ctx, existing); err != nil {
-		return nil, fmt.Errorf("update plugin record: %w", err)
+	if err := pm.commitPluginPackage(ctx, existing, zipData, pm.repo.Update); err != nil {
+		return nil, fmt.Errorf("update plugin: %w", err)
 	}
 
 	slog.Info("plugin updated", "entryPath", existing.EntryPath, "version", existing.Version)
@@ -320,6 +288,9 @@ func (pm *PackageManager) Update(pluginID int64, zipData []byte) (*JSPlugin, err
 // Uninstall 卸载插件（删除 ZIP + 数据库记录，可选保留数据目录）
 // keepData=true 时仅删除 ZIP 和 DB 记录，保留插件数据目录
 func (pm *PackageManager) Uninstall(pluginID int64, keepData bool) error {
+	pm.writeMu.Lock()
+	defer pm.writeMu.Unlock()
+
 	ctx := context.Background()
 
 	// [1] 获取插件信息

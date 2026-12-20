@@ -10,6 +10,11 @@
 
 ## 条目
 
+### 用断线和入库失败分别验证插件安装
+
+- [songloft-org/songloft#646](https://github.com/songloft-org/songloft/issues/646) 在基线 `e79f6f1` 上用慢速 HTTP 下载复现了客户端断线后上游取消。下载阶段尚未写盘。用真实 SQLite 触发器拒绝写入时，新装留下静态文件，更新则留下新版 ZIP 和静态文件、旧版数据库记录。Seen 1× (2026-12-20)。
+- 后台安装的回归在服务端受理后丢弃提交响应，再用相同请求 ID 查回任务并核对上游只下载一次。安装包回归分别注入 INSERT 和 UPDATE 失败，并检查 ZIP、静态文件、数据库版本及暂存目录。
+
 ### 插件下载要用受保护的附件路由验证
 
 - [songloft-org/songloft#642](https://github.com/songloft-org/songloft/issues/642) 的基线 `441032b` 把页面 URL 中的访问令牌放进 localStorage。真实临时后端的附件路由在只有浏览器凭据的请求中返回 401，携带页面 Bearer Token 后返回 200。保存文件沿用 WebView 同源 Cookie，并且只给同源 Songloft API 补页面令牌。回归同时检查跨源请求和已带访问令牌的 URL，确认没有附加 Authorization。Seen 1× (2026-12-20)。

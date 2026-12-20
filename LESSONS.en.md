@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Test disconnects and database failures during plugin installation
+
+- For [songloft-org/songloft#646](https://github.com/songloft-org/songloft/issues/646), a slow HTTP download on baseline `e79f6f1` reproduced upstream cancellation when the client disconnected, before package files were written. Real SQLite triggers that rejected writes showed that a failed first install left static files and a failed update left the new ZIP and static files alongside the old database version. Seen 1× (2026-12-20).
+- The background-install regression drops the submission response after acceptance, checks that the same request ID resolves the job, and counts one upstream download. The package regressions inject INSERT and UPDATE failures and check the ZIP, static files, database version, and staging directory.
+
 ### Verify plugin downloads against a protected attachment route
 
 - For [songloft-org/songloft#642](https://github.com/songloft-org/songloft/issues/642), baseline `441032b` moves the page URL's access token into localStorage. The attachment endpoint of a real disposable server returned 401 with browser credentials alone and 200 with the page's bearer token. File saving uses the WebView's same-origin cookies and adds the page token only to same-origin Songloft API requests. The regression also checks that cross-origin requests and URLs that already contain an access token receive no Authorization header. Seen 1× (2026-12-20).
