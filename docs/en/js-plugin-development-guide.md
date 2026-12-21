@@ -1281,6 +1281,27 @@ Native Lynx plugins import `host` from `@songloft/lynx-plugin-sdk` and check `da
 
 The file limit is 8 MiB. Pass a single filename of up to 80 UTF-16 code units as the proposed name. The system dialog lets the user choose the location, such as Downloads on Android or a folder in Files on iOS. The promise resolves to `true` after saving, resolves to `false` on cancellation, and rejects on download or save errors.
 
+#### Pasting clipboard text
+
+HTML plugins running in Flutter and Lynx on Android or iOS can fill an input with `host.readClipboard()`. Check for the `plugin.readClipboard` capability when the page loads, then call the method directly from the tap handler. The host asks the user to paste into the current plugin, and the operating system may also request permission. An empty clipboard, unavailable text, cancellation, or denied permission resolves to `null`. Older clients can use the input field's long-press paste menu, and browsers can use their own clipboard API.
+
+```ts
+import { host } from '@songloft/client-sdk';
+
+const canPaste = host.isAvailable() &&
+  (await host.getInfo()).capabilities.includes('plugin.readClipboard');
+
+pasteButton.hidden = !canPaste;
+pasteButton.addEventListener('click', async () => {
+  const text = await host.readClipboard();
+  if (text !== null) urlInput.value = text;
+});
+```
+
+Plugins using `window.SongloftPlugin.host` directly should also check `typeof host.readClipboard === 'function'` before showing the button to account for the injected script's version.
+
+For native Lynx plugins, import `host` and `invokeHost` from `@songloft/lynx-plugin-sdk`. Check `data.capabilities` from `await invokeHost('host', 'getInfo')` for `plugin.readClipboard`. On Android and iOS, call `await host.readClipboard()` in a tap handler. It returns text after confirmation or `null` on cancellation or when text is unavailable.
+
 ### Reuse the host player bar, fullscreen player, and queue
 
 Lynx and Flutter hosts report `player.playerBar`, `player.openPlayer`, and `player.openQueue` through `host.getInfo`. Add `static/songloft-ui.json` to the plugin package with `{"ui":{"playerBar":"host"}}` to reserve space for the host mini player when a song is loaded. The bar is hidden by default.

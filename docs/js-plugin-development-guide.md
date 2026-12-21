@@ -1279,6 +1279,27 @@ HTML 插件通过 `host.getInfo()` 检查能力。支持绝对或相对于当前
 
 文件上限为 8 MiB。传入单个文件名（最多 80 个 UTF-16 代码单元），作为系统保存对话框的建议名称。用户在对话框选择保存位置，例如 Android 的「下载」或 iOS「文件」中的目录。保存成功返回 `true`，取消返回 `false`，下载或保存失败时 Promise 拒绝。
 
+#### 从剪贴板粘贴文本
+
+Flutter 和 Lynx 的 Android/iOS HTML 插件可以用 `host.readClipboard()` 将剪贴板文本填入输入框。页面初始化时检查 `plugin.readClipboard` 能力，在点击回调中直接请求读取。宿主会询问是否将文字粘贴到当前插件，系统也可能请求授权。剪贴板为空、没有可用文本、取消或权限被拒绝时，返回 `null`。旧客户端可继续使用输入框的长按粘贴，浏览器可使用自身的剪贴板 API。
+
+```ts
+import { host } from '@songloft/client-sdk';
+
+const canPaste = host.isAvailable() &&
+  (await host.getInfo()).capabilities.includes('plugin.readClipboard');
+
+pasteButton.hidden = !canPaste;
+pasteButton.addEventListener('click', async () => {
+  const text = await host.readClipboard();
+  if (text !== null) urlInput.value = text;
+});
+```
+
+免构建插件使用 `window.SongloftPlugin.host`，在显示按钮前另用 `typeof host.readClipboard === 'function'` 确认服务端注入的脚本已更新。
+
+原生 Lynx 插件从 `@songloft/lynx-plugin-sdk` 导入 `host` 和 `invokeHost`，通过 `await invokeHost('host', 'getInfo')` 检查 `data.capabilities` 是否包含 `plugin.readClipboard`。Android/iOS 上在点按回调中调用 `await host.readClipboard()`，用户确认后返回文字，取消或没有可用文本时返回 `null`。
+
 ### 复用宿主播放栏、播放器和队列
 
 Lynx 和 Flutter 宿主在 `host.getInfo` 中公布 `player.playerBar`、`player.openPlayer` 和 `player.openQueue`。插件可在包内放置 `static/songloft-ui.json`，内容为 `{"ui":{"playerBar":"host"}}`。声明后，宿主在有当前歌曲时为迷你播放栏预留空间。默认隐藏。

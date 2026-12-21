@@ -560,6 +560,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 - Done right: after user approval, both clients gained independent home display switches stored locally per server and account. Identification uses built-in IDs plus `built_in`; membership and labels do not change. Tests, actual browser checks and Not run items are recorded in [Flutter](clients/player-flutter/docs/en/issue-532.md) and [Lynx](clients/player-lynx/docs/en/project/issue-532.md), bound to their worktrees without claiming native-device or released-version validation.
 - Seen 1× (2026-10-21). Status: lesson; implementation and validation complete. Commit, CI and version status follow the #532 reply and delivery validation record.
 
+### Bind clipboard approval to the plugin page that requested it
+
+- For [songloft-org/songloft#647](https://github.com/songloft-org/songloft/issues/647), the shared bridge regression failed on the old script because it lacked `host.readClipboard`. New tests cover calls without a tap, older WebViews without `navigator.userActivation`, unique markers for separate documents, and withholding text when the requesting page is no longer active.
+- The host reads the clipboard after user approval. Lynx checks the requesting document when delivering its reply because the WebView can navigate while delivery is queued. Older WebViews accept a trusted click while it is being dispatched. Seen 1× (2026-12-21).
+
 ### Cover the public plugin SDK entry points for new host methods
 
 - Scope is [songloft-org/songloft#599](https://github.com/songloft-org/songloft/issues/599), with parent baseline `2b7fa6d` and toolchain baseline `841bf8e`.

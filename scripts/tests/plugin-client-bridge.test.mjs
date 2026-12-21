@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../../internal/jsplugin/assets/common.js', import.meta.url), 'utf8');
 
-function page(platform, fetchRequest = fetch, handleFlutter = () => ({ ok: true, data: 12 })) {
+function page(platform, fetchRequest = fetch, handleFlutter = () => ({ ok: true, data: 12 }), activation = {}) {
   const handlers = new Map(), timers = new Map(), sent = [];
   const element = { setAttribute() {}, getAttribute() { return 'light'; }, removeAttribute() {},
     classList: { add() {}, remove() {} }, style: { setProperty() {}, removeProperty() {} } };
@@ -22,7 +22,8 @@ function page(platform, fetchRequest = fetch, handleFlutter = () => ({ ok: true,
   } };
   runInNewContext(source, { window,
     document: { get baseURI() { return window.location.href; }, documentElement: element, readyState: 'complete', dispatchEvent() {}, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} },
-    localStorage: { getItem() {}, setItem() {} }, URL, URLSearchParams, AbortController, Blob, console,
+    localStorage: { getItem() {}, setItem() {} }, URL, URLSearchParams, AbortController, Blob, console, crypto,
+    navigator: { userActivation: activation },
     FileReader: class {
       async readAsDataURL(blob) {
         this.result = 'data:;base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64');
@@ -34,6 +35,8 @@ function page(platform, fetchRequest = fetch, handleFlutter = () => ({ ok: true,
     clearTimeout: id => timers.delete(id), fetch: fetchRequest,
   });
   return { api: window.SongloftPlugin, location: window.location, sent, timers,
+    clipboardDocumentToken: () => window.__songloftClipboardDocument,
+    click: event => handlers.get('click')?.(event),
     reply: (message, from = window.parent) => handlers.get('message')({ data: message, source: from }) };
 }
 
@@ -87,6 +90,51 @@ test('Flutter callHandler transport continues to unwrap the existing envelope', 
   const p = page('flutter');
   assert.equal(await p.api.player.getState(), 12);
   assert.equal(p.sent[0].ns, 'player');
+});
+
+test('clipboard reads require a page gesture and return only text from the native host', async () => {
+  const activation = { isActive: false };
+  let reply = { ok: true, data: ' https://example.com/share\n' };
+  const p = page('flutter', fetch, () => reply, activation);
+  assert.equal(await p.api.host.readClipboard(), null);
+  assert.equal(p.sent.length, 0);
+  activation.isActive = true;
+  assert.equal(await p.api.host.readClipboard(), reply.data);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.sent[0])), { ns: 'plugin', method: 'readClipboard', params: null });
+  for (reply of [{ ok: true, data: '' }, { ok: true, data: { text: 'clipboard' } }, { ok: false, error: 'unavailable' }]) {
+    assert.equal(await p.api.host.readClipboard(), null);
+  }
+  const iframe = page('iframe', fetch, undefined, activation);
+  assert.equal(await iframe.api.host.readClipboard(), null);
+  assert.equal(iframe.sent.length, 0);
+});
+
+test('Lynx clipboard requests identify the sending document', async () => {
+  const first = page('android', fetch, undefined, { isActive: true });
+  const second = page('android', fetch, undefined, { isActive: true });
+  for (const p of [first, second]) {
+    const pending = p.api.host.readClipboard();
+    const req = p.sent[0];
+    assert.equal(req.method, 'readClipboard');
+    assert.match(req.params.documentToken, /^[a-f0-9]{32}$/);
+    assert.equal(req.params.documentToken, p.clipboardDocumentToken());
+    p.reply({ type: 'songloft-host-reply', id: req.id, ok: true, data: null });
+    assert.equal(await pending, null);
+  }
+  assert.notEqual(first.clipboardDocumentToken(), second.clipboardDocumentToken());
+});
+
+test('older WebViews accept only an in-progress trusted click for clipboard reads', async () => {
+  const p = page('flutter', fetch, () => ({ ok: true, data: 'fixture text' }), null);
+  const click = { isTrusted: false, eventPhase: 2 };
+  p.click(click);
+  assert.equal(await p.api.host.readClipboard(), null);
+  click.isTrusted = true;
+  p.click(click);
+  assert.equal(await p.api.host.readClipboard(), 'fixture text');
+  click.eventPhase = 0;
+  assert.equal(await p.api.host.readClipboard(), null);
+  assert.equal(p.sent.length, 1);
 });
 
 test('plugin file saving fetches in the plugin page and reports the system picker result', async () => {

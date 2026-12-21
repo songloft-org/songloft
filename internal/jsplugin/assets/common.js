@@ -596,6 +596,7 @@
     var HOST_HANDLER = 'songloftHost';
     var HOST_CALL_TIMEOUT_MS = 10000;
     var SAVE_FILE_TIMEOUT_MS = 5 * 60 * 1000;
+    var CLIPBOARD_TIMEOUT_MS = 60000;
     var SAVE_FILE_MAX_BYTES = 8 * 1024 * 1024;
 
     // native（Android/iOS/桌面）webview：flutter_inappwebview 提供请求/响应式 callHandler。
@@ -650,7 +651,8 @@
             var timer = setTimeout(function() {
                 delete hostPending[id];
                 reject(new Error('songloft host call timeout: ' + ns + '.' + method));
-            }, ns === 'plugin' && method === 'saveFile' ? SAVE_FILE_TIMEOUT_MS : HOST_CALL_TIMEOUT_MS);
+            }, ns === 'plugin' && method === 'saveFile' ? SAVE_FILE_TIMEOUT_MS :
+                ns === 'plugin' && method === 'readClipboard' ? CLIPBOARD_TIMEOUT_MS : HOST_CALL_TIMEOUT_MS);
             hostPending[id] = { resolve: resolve, reject: reject, timer: timer };
             if (ns === 'player' && method === 'openVideo') {
                 params = Object.assign({}, params, { __songloftReplyAck: true });
@@ -777,13 +779,54 @@
         return invokeHost('plugin', 'saveFile', { filename: filename, base64: base64 });
     }
 
+    var clipboardDocumentToken;
+    var clipboardClick;
+    if (typeof navigator !== 'undefined' && !navigator.userActivation) {
+        // Older WebViews lack UserActivation. Accept their trusted click only
+        // while it is being dispatched, including keyboard-generated clicks.
+        window.addEventListener('click', function(event) {
+            if (!event.isTrusted) return;
+            clipboardClick = event;
+            setTimeout(function() {
+                if (clipboardClick === event) clipboardClick = null;
+            }, 0);
+        }, true);
+    }
+
+    async function readPluginClipboard() {
+        var activation = navigator.userActivation;
+        var activated = activation ? activation.isActive : clipboardClick && clipboardClick.eventPhase !== 0;
+        if ((!isNativeHost() && !isLynxHost()) || document.visibilityState === 'hidden' ||
+            window.parent !== window || !activated) return null;
+        try {
+            var params;
+            if (!isNativeHost()) {
+                if (!clipboardDocumentToken) {
+                    // Lynx replies via WebView eval. Bind the text to this document
+                    // so a navigation during the confirmation cannot receive it.
+                    var token = Array.from(crypto.getRandomValues(new Uint8Array(16)), function(byte) {
+                        return byte.toString(16).padStart(2, '0');
+                    }).join('');
+                    Object.defineProperty(window, '__songloftClipboardDocument', { value: token });
+                    clipboardDocumentToken = token;
+                }
+                params = { documentToken: clipboardDocumentToken };
+            }
+            var text = await invokeHost('plugin', 'readClipboard', params);
+            return typeof text === 'string' && text.length ? text : null;
+        } catch (error) {
+            return null;
+        }
+    }
+
     var host = {
         isAvailable: isHostAvailable,
         getInfo: function() { return invokeHost('host', 'getInfo'); },
         openExternalUrl: function(url) {
             return invokeHost('plugin', 'openUrl', { url: url }).then(function() {});
         },
-        saveFile: savePluginFile
+        saveFile: savePluginFile,
+        readClipboard: readPluginClipboard
     };
 
     var player = {
