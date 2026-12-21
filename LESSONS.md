@@ -10,6 +10,11 @@
 
 ## 条目
 
+### Windows Bundle 解压 ZIP 时显式选择系统 tar.exe
+
+- songloft-org/songloft `1fbf0a4` 的 [Flutter 构建](https://github.com/songloft-org/songloft/actions/runs/50813226253/job/156816482499) 报 `spawnSync unzip ENOENT`，[Lynx 构建](https://github.com/songloft-org/songloft/actions/runs/50812668602/job/156816718374) 报归档不安全。在没有 unzip 的模拟环境中，同一个正常 ZIP 复现了两种报错。Seen 1× (2026-12-21)。
+- Windows 上用系统目录中的 bsdtar 列出条目、校验路径后再解压，例如 `tar.exe -tf asset.zip` 和 `tar.exe -xf asset.zip -C staging`。Git Bash 的 PATH 可能优先找到 GNU tar。单独报告命令失败，避免误判为路径非法。
+
 ### 用断线和入库失败分别验证插件安装
 
 - [songloft-org/songloft#646](https://github.com/songloft-org/songloft/issues/646) 在基线 `e79f6f1` 上用慢速 HTTP 下载复现了客户端断线后上游取消。下载阶段尚未写盘。用真实 SQLite 触发器拒绝写入时，新装留下静态文件，更新则留下新版 ZIP 和静态文件、旧版数据库记录。Seen 1× (2026-12-20)。

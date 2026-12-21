@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Select the system tar.exe explicitly for Windows Bundle ZIP files
+
+- On songloft-org/songloft `1fbf0a4`, the [Flutter build](https://github.com/songloft-org/songloft/actions/runs/50813226253/job/156816482499) reported `spawnSync unzip ENOENT` and the [Lynx build](https://github.com/songloft-org/songloft/actions/runs/50812668602/job/156816718374) reported an unsafe archive. The same valid ZIP reproduced both errors in a simulated environment without unzip. Seen 1× (2026-12-21).
+- Use bsdtar from the Windows system directory to list entries, validate paths, then extract with commands such as `tar.exe -tf asset.zip` and `tar.exe -xf asset.zip -C staging`. Git Bash may put GNU tar first on PATH. Report command failures separately from invalid paths.
+
 ### Test disconnects and database failures during plugin installation
 
 - For [songloft-org/songloft#646](https://github.com/songloft-org/songloft/issues/646), a slow HTTP download on baseline `e79f6f1` reproduced upstream cancellation when the client disconnected, before package files were written. Real SQLite triggers that rejected writes showed that a failed first install left static files and a failed update left the new ZIP and static files alongside the old database version. Seen 1× (2026-12-20).

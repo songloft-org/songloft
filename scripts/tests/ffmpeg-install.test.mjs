@@ -17,8 +17,14 @@ async function installFixture(t, target, files) {
     await mkdir(join(input, name, '..'), { recursive: true })
     await writeFile(join(input, name), content)
   }
-  const archive = 'asset.tar.gz'
-  execFileSync('tar', ['-czf', join(root, archive), '-C', input, '.'])
+  const zip = target.startsWith('windows-')
+  const archive = zip ? 'asset.zip' : 'asset.tar.gz'
+  if (zip && process.platform !== 'win32') {
+    execFileSync('zip', ['-qr', join(root, archive), '.'], { cwd: input })
+  } else {
+    const tar = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar'
+    execFileSync(tar, [zip ? '-acf' : '-czf', archive, '-C', input, '.'], { cwd: root })
+  }
   const bytes = await readFile(join(root, archive))
   const manifest = join(root, 'ffmpeg-resolution.json')
   await writeFile(manifest, JSON.stringify({ assets: [{
@@ -60,4 +66,15 @@ test('stages a complete iOS link package and rejects the old library-only asset'
   const old = await installFixture(t, 'ios-arm64', { 'ffmpeg-root/framework/libavformat.a': 'archive' })
   assert.notEqual(old.install.status, 0)
   assert.match(old.install.stderr, /must contain one libsongloft_ffmpeg/)
+})
+
+test('stages both Windows tools from a nested ZIP', async (t) => {
+  const { install, output } = await installFixture(t, 'windows-x86_64', {
+    'ffmpeg-root/bin/ffmpeg.exe': 'ffmpeg',
+    'ffmpeg-root/bin/ffprobe.exe': 'ffprobe',
+  })
+  assert.equal(install.status, 0, install.stderr)
+  for (const tool of ['ffmpeg', 'ffprobe']) {
+    assert.equal(await readFile(join(output, tool + '.exe'), 'utf8'), tool)
+  }
 })

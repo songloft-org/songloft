@@ -21,11 +21,6 @@ function run(command, args, options = {}) {
   return result.stdout
 }
 
-function archiveEntries(archive) {
-  if (archive.endsWith('.zip')) return run('unzip', ['-Z1', archive]).split(/\r?\n/).filter(Boolean)
-  return run('tar', ['-tzf', archive]).split(/\r?\n/).filter(Boolean)
-}
-
 function safeEntries(entries) {
   return entries.every((entry) => {
     const normalized = entry.replaceAll('\\', '/')
@@ -58,12 +53,17 @@ const archive = resolve(asset.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(ass
   : join(dirname(resolutionPath), asset.path))
 const content = await readFile(archive)
 if (content.length !== asset.size || sha256(content) !== asset.sha256) throw new Error(`FFmpeg asset digest mismatch for ${target}`)
-const entries = archiveEntries(archive)
+// Windows ships bsdtar with ZIP support. Git Bash may put GNU tar first on PATH.
+const windows = process.platform === 'win32'
+const tar = windows ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar'
+const unzip = !windows && archive.endsWith('.zip')
+const listing = unzip ? run('unzip', ['-Z1', archive]) : run(tar, ['-tf', archive])
+const entries = listing.split(/\r?\n/).filter(Boolean)
 if (!safeEntries(entries)) throw new Error('FFmpeg archive contains an unsafe path')
 const staging = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), 'songloft-ffmpeg-'))
 try {
-  if (archive.endsWith('.zip')) run('unzip', ['-q', archive, '-d', staging])
-  else run('tar', ['-xzf', archive, '-C', staging])
+  if (unzip) run('unzip', ['-q', archive, '-d', staging])
+  else run(tar, ['-xf', archive, '-C', staging])
   const files = await findFiles(staging)
   await mkdir(output, { recursive: true })
   if (target === 'ios-arm64') {

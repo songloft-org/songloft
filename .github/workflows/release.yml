@@ -460,7 +460,14 @@ jobs:
           cache: true
 
       - name: Download Go dependencies
-        run: go mod download
+        shell: bash
+        run: |
+          for delay in 5 15; do
+            if go mod download; then exit 0; fi
+            echo "::warning::Go dependency download failed, retrying in $delay seconds"
+            sleep "$delay"
+          done
+          go mod download
 
       - name: Install UPX
         if: matrix.goos != 'android'
