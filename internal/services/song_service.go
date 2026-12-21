@@ -2134,10 +2134,7 @@ func (s *SongService) renameLocalSongFile(ctx context.Context, song *models.Song
 	// artist 由前端按 " & " 拼好写入 DB，与 JoinDisplayArtists 一致。
 	if a := sanitizePathComponent(song.Artist); a != "" {
 		a = strings.ReplaceAll(a, "/", "_")
-		base = a + " - " + base
-		if len(base) > maxComponentLen {
-			base = base[:maxComponentLen]
-		}
+		base = truncatePathComponent(a+" - "+base, maxComponentLen)
 	}
 
 	oldPath := song.FilePath
