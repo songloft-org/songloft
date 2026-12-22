@@ -1,7 +1,9 @@
 package services
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"songloft/internal/models"
 )
@@ -136,5 +138,29 @@ func TestSanitizePathComponent(t *testing.T) {
 				t.Errorf("sanitizePathComponent(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSanitizePathComponentLongUTF8(t *testing.T) {
+	longCJK := strings.Repeat("夜曲", 40)
+	got := sanitizePathComponent(longCJK)
+	if !utf8.ValidString(got) {
+		t.Fatalf("sanitizePathComponent produced invalid UTF-8: %x", got)
+	}
+	if len(got) > maxComponentLen {
+		t.Fatalf("len(got) = %d, exceeds %d", len(got), maxComponentLen)
+	}
+	want := strings.Repeat("夜曲", 33)
+	if got != want {
+		t.Errorf("sanitizePathComponent(longCJK) = %q, want %q", got, want)
+	}
+
+	trailingSep := strings.Repeat("a", 198) + " - " + "夜曲"
+	gotSep := sanitizePathComponent(trailingSep)
+	if !utf8.ValidString(gotSep) {
+		t.Fatalf("sanitizePathComponent produced invalid UTF-8: %x", gotSep)
+	}
+	if gotSep != strings.Repeat("a", 198) {
+		t.Errorf("sanitizePathComponent(trailingSep) = %q, want 198 'a's", gotSep)
 	}
 }

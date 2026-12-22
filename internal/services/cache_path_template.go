@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"songloft/internal/models"
 )
@@ -194,10 +195,21 @@ func sanitizePathComponent(s string) string {
 	result := strings.TrimSpace(b.String())
 	result = strings.TrimRight(result, ".-_ ")
 
-	if len(result) > maxComponentLen {
-		result = result[:maxComponentLen]
+	return truncatePathComponent(result, maxComponentLen)
+}
+
+func truncatePathComponent(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
 	}
-	return result
+	for i := 0; i < len(s); {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		if i+size > maxBytes {
+			return strings.TrimRight(s[:i], ".-_ ")
+		}
+		i += size
+	}
+	return s
 }
 
 func isUnsafeChar(r rune) bool {
