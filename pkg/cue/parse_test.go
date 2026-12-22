@@ -244,6 +244,31 @@ func TestParseNoTracks(t *testing.T) {
 	}
 }
 
+func TestParseTabDelimited(t *testing.T) {
+	content := "REM\tGENRE\tJazz\n" +
+		"REM\tDATE\t1999\n" +
+		"TITLE\t\"Tab Album\"\n" +
+		"PERFORMER\t\"Tab Artist\"\n" +
+		"FILE\t\"My Album.flac\"\tWAVE\n" +
+		"\tTRACK\t01\tAUDIO\n" +
+		"\t\tTITLE\t\"First Track\"\n" +
+		"\t\tINDEX\t01\t00:00:00\n"
+
+	sheet, err := Parse(content)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	if sheet.Genre != "Jazz" || sheet.Date != "1999" || sheet.Title != "Tab Album" || sheet.Performer != "Tab Artist" {
+		t.Fatalf("unexpected sheet metadata: %+v", sheet)
+	}
+	if len(sheet.Files) != 1 || sheet.Files[0].Filename != "My Album.flac" || sheet.Files[0].FileType != "WAVE" {
+		t.Fatalf("unexpected file entry: %+v", sheet.Files)
+	}
+	if len(sheet.Files[0].Tracks) != 1 || sheet.Files[0].Tracks[0].Title != "First Track" {
+		t.Fatalf("unexpected tracks: %+v", sheet.Files[0].Tracks)
+	}
+}
+
 func TestCueTimeToSeconds(t *testing.T) {
 	tests := []struct {
 		time     CUETime

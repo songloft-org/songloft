@@ -130,7 +130,7 @@ func continuesTrack(content string) bool {
 }
 
 func splitCommand(line string) (cmd, rest string) {
-	i := strings.IndexByte(line, ' ')
+	i := strings.IndexAny(line, " \t")
 	if i < 0 {
 		return strings.ToUpper(line), ""
 	}
@@ -150,7 +150,7 @@ func parseREM(sheet *CUESheet, rest string) {
 
 func parseFileCommand(rest string) CUEFile {
 	f := CUEFile{}
-	if idx := strings.LastIndexByte(rest, ' '); idx > 0 {
+	if idx := strings.LastIndexAny(rest, " \t"); idx > 0 {
 		f.Filename = unquote(strings.TrimSpace(rest[:idx]))
 		f.FileType = strings.ToUpper(strings.TrimSpace(rest[idx+1:]))
 	} else {
