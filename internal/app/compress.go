@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/andybalholm/brotli"
@@ -125,13 +126,13 @@ func (pfs *precompressedFS) serve(w http.ResponseWriter, r *http.Request, filePa
 	w.Header().Set("Content-Type", entry.mimeType)
 
 	accept := r.Header.Get("Accept-Encoding")
-	if strings.Contains(accept, "br") && len(entry.br) > 0 {
+	if acceptsEncoding(accept, "br") && len(entry.br) > 0 {
 		w.Header().Set("Content-Encoding", "br")
 		w.Header().Set("Content-Length", fmt.Sprintf("%d", len(entry.br)))
 		w.Write(entry.br)
 		return true
 	}
-	if strings.Contains(accept, "gzip") && len(entry.gz) > 0 {
+	if acceptsEncoding(accept, "gzip") && len(entry.gz) > 0 {
 		w.Header().Set("Content-Encoding", "gzip")
 		w.Header().Set("Content-Length", fmt.Sprintf("%d", len(entry.gz)))
 		w.Write(entry.gz)
@@ -150,6 +151,35 @@ func (pfs *precompressedFS) serve(w http.ResponseWriter, r *http.Request, filePa
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(raw)))
 	w.Write(raw)
 	return true
+}
+
+func acceptsEncoding(header, target string) bool {
+	for _, part := range strings.Split(header, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		segments := strings.Split(part, ";")
+		coding := strings.TrimSpace(segments[0])
+		if !strings.EqualFold(coding, target) {
+			continue
+		}
+		allowed := true
+		for _, param := range segments[1:] {
+			k, v, ok := strings.Cut(param, "=")
+			if !ok || !strings.EqualFold(strings.TrimSpace(k), "q") {
+				continue
+			}
+			q, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			if err != nil || q <= 0 {
+				allowed = false
+			}
+		}
+		if allowed {
+			return true
+		}
+	}
+	return false
 }
 
 func formatBytes(b int64) string {

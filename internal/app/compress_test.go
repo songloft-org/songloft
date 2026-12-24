@@ -101,6 +101,33 @@ func TestPrecompressedFSOriginalEntry(t *testing.T) {
 			}
 		})
 	}
+
+	cases := []struct {
+		name   string
+		header string
+		want   string
+	}{
+		{name: "br rejected with q=0 falls back to gzip", header: "br;q=0, gzip", want: "gzip"},
+		{name: "both rejected falls back to raw", header: "br;q=0.0, gzip;q=0", want: ""},
+		{name: "substring does not match br", header: "brotli", want: ""},
+		{name: "case insensitive token", header: "BR, deflate", want: "br"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/xxx/equalizer.js", nil)
+			req.Header.Set("Accept-Encoding", tc.header)
+			rec := httptest.NewRecorder()
+			if !pfs.serve(rec, req, "equalizer.js") {
+				t.Fatal("original entry was not served")
+			}
+			if got := rec.Header().Get("Content-Encoding"); got != tc.want {
+				t.Errorf("Content-Encoding = %q, want %q", got, tc.want)
+			}
+			if got := readStaticResponse(t, rec); !bytes.Equal(got, raw) {
+				t.Errorf("body = %q, want original file %q", got, raw)
+			}
+		})
+	}
 }
 
 func readStaticResponse(t *testing.T, rec *httptest.ResponseRecorder) []byte {
