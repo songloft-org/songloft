@@ -841,7 +841,17 @@ songloft.net._makeTCPSocket = function(info, listenerState) {
                 socketId: socketId, data: payload, writeTimeout: opts.writeTimeoutMs || 0
             }));
         },
-        onData: function(handler) { state._dataHandler = handler; },
+        onData: function(handler) {
+            state._dataHandler = handler;
+            // 出站连接由插件显式开始读：connect 到 onData 之间隔着一次 bridge 往返，
+            // 宿主抢跑会丢掉这段时间到达的数据。入站连接由宿主在交付后启动。
+            if (!state.listenerState && !state._readStarted) {
+                state._readStarted = true;
+                __callBridge('net.tcpStartRead', JSON.stringify({socketId: socketId})).catch(function(error) {
+                    console.error('TCP onData start failed:', error);
+                });
+            }
+        },
         onClose: function(handler) { state._closeHandler = handler; },
         close: async function() {
             if (state.closed) return;

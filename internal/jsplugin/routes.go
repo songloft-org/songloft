@@ -852,7 +852,21 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 	// 流式响应：handler 已经返回（插件 worker 已释放，不会被调用超时掐断），
 	// 宿主保留 ResponseWriter 等插件在别处写完，直到 end()/abort()/客户端断开。
 	if respData.Stream != nil && respData.Stream.StreamID != "" {
-		if stream == nil || !stream.opened.Load() {
+		if stream == nil {
+			writeJSONError(w, http.StatusServiceUnavailable, "stream unavailable",
+				"response stream was not opened (quota exceeded or bridge unavailable)")
+			return
+		}
+		// handler 可以立即返回句柄：createStream 的 streamOpen 是异步 bridge 往返，
+		// 这里等它落定（成功或失败）再决定接管还是回 503。
+		if !stream.opened.Load() && stream.openDone != nil {
+			select {
+			case <-stream.openDone:
+			case <-time.After(responseStreamOpenWait):
+			case <-r.Context().Done():
+			}
+		}
+		if !stream.opened.Load() {
 			writeJSONError(w, http.StatusServiceUnavailable, "stream unavailable",
 				"response stream was not opened (quota exceeded or bridge unavailable)")
 			return

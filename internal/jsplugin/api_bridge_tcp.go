@@ -26,6 +26,9 @@ const (
 	// maxTCPSendBytes 单次 send() 的 payload 上限，防止插件一次性把巨型缓冲塞过桥。
 	maxTCPSendBytes    = 1 << 20
 	maxTCPWriteTimeout = 60 * time.Second
+	// tcpOutboundReadStartDelay 出站连接等插件注册 onData 的兜底上限。只 send
+	// 不注册 onData 的插件靠它开始读，否则对端会被 TCP 流控阻塞。
+	tcpOutboundReadStartDelay = time.Second
 )
 
 // managedTCPSocket 跟踪插件发起或接受的 TCP 连接。
@@ -38,7 +41,9 @@ type managedTCPSocket struct {
 	sendMu    sync.Mutex
 	closeMu   sync.Once
 	startRead sync.Once
-	parent    *managedTCPListener
+	// startReadTimer 出站连接的兜底启动定时器，onData 注册或关闭时提前停掉。
+	startReadTimer *time.Timer
+	parent         *managedTCPListener
 	// dropped 记录因无法投递而丢弃的入站字节数，随 tcp_close 事件告知插件。
 	dropped atomic.Int64
 }
@@ -144,10 +149,15 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 		cancel: cancel,
 		done:   make(chan struct{}),
 	}
+	// 出站连接等插件注册 onData 再开始读：connect 到 onData 之间隔着一次 bridge
+	// 往返，抢跑会丢掉这段时间到达的数据。兜底延迟启动，兼容只 send 不注册
+	// onData 的插件（否则对端会被 TCP 流控阻塞）。定时器必须在发布到共享表之前
+	// 挂好：closeTCPSocket / netTCPStartRead 无锁读这个字段。
+	sock.startReadTimer = time.AfterFunc(tcpOutboundReadStartDelay, func() {
+		sock.startRead.Do(func() { go h.tcpReadLoop(sock.ctx, sock) })
+	})
 	h.tcpSockets.Store(socketID, sock)
 	h.tcpQuotaMu.Unlock()
-
-	sock.startRead.Do(func() { go h.tcpReadLoop(ctx, sock) })
 
 	slog.Info("jsplugin: TCP socket connected",
 		"plugin", h.service.plugin.EntryPath,
@@ -351,6 +361,9 @@ func (h *BridgeHandler) netTCPStartRead(data string) (string, error) {
 		return "", fmt.Errorf("netTCPStartRead: socket %q not found", params.SocketID)
 	}
 	sock := value.(*managedTCPSocket)
+	if sock.startReadTimer != nil {
+		sock.startReadTimer.Stop()
+	}
 	sock.startRead.Do(func() {
 		go h.tcpReadLoop(sock.ctx, sock)
 	})
@@ -511,6 +524,9 @@ func (h *BridgeHandler) closeTCPSocket(sock *managedTCPSocket) {
 	})
 	sock.cancel()
 	_ = sock.conn.Close()
+	if sock.startReadTimer != nil {
+		sock.startReadTimer.Stop()
+	}
 	sock.startRead.Do(func() { close(sock.done) })
 	<-sock.done
 }

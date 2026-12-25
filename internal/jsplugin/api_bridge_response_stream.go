@@ -24,6 +24,9 @@ const (
 	defaultResponseStreamRespondTimeout = 30 * time.Second
 	// maxResponseStreamWriteBytes 单次 write 的响应体分块上限。
 	maxResponseStreamWriteBytes = 1 << 20
+	// responseStreamOpenWait 路由层等 streamOpen 落定的上限。createStream 的
+	// streamOpen 是异步 bridge 往返，handler 可以立即返回句柄而 open 稍后才完成。
+	responseStreamOpenWait = 5 * time.Second
 )
 
 // managedResponseStream 是 /api/v1/jsplugin/{entry}/* 路由上的一条流式响应。
@@ -36,11 +39,24 @@ type managedResponseStream struct {
 	resp   *managedHTTPResponse
 	opened atomic.Bool
 
+	// openDone 在 streamOpen 落定（成功或失败）时关闭，供路由层等待。
+	openDone chan struct{}
+	openOnce sync.Once
+
 	timerMu sync.Mutex
 	timer   *time.Timer
 
 	openErrMu sync.Mutex
 	openErr   string
+}
+
+// markOpenDone 放行等待 open 落定的路由层，可重复调用。
+func (s *managedResponseStream) markOpenDone() {
+	s.openOnce.Do(func() {
+		if s.openDone != nil {
+			close(s.openDone)
+		}
+	})
 }
 
 // setOpenErr 记录开流失败原因：插件 handler 可能因此抛错并返回普通 500 响应，
@@ -77,6 +93,7 @@ func (h *BridgeHandler) registerPendingResponseStream(id string, w http.Response
 			rc:   http.NewResponseController(w),
 			done: make(chan struct{}),
 		},
+		openDone: make(chan struct{}),
 	}
 	h.responseStreams.Store(id, stream)
 	return stream
@@ -95,6 +112,9 @@ func (h *BridgeHandler) finalizeResponseStream(id string) {
 		return
 	}
 	stream := value.(*managedResponseStream)
+	// 放行路由层：它可能已经拿到句柄在等 open 落定。未 open 的槽位直接丢弃，
+	// 但等待方不能被漏在这里。
+	stream.markOpenDone()
 	if !stream.opened.Load() {
 		h.responseStreams.Delete(id)
 		h.responseStreamMu.Unlock()
@@ -133,6 +153,8 @@ func (h *BridgeHandler) openResponseStream(id string, writeTimeoutMS int) (strin
 		return "", fmt.Errorf("response stream: request %q not found", id)
 	}
 	stream := value.(*managedResponseStream)
+	// 无论成功失败都要放行路由层的等待：它可能已经拿到句柄在等 open 落定。
+	defer stream.markOpenDone()
 	if stream.opened.Load() {
 		h.responseStreamMu.Unlock()
 		return "", fmt.Errorf("response stream: request %q already opened", id)
@@ -189,6 +211,9 @@ func (h *BridgeHandler) closeResponseStream(id, reason string) {
 	if !ok {
 		return
 	}
+	// open 可能还在飞（bridge 已关闭 / 条目已被摘除），放行路由层的等待，
+	// 免得它白等到 responseStreamOpenWait。
+	stream.markOpenDone()
 	stream.stopRespondTimer()
 	stream.resp.finish()
 	h.emitResponseStreamClose(id, reason)
