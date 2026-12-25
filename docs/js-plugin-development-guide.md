@@ -389,9 +389,24 @@ function onDeinit() {
 
 宿主支持 UPnP 事件订阅的 `SUBSCRIBE` / `UNSUBSCRIBE` 扩展 HTTP 方法。插件可在 `onHTTPRequest` 中按 `req.method` 分发，并仅将协议端点列入 `publicPaths`；免 JWT 的端点仍须自行校验访问范围和事件回调地址。OpenAPI 2 不支持这两种方法，因此 Swagger 只在 catch-all 的描述中说明。
 
-需要监听 SSDP 多播时，可使用 `songloft.net.udpBind({address: "0.0.0.0:1900", reuseAddress: true})` 后调用 `udpJoinMulticast(socketId, "239.255.255.250")`。`reuseAddress` 默认关闭，只设置 `SO_REUSEADDR`；同端口其他 socket 也须允许复用，否则仍会失败。旧宿主会忽略该选项。声明 `net` 权限，停用时关闭 socket；活跃 UDP socket 会阻止插件被空闲驱逐。
+需要监听 SSDP 多播时，可使用 `songloft.net.udpBind({address: "0.0.0.0:1900", reuseAddress: true})` 后调用 `udpJoinMulticast(socketId, "239.255.255.250", interfaceAddress)`。`reuseAddress` 默认关闭，只设置 `SO_REUSEADDR`；同端口其他 socket 也须允许复用，否则仍会失败。旧宿主会忽略该选项。`interfaceAddress` 是本机网卡的 IPv4 地址，可传给 `udpJoinMulticast`、`udpLeaveMulticast` 和 `udpSend`，固定组播成员及发送网卡；省略时沿用加入所有可用接口和系统路由的行为。声明 `net` 权限，停用时关闭 socket；活跃 UDP socket 会阻止插件被空闲驱逐。
 
-出站 TCP 连接使用 `songloft.net.tcpConnect(host, port, options?)`，返回带 `send()/onData()/onClose()/close()` 的 socket 句柄，同样需要 `net` 权限。数据接收复用 UDP 的 host event 推送模型；**`data` 是 base64 编码的原始字节**（send 侧 `btoa`、onData 侧 `atob`）：TCP 是字节流，一次读取可能截断在多字节 UTF-8 字符中间，raw string 会被 `json.Marshal` 替换为 U+FFFD 而永久损坏，插件需跨 chunk 累积字节后再解码。TCP 与 UDP 各自独立计每插件 8 个 socket 配额，有活跃 TCP 连接的插件不会被空闲驱逐。典型用途：控制本机 MPD（6600 端口 idle 事件推送）。TCP 和插件 HTTP 共用[出站限制](#plugin-network-restriction)。
+出站 TCP 连接使用 `songloft.net.tcpConnect(host, port, options?)`，返回带 `send()/onData()/onClose()/close()` 的 socket 句柄。`send()` 可接收字节串或 `Uint8Array`，便于转发二进制流。入站连接可使用 `songloft.net.tcpListen("192.168.1.10:8899", onConnection)`，绑定地址必须是具体的本机私网、回环或链路本地 IPv4，不能绑定 `0.0.0.0` 或公网地址。`onConnection` 收到相同的 TCP socket 句柄。回调应在第一次 `await` 前同步注册 `onData` 和 `onClose`，宿主随后开始读取连接。两类 TCP 资源共用每插件 8 个名额，活跃 listener 或连接会阻止插件被空闲驱逐。入站 listener 需要 `net` 权限。
+
+TCP 数据接收使用 host event 推送；**`data` 是 base64 编码的原始字节**（send 侧 `btoa`、onData 侧 `atob`）。TCP 是字节流，一次读取可能截断在多字节 UTF-8 字符中间，直接解码单个 chunk 会损坏文本。插件应跨 chunk 累积字节后再解码。`tcpConnect` 与插件 HTTP 共用[出站限制](#plugin-network-restriction)。
+
+需要实时处理二进制流时，可用 `songloft.command.spawn(program, args, options?)` 启动带管道的长期子进程。`write(Uint8Array)` 将最多 64 KiB 输入送入 stdin，`readStdout()` 每次最多读取 16 KiB，返回 `Uint8Array` 或 EOF 的 `null`。stdout 使用一个有界缓冲区，读端变慢时会向子进程施加背压。读取到 EOF 后再调用 `wait()` 获取退出码和最多 64 KiB 的 stderr 尾部。每插件最多运行 4 个此类进程，卸载插件时宿主会终止进程并关闭管道。该 API 需要 `command` 权限。
+
+```javascript
+const process = await songloft.command.spawn("ffmpeg", ["-i", "pipe:0", "-f", "mp3", "pipe:1"]);
+await process.write(new Uint8Array([0x00, 0x01]));
+await process.closeStdin();
+for (let chunk; (chunk = await process.readStdout()) !== null;) {
+  // consume each binary output chunk before reading the next one
+}
+const result = await process.wait();
+await process.close();
+```
 
 **返回值结构：**
 
@@ -1061,14 +1076,14 @@ globalThis.onHTTPRequest = (req: HTTPRequest) => router.handle(req);
 | `tags.write` | 创建/修改/删除标签、绑定/解绑歌曲 |
 | `tags.*` | 标签读写通配符（一把梭糖） |
 | `inter-plugin` | 插件间通信 |
-| `command` | 执行外部命令/管理可执行文件 |
+| `command` | 执行外部命令（含流式子进程）/管理可执行文件 |
 | `jsenv` | 创建/执行子 JS 沙箱环境 |
 | `fs` | 读写插件数据目录内文件 |
 | `fs:music` | 访问 music_path 音乐目录 |
 | `fs:external` | 访问管理员配置的外部目录 |
 | `websocket` | 使用 `new WebSocket(...)` 主动连接外部服务，或处理入站 `onWebSocket` upgrade |
 | `persistent-storage` | 读写卸载插件后仍保留的持久化存储 |
-| `net` | 使用网络 socket（UDP / 出站 TCP）及可取消的分块 HTTP 请求 |
+| `net` | 使用 UDP、受限地址的入站/出站 TCP 及可取消的分块 HTTP 请求 |
 | `net:insecure-tls` | 允许 `fetch` 带 `X-Fetch-Insecure` 跳过 TLS 证书校验（自签 / 裸 IP 访问的自建设备）。**不被 `net` 覆盖，必须单独声明** |
 | `fs.*` | 文件系统通配符（覆盖 `fs`）；访问曲库或外部目录时，分别声明 `fs:music` 或 `fs:external` |
 

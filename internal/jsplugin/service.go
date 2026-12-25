@@ -658,14 +658,21 @@ func (s *JSService) HasActiveUDPSockets() bool {
 	return hasSocket
 }
 
-// HasActiveTCPSockets 检查插件是否有活跃的出站 TCP 连接。
-// 由 HealthChecker.checkIdle 调用，防止挂着 MPD idle 等长连接的插件被休眠。
+// HasActiveTCPSockets 检查插件是否有活跃的 TCP 连接或 listener。
+// 由 HealthChecker.checkIdle 调用，防止网络服务在空闲时被休眠。
 func (s *JSService) HasActiveTCPSockets() bool {
 	if s.bridgeHandler == nil {
 		return false
 	}
 	hasSocket := false
 	s.bridgeHandler.tcpSockets.Range(func(_, _ any) bool {
+		hasSocket = true
+		return false
+	})
+	if hasSocket {
+		return true
+	}
+	s.bridgeHandler.tcpListeners.Range(func(_, _ any) bool {
 		hasSocket = true
 		return false
 	})

@@ -452,6 +452,14 @@ songloft.jsenv = {
 };
 
 // === songloft.command（async）===
+function __songloftBytesToBinary(data) {
+    var raw = '';
+    for (var i = 0; i < data.length; i += 8192) {
+        raw += String.fromCharCode.apply(null, data.subarray(i, Math.min(i + 8192, data.length)));
+    }
+    return raw;
+}
+
 songloft.command = {
     exec: async function(program, args, options) {
         var s = await __callBridge('command.exec', JSON.stringify({
@@ -465,6 +473,48 @@ songloft.command = {
             name: name, program: program, args: args || [], env: (options && options.env) || {}
         }));
         return s ? JSON.parse(s) : {};
+    },
+    spawn: async function(program, args, options) {
+        var s = await __callBridge('command.spawn', JSON.stringify({
+            program: program, args: args || [], env: (options && options.env) || {}
+        }));
+        var info = s ? JSON.parse(s) : {};
+        var processId = info.processId;
+        var closed = false;
+        function binaryToBytes(raw) {
+            var bytes = new Uint8Array(raw.length);
+            for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+            return bytes;
+        }
+        return {
+            processId: processId,
+            pid: info.pid,
+            write: async function(data) {
+                if (closed) throw new Error('command stream is closed');
+                if (!(data instanceof Uint8Array)) throw new Error('command stream data must be a Uint8Array');
+                await __callBridge('command.streamWrite', JSON.stringify({processId: processId, data: btoa(__songloftBytesToBinary(data))}));
+            },
+            closeStdin: async function() {
+                if (closed) return;
+                await __callBridge('command.streamCloseStdin', JSON.stringify({processId: processId}));
+            },
+            readStdout: async function() {
+                if (closed) return null;
+                var chunk = JSON.parse(await __callBridge('command.streamRead', JSON.stringify({processId: processId})));
+                return chunk.done ? null : binaryToBytes(atob(chunk.data));
+            },
+            wait: async function() {
+                return JSON.parse(await __callBridge('command.streamWait', JSON.stringify({processId: processId})));
+            },
+            stop: async function() {
+                if (!closed) await __callBridge('command.streamStop', JSON.stringify({processId: processId}));
+            },
+            close: async function() {
+                if (closed) return;
+                closed = true;
+                await __callBridge('command.streamClose', JSON.stringify({processId: processId}));
+            }
+        };
     },
     stop: async function(name) {
         await __callBridge('command.stop', JSON.stringify({name: name}));
@@ -607,19 +657,21 @@ songloft.net = {
         };
     },
     _handlers: {},      // UDP: socketId -> onData 回调
-    _tcpSockets: {},    // TCP: socketId -> { _dataHandler, _closeHandler, closed }
+    _tcpSockets: {},    // TCP: socketId -> socket state
+    _tcpListeners: {},  // TCP listenerId -> listener state
+    _tcpListenerSeq: 0,
     udpBind: async function(options) {
         var s = await __callBridge('net.udpBind', JSON.stringify(options || {}));
         return s ? JSON.parse(s) : {};
     },
-    udpSend: async function(socketId, data, addr) {
-        await __callBridge('net.udpSend', JSON.stringify({socketId: socketId, data: btoa(data), addr: addr}));
+    udpSend: async function(socketId, data, addr, interfaceAddress) {
+        await __callBridge('net.udpSend', JSON.stringify({socketId: socketId, data: btoa(data), addr: addr, interfaceAddress: interfaceAddress || ''}));
     },
-    udpJoinMulticast: async function(socketId, group) {
-        await __callBridge('net.udpJoinMulticast', JSON.stringify({socketId: socketId, group: group}));
+    udpJoinMulticast: async function(socketId, group, interfaceAddress) {
+        await __callBridge('net.udpJoinMulticast', JSON.stringify({socketId: socketId, group: group, interfaceAddress: interfaceAddress || ''}));
     },
-    udpLeaveMulticast: async function(socketId, group) {
-        await __callBridge('net.udpLeaveMulticast', JSON.stringify({socketId: socketId, group: group}));
+    udpLeaveMulticast: async function(socketId, group, interfaceAddress) {
+        await __callBridge('net.udpLeaveMulticast', JSON.stringify({socketId: socketId, group: group, interfaceAddress: interfaceAddress || ''}));
     },
     udpGetLocalAddr: async function(socketId) {
         var s = await __callBridge('net.udpGetLocalAddr', JSON.stringify({socketId: socketId}));
@@ -642,26 +694,92 @@ songloft.net = {
         }));
         var info = s ? JSON.parse(s) : {};
         var socketId = info.socketId;
-        var state = { _dataHandler: null, _closeHandler: null, closed: false };
-        songloft.net._tcpSockets[socketId] = state;
-        return {
-            socketId: socketId,
-            localAddr: info.localAddr,
-            remoteAddr: info.remoteAddr,
-            send: async function(data) {
-                if (state.closed) throw new Error('TCP socket is closed');
-                // btoa 编码原始字节传输（同 UDP），保证二进制安全
-                await __callBridge('net.tcpSend', JSON.stringify({socketId: socketId, data: btoa(data)}));
-            },
-            onData: function(handler) { state._dataHandler = handler; },
-            onClose: function(handler) { state._closeHandler = handler; },
-            close: async function() {
-                if (state.closed) return;
-                state.closed = true;
-                delete songloft.net._tcpSockets[socketId];
-                await __callBridge('net.tcpClose', JSON.stringify({socketId: socketId}));
-            }
-        };
+        return songloft.net._makeTCPSocket(info);
+    },
+    // Bind an IPv4 private, loopback, or link-local address. Accepted sockets
+    // are delivered after onConnection is registered and start reading only
+    // after the callback has had a chance to attach its handlers.
+    tcpListen: async function(address, onConnection) {
+        if (typeof onConnection !== 'function') throw new Error('tcpListen requires an onConnection callback');
+        var listenerId = 'listener-' + Date.now().toString(16) + '-' + (++songloft.net._tcpListenerSeq).toString(16);
+        var state = { _onConnection: onConnection, _onClose: null, _pending: [], _sockets: {}, closed: false };
+        songloft.net._tcpListeners[listenerId] = state;
+        try {
+            var s = await __callBridge('net.tcpListen', JSON.stringify({listenerId: listenerId, address: address}));
+            var info = s ? JSON.parse(s) : {};
+            return {
+                listenerId: listenerId,
+                localAddr: info.localAddr,
+                onConnection: function(handler) {
+                    if (typeof handler !== 'function') throw new Error('onConnection requires a function');
+                    state._onConnection = handler;
+                    var pending = state._pending.splice(0);
+                    for (var i = 0; i < pending.length; i++) songloft.net._deliverTCPConnection(state, pending[i]);
+                },
+                onClose: function(handler) {
+                    state._onClose = handler;
+                    if (state.closed && state._closeError) __fireAndForgetHostPromise('tcp_listen_close', handler(state._closeError));
+                },
+                close: async function() {
+                    if (state.closed) return;
+                    state.closed = true;
+                    delete songloft.net._tcpListeners[listenerId];
+                    var sockets = Object.keys(state._sockets);
+                    for (var i = 0; i < sockets.length; i++) {
+                        var socket = songloft.net._tcpSockets[sockets[i]];
+                        if (socket) await socket.handle.close();
+                    }
+                    await __callBridge('net.tcpListenClose', JSON.stringify({listenerId: listenerId}));
+                }
+            };
+        } catch (error) {
+            state.closed = true;
+            delete songloft.net._tcpListeners[listenerId];
+            throw error;
+        }
+    }
+};
+
+songloft.net._makeTCPSocket = function(info, listenerState) {
+    var socketId = info.socketId;
+    var state = { _dataHandler: null, _closeHandler: null, _closeError: '', closed: false, listenerState: listenerState || null };
+    var handle = {
+        socketId: socketId,
+        localAddr: info.localAddr,
+        remoteAddr: info.remoteAddr,
+        send: async function(data) {
+            if (state.closed) throw new Error('TCP socket is closed');
+            if (typeof data !== 'string' && !(data instanceof Uint8Array)) throw new Error('TCP data must be a string or Uint8Array');
+            var raw = data instanceof Uint8Array ? __songloftBytesToBinary(data) : data;
+            await __callBridge('net.tcpSend', JSON.stringify({socketId: socketId, data: btoa(raw)}));
+        },
+        onData: function(handler) { state._dataHandler = handler; },
+        onClose: function(handler) { state._closeHandler = handler; },
+        close: async function() {
+            if (state.closed) return;
+            state.closed = true;
+            delete songloft.net._tcpSockets[socketId];
+            if (state.listenerState) delete state.listenerState._sockets[socketId];
+            await __callBridge('net.tcpClose', JSON.stringify({socketId: socketId}));
+        }
+    };
+    state.handle = handle;
+    songloft.net._tcpSockets[socketId] = state;
+    if (listenerState) listenerState._sockets[socketId] = true;
+    return handle;
+};
+
+songloft.net._deliverTCPConnection = function(listenerState, info) {
+    var socket = songloft.net._makeTCPSocket(info, listenerState);
+    try {
+        var result = listenerState._onConnection(socket);
+        __callBridge('net.tcpStartRead', JSON.stringify({socketId: socket.socketId})).catch(function(error) {
+            console.error('TCP accepted socket start failed:', error);
+        });
+        __fireAndForgetHostPromise('tcp_accept', result);
+    } catch (error) {
+        void socket.close();
+        console.error('TCP accept callback failed:', error);
     }
 };
 
@@ -697,9 +815,43 @@ globalThis.__dispatchHostEvent = function(type, id, s) {
             if (tc) {
                 delete songloft.net._tcpSockets[id];
                 tc.closed = true;
+                if (tc.listenerState) delete tc.listenerState._sockets[id];
                 if (typeof tc._closeHandler === 'function') {
                     __fireAndForgetHostPromise('tcp_close', tc._closeHandler());
                 }
+            }
+            return;
+        }
+        if (type === 'tcp_accept') {
+            var listener = songloft.net._tcpListeners[id];
+            var info = JSON.parse(s);
+            if (!listener || listener.closed) {
+                __callBridge('net.tcpClose', JSON.stringify({socketId: info.socketId})).catch(function() {});
+                return;
+            }
+            if (typeof listener._onConnection === 'function') {
+                songloft.net._deliverTCPConnection(listener, info);
+            } else {
+                listener._pending.push(info);
+            }
+            return;
+        }
+        if (type === 'tcp_listen_close') {
+            var closedListener = songloft.net._tcpListeners[id];
+            if (closedListener) {
+                closedListener.closed = true;
+                closedListener._closeError = JSON.parse(s).error || 'TCP listener closed';
+                delete songloft.net._tcpListeners[id];
+                var socketIds = Object.keys(closedListener._sockets);
+                for (var i = 0; i < socketIds.length; i++) {
+                    var socketState = songloft.net._tcpSockets[socketIds[i]];
+                    if (socketState) {
+                        socketState.closed = true;
+                        delete songloft.net._tcpSockets[socketIds[i]];
+                        if (typeof socketState._closeHandler === 'function') __fireAndForgetHostPromise('tcp_close', socketState._closeHandler());
+                    }
+                }
+                if (typeof closedListener._onClose === 'function') __fireAndForgetHostPromise('tcp_listen_close', closedListener._onClose(closedListener._closeError));
             }
             return;
         }
@@ -752,9 +904,15 @@ type BridgeHandler struct {
 	port                            string                      // 服务器监听端口（用于构造宿主 URL）
 	basePath                        string                      // 宿主部署路径，由 Manager 在创建时传入
 	portMu                          sync.RWMutex
-	processes                       sync.Map   // map[name]*managedProcess — 后台进程跟踪
+	processes                       sync.Map // map[name]*managedProcess — 后台进程跟踪
+	streamProcesses                 sync.Map // map[processID]*managedStreamProcess — 有界标准流进程
+	processQuotaMu                  sync.Mutex
+	streamProcessMu                 sync.Mutex
+	streamProcessSeq                atomic.Uint64
+	streamProcessesClosed           bool
 	udpSockets                      sync.Map   // map[socketID]*managedUDPSocket — UDP socket 跟踪
-	tcpSockets                      sync.Map   // map[socketID]*managedTCPSocket — 出站 TCP 连接跟踪
+	tcpSockets                      sync.Map   // map[socketID]*managedTCPSocket — TCP 连接跟踪
+	tcpListeners                    sync.Map   // map[listenerID]*managedTCPListener — 入站 TCP listener 跟踪
 	udpQuotaMu                      sync.Mutex // 保护 UDP 配额检查到 socket 注册之间的原子性
 	udpClosed                       bool
 	tcpQuotaMu                      sync.Mutex // 同时登记拨号中和已连接的 TCP socket

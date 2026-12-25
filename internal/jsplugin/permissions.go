@@ -26,7 +26,7 @@ const (
 	PermFSExternal        = "fs:external"        // 可访问管理员配置的外部目录
 	PermWebSocket         = "websocket"          // WebSocket 连接
 	PermPersistentStorage = "persistent-storage" // 持久化存储（卸载后保留）
-	PermNet               = "net"                // 原始网络 socket（UDP）
+	PermNet               = "net"                // UDP、出站/入站 TCP 与 HTTP 流式请求
 	// PermNetInsecureTLS 允许 fetch 带 X-Fetch-Insecure 跳过 TLS 证书校验。
 	// 独立于 PermNet：CheckPermission 无前缀匹配（"net" 不覆盖 "net:insecure-tls"），
 	// 故必须在 manifest 里显式声明，用户装插件时能在权限列表看到。

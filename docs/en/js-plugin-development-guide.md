@@ -389,9 +389,24 @@ Called when an HTTP request is received. This is the main entry point through wh
 
 The host supports the UPnP event subscription extension methods `SUBSCRIBE` and `UNSUBSCRIBE`. Dispatch them by `req.method` in `onHTTPRequest`, and add only protocol endpoints to `publicPaths`. Endpoints exempt from JWT must still validate their access scope and event callback addresses. OpenAPI 2 does not support these methods, so Swagger documents them in the catch-all description only.
 
-To listen for SSDP multicast, use `songloft.net.udpBind({address: "0.0.0.0:1900", reuseAddress: true})`, followed by `udpJoinMulticast(socketId, "239.255.255.250")`. `reuseAddress` defaults to false and sets only `SO_REUSEADDR`; other sockets on that port must also allow reuse, or binding still fails. Older hosts ignore this option. Declare the `net` permission and close the socket when disabled. Active UDP sockets prevent idle eviction of the plugin.
+To listen for SSDP multicast, use `songloft.net.udpBind({address: "0.0.0.0:1900", reuseAddress: true})`, followed by `udpJoinMulticast(socketId, "239.255.255.250", interfaceAddress)`. `reuseAddress` defaults to false and sets only `SO_REUSEADDR`; other sockets on that port must also allow reuse, or binding still fails. Older hosts ignore this option. `interfaceAddress` is a local IPv4 address and may be passed to `udpJoinMulticast`, `udpLeaveMulticast`, and `udpSend` to select the multicast membership and outgoing interface. When omitted, the existing all-interface membership and system-route behavior applies. Declare the `net` permission and close the socket when disabled. Active UDP sockets prevent idle eviction of the plugin.
 
-Outbound TCP connections use `songloft.net.tcpConnect(host, port, options?)`, returning a socket handle with `send()/onData()/onClose()/close()`, also requiring the `net` permission. Data reception reuses UDP's host-event push model. **`data` is base64-encoded raw bytes** (`btoa` on send, `atob` on onData): TCP is a byte stream, and a single read may split a multi-byte UTF-8 character; a raw string would be replaced with U+FFFD by `json.Marshal` and permanently corrupted, so plugins must accumulate bytes across chunks before decoding. The 8-sockets-per-plugin quota is counted independently from UDP, and a plugin with active TCP connections is not idle-evicted. Typical use: controlling a local MPD (idle event push on port 6600). TCP and plugin HTTP share the [outbound restriction](#plugin-network-restriction).
+Outbound TCP connections use `songloft.net.tcpConnect(host, port, options?)`, returning a socket handle with `send()/onData()/onClose()/close()`. `send()` accepts a byte string or `Uint8Array` for binary streaming. Plugins can accept inbound connections with `songloft.net.tcpListen("192.168.1.10:8899", onConnection)`. The bind address must be a concrete local private, loopback, or link-local IPv4 address. Wildcard and public addresses are rejected. `onConnection` receives the same TCP socket handle. Register `onData` and `onClose` synchronously before the callback's first `await`. The two TCP resource types share a quota of eight per plugin, and active listeners or connections prevent idle eviction. Inbound listeners require the `net` permission.
+
+TCP data uses the host-event push model. **`data` is base64-encoded raw bytes** (`btoa` on send, `atob` on onData). TCP is a byte stream, and a read may split a multi-byte UTF-8 character. Decoding one chunk directly can corrupt text, so accumulate raw bytes across chunks before decoding. `tcpConnect` and plugin HTTP share the [outbound restriction](#plugin-network-restriction).
+
+For real-time binary processing, use `songloft.command.spawn(program, args, options?)` to start a long-running child with pipes. `write(Uint8Array)` sends up to 64 KiB to stdin. `readStdout()` returns at most 16 KiB as a `Uint8Array`, or `null` at EOF. Stdout has a bounded buffer, so a slow reader applies backpressure to the child. Read stdout to EOF before calling `wait()` for the exit code and up to 64 KiB of trailing stderr. Each plugin may run at most four stream processes. The host terminates processes and closes pipes when the plugin unloads. This API requires the `command` permission.
+
+```javascript
+const process = await songloft.command.spawn("ffmpeg", ["-i", "pipe:0", "-f", "mp3", "pipe:1"]);
+await process.write(new Uint8Array([0x00, 0x01]));
+await process.closeStdin();
+for (let chunk; (chunk = await process.readStdout()) !== null;) {
+  // consume each binary output chunk before reading the next one
+}
+const result = await process.wait();
+await process.close();
+```
 
 **Return value structure:**
 
@@ -1062,14 +1077,14 @@ Consistent with `AllPermissions` in the backend's `internal/jsplugin/permissions
 | `tags.write` | Create/modify/delete tags, bind/unbind songs |
 | `tags.*` | Tag read/write wildcard (all-in-one sugar) |
 | `inter-plugin` | Inter-plugin communication |
-| `command` | Execute external commands / manage executables |
+| `command` | Execute external commands (including piped child processes) / manage executables |
 | `jsenv` | Create/run child JS sandbox environments |
 | `fs` | Read/write files within the plugin's data directory |
 | `fs:music` | Access the music_path music directory |
 | `fs:external` | Access administrator-configured external directories |
 | `websocket` | Use `new WebSocket(...)` to actively connect to external services, or handle inbound `onWebSocket` upgrades |
 | `persistent-storage` | Read/write persistent storage that remains after the plugin is uninstalled |
-| `net` | Use network sockets (UDP / outbound TCP) and cancellable HTTP body reads |
+| `net` | Use UDP, restricted inbound/outbound TCP, and cancellable HTTP body reads |
 | `net:insecure-tls` | Allow `fetch` to skip TLS certificate verification via `X-Fetch-Insecure` (self-signed / bare-IP access to self-hosted devices). **Not covered by `net`; must be declared separately** |
 | `fs.*` | File system wildcard (covers `fs`). Declare `fs:music` or `fs:external` explicitly to access the music library or external directories. |
 

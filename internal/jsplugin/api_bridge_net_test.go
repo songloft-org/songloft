@@ -1,6 +1,7 @@
 package jsplugin
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"testing"
@@ -187,6 +188,49 @@ func TestNetUDPSendReceive(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	_, _ = h.netUDPClose(`{"socketId":"` + bindResp.SocketID + `"}`)
+}
+
+func TestNetUDPSendUsesSelectedInterface(t *testing.T) {
+	h := newTestNetBridgeHandler(t)
+	t.Cleanup(h.cleanupUDPSockets)
+
+	if _, err := interfaceForIPv4("127.0.0.1"); err != nil {
+		t.Skipf("loopback interface is unavailable: %v", err)
+	}
+	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 0})
+	if err != nil {
+		t.Skipf("loopback UDP listener is unavailable: %v", err)
+	}
+	defer receiver.Close()
+	_ = receiver.SetReadDeadline(time.Now().Add(time.Second))
+
+	bound, err := h.netUDPBind(`{"address":"127.0.0.1:0"}`)
+	if err != nil {
+		t.Fatalf("netUDPBind: %v", err)
+	}
+	var socket struct {
+		SocketID string `json:"socketId"`
+	}
+	if err := json.Unmarshal([]byte(bound), &socket); err != nil {
+		t.Fatal(err)
+	}
+	request, _ := json.Marshal(map[string]string{
+		"socketId":         socket.SocketID,
+		"data":             base64.StdEncoding.EncodeToString([]byte("selected-interface")),
+		"addr":             receiver.LocalAddr().String(),
+		"interfaceAddress": "127.0.0.1",
+	})
+	if _, err := h.netUDPSend(string(request)); err != nil {
+		t.Fatalf("netUDPSend with interface: %v", err)
+	}
+	buffer := make([]byte, 64)
+	n, _, err := receiver.ReadFromUDP(buffer)
+	if err != nil {
+		t.Fatalf("read selected-interface datagram: %v", err)
+	}
+	if string(buffer[:n]) != "selected-interface" {
+		t.Fatalf("datagram = %q", buffer[:n])
+	}
 }
 
 func TestNetUDPGetLocalAddr(t *testing.T) {

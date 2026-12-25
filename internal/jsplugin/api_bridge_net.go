@@ -24,7 +24,12 @@ type managedUDPSocket struct {
 	cancel    context.CancelFunc
 	done      chan struct{}
 	mu        sync.Mutex
-	multicast []net.IP
+	multicast []udpMulticastMembership
+}
+
+type udpMulticastMembership struct {
+	group   net.IP
+	ifIndex int
 }
 
 func (h *BridgeHandler) handleNet(action, data string) (string, error) {
@@ -41,7 +46,7 @@ func (h *BridgeHandler) handleNet(action, data string) (string, error) {
 		return h.netUDPLeaveMulticast(data)
 	case "net.udpGetLocalAddr":
 		return h.netUDPGetLocalAddr(data)
-	case "net.tcpConnect", "net.tcpSend", "net.tcpClose":
+	case "net.tcpConnect", "net.tcpListen", "net.tcpListenClose", "net.tcpStartRead", "net.tcpSend", "net.tcpClose":
 		return h.handleTCP(action, data)
 	case "net.httpStreamCreate", "net.httpStreamHeaders", "net.httpStreamRead", "net.httpStreamCancel":
 		return h.handleHTTPStream(action, data)
@@ -179,9 +184,10 @@ func (h *BridgeHandler) udpReadLoop(ctx context.Context, sock *managedUDPSocket)
 
 func (h *BridgeHandler) netUDPSend(data string) (string, error) {
 	var params struct {
-		SocketID string `json:"socketId"`
-		Data     string `json:"data"`
-		Addr     string `json:"addr"`
+		SocketID         string `json:"socketId"`
+		Data             string `json:"data"`
+		Addr             string `json:"addr"`
+		InterfaceAddress string `json:"interfaceAddress"`
 	}
 	if err := json.Unmarshal([]byte(data), &params); err != nil {
 		return "", fmt.Errorf("netUDPSend: %w", err)
@@ -203,7 +209,15 @@ func (h *BridgeHandler) netUDPSend(data string) (string, error) {
 		payload = []byte(params.Data)
 	}
 
-	_, err = sock.conn.WriteToUDP(payload, remoteAddr)
+	if params.InterfaceAddress == "" {
+		_, err = sock.conn.WriteToUDP(payload, remoteAddr)
+	} else {
+		iface, ifaceErr := interfaceForIPv4(params.InterfaceAddress)
+		if ifaceErr != nil {
+			return "", fmt.Errorf("netUDPSend: %w", ifaceErr)
+		}
+		_, err = ipv4.NewPacketConn(sock.conn).WriteTo(payload, &ipv4.ControlMessage{IfIndex: iface.Index}, remoteAddr)
+	}
 	if err != nil {
 		return "", fmt.Errorf("netUDPSend: %w", err)
 	}
@@ -212,8 +226,9 @@ func (h *BridgeHandler) netUDPSend(data string) (string, error) {
 
 func (h *BridgeHandler) netUDPJoinMulticast(data string) (string, error) {
 	var params struct {
-		SocketID string `json:"socketId"`
-		Group    string `json:"group"`
+		SocketID         string `json:"socketId"`
+		Group            string `json:"group"`
+		InterfaceAddress string `json:"interfaceAddress"`
 	}
 	if err := json.Unmarshal([]byte(data), &params); err != nil {
 		return "", fmt.Errorf("netUDPJoinMulticast: %w", err)
@@ -237,9 +252,20 @@ func (h *BridgeHandler) netUDPJoinMulticast(data string) (string, error) {
 		return "", fmt.Errorf("netUDPJoinMulticast: list interfaces: %w", err)
 	}
 
+	selected := make([]net.Interface, 0, len(ifaces))
+	if params.InterfaceAddress != "" {
+		iface, findErr := interfaceForIPv4(params.InterfaceAddress)
+		if findErr != nil {
+			return "", fmt.Errorf("netUDPJoinMulticast: %w", findErr)
+		}
+		selected = append(selected, *iface)
+	} else {
+		selected = ifaces
+	}
 	joined := 0
-	for i := range ifaces {
-		iface := &ifaces[i]
+	var memberships []udpMulticastMembership
+	for i := range selected {
+		iface := &selected[i]
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagMulticast == 0 {
 			continue
 		}
@@ -252,6 +278,7 @@ func (h *BridgeHandler) netUDPJoinMulticast(data string) (string, error) {
 			continue
 		}
 		joined++
+		memberships = append(memberships, udpMulticastMembership{group: groupIP, ifIndex: iface.Index})
 	}
 
 	if joined == 0 {
@@ -259,7 +286,7 @@ func (h *BridgeHandler) netUDPJoinMulticast(data string) (string, error) {
 	}
 
 	sock.mu.Lock()
-	sock.multicast = append(sock.multicast, groupIP)
+	sock.multicast = append(sock.multicast, memberships...)
 	sock.mu.Unlock()
 
 	slog.Info("jsplugin: joined multicast group",
@@ -273,8 +300,9 @@ func (h *BridgeHandler) netUDPJoinMulticast(data string) (string, error) {
 
 func (h *BridgeHandler) netUDPLeaveMulticast(data string) (string, error) {
 	var params struct {
-		SocketID string `json:"socketId"`
-		Group    string `json:"group"`
+		SocketID         string `json:"socketId"`
+		Group            string `json:"group"`
+		InterfaceAddress string `json:"interfaceAddress"`
 	}
 	if err := json.Unmarshal([]byte(data), &params); err != nil {
 		return "", fmt.Errorf("netUDPLeaveMulticast: %w", err)
@@ -293,30 +321,61 @@ func (h *BridgeHandler) netUDPLeaveMulticast(data string) (string, error) {
 
 	p := ipv4.NewPacketConn(sock.conn)
 
-	ifaces, err := net.Interfaces()
-	if err != nil {
-		return "", fmt.Errorf("netUDPLeaveMulticast: list interfaces: %w", err)
-	}
-
-	for i := range ifaces {
-		iface := &ifaces[i]
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagMulticast == 0 {
-			continue
+	selectedIndex := 0
+	if params.InterfaceAddress != "" {
+		iface, findErr := interfaceForIPv4(params.InterfaceAddress)
+		if findErr != nil {
+			return "", fmt.Errorf("netUDPLeaveMulticast: %w", findErr)
 		}
-		_ = p.LeaveGroup(iface, &net.UDPAddr{IP: groupIP})
+		selectedIndex = iface.Index
 	}
-
 	sock.mu.Lock()
 	filtered := sock.multicast[:0]
-	for _, ip := range sock.multicast {
-		if !ip.Equal(groupIP) {
-			filtered = append(filtered, ip)
+	for _, membership := range sock.multicast {
+		if !membership.group.Equal(groupIP) || (selectedIndex != 0 && membership.ifIndex != selectedIndex) {
+			filtered = append(filtered, membership)
+			continue
+		}
+		iface, ifaceErr := net.InterfaceByIndex(membership.ifIndex)
+		if ifaceErr == nil {
+			_ = p.LeaveGroup(iface, &net.UDPAddr{IP: groupIP})
 		}
 	}
 	sock.multicast = filtered
 	sock.mu.Unlock()
 
 	return "", nil
+}
+
+func interfaceForIPv4(address string) (*net.Interface, error) {
+	target := net.ParseIP(address)
+	if target == nil || target.To4() == nil {
+		return nil, fmt.Errorf("interface address must be an IPv4 address")
+	}
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return nil, fmt.Errorf("list interfaces: %w", err)
+	}
+	for i := range interfaces {
+		iface := &interfaces[i]
+		addrs, addrErr := iface.Addrs()
+		if addrErr != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			var ip net.IP
+			switch value := addr.(type) {
+			case *net.IPNet:
+				ip = value.IP
+			case *net.IPAddr:
+				ip = value.IP
+			}
+			if ip != nil && ip.To4() != nil && ip.Equal(target) {
+				return iface, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("interface address %q is not assigned to a local interface", address)
 }
 
 func (h *BridgeHandler) netUDPClose(data string) (string, error) {

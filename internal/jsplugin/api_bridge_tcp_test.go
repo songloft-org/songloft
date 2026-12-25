@@ -177,3 +177,41 @@ func TestNetTCPSocketQuota(t *testing.T) {
 		_, _ = h.netTCPClose(string(closeReq))
 	}
 }
+
+func TestNetTCPListenAddressValidationAndClose(t *testing.T) {
+	h := newTestTCPHandler()
+	t.Cleanup(h.cleanupTCPSockets)
+
+	for _, address := range []string{"0.0.0.0:0", "8.8.8.8:0", ":0", "127.0.0.1"} {
+		request, _ := json.Marshal(map[string]string{"listenerId": "invalid", "address": address})
+		if _, err := h.netTCPListen(string(request)); err == nil {
+			t.Errorf("netTCPListen(%q) unexpectedly succeeded", address)
+		}
+	}
+
+	request, _ := json.Marshal(map[string]string{"listenerId": "loopback-test", "address": "127.0.0.1:0"})
+	result, err := h.netTCPListen(string(request))
+	if err != nil {
+		t.Fatalf("netTCPListen: %v", err)
+	}
+	var response struct {
+		ListenerID string `json:"listenerId"`
+		LocalAddr  string `json:"localAddr"`
+	}
+	if err := json.Unmarshal([]byte(result), &response); err != nil {
+		t.Fatalf("unmarshal listener: %v", err)
+	}
+	if response.ListenerID != "loopback-test" || response.LocalAddr == "" {
+		t.Fatalf("listener response = %#v", response)
+	}
+	if !h.service.HasActiveTCPSockets() {
+		t.Fatal("active listener did not prevent idle eviction")
+	}
+	closeRequest, _ := json.Marshal(map[string]string{"listenerId": response.ListenerID})
+	if _, err := h.netTCPListenClose(string(closeRequest)); err != nil {
+		t.Fatalf("netTCPListenClose: %v", err)
+	}
+	if h.service.HasActiveTCPSockets() {
+		t.Fatal("closed listener still prevents idle eviction")
+	}
+}

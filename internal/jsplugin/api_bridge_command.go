@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"debug/elf"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,10 @@ const (
 	maxExtractFiles       = 200       // 单次解压最大文件数
 	maxExtractTotalBytes  = 500 << 20 // 单次解压最大总字节数（500MB）
 	maxProcessesPerPlugin = 10        // 单插件最大后台进程数
+	maxStreamProcesses    = 4         // 单插件最大带管道进程数
+	maxStreamWriteBytes   = 64 << 10  // 单次 stdin 写入上限
+	streamChunkBytes      = 16 << 10  // stdout 分块上限
+	maxStreamStderrBytes  = 64 << 10  // 单个进程保留的 stderr 尾部
 )
 
 var binFilenameRegexp = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
@@ -39,6 +44,68 @@ var binFilenameRegexp = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 type managedProcess struct {
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
+}
+
+type managedStreamProcess struct {
+	id          string
+	cmd         *exec.Cmd
+	cancel      context.CancelFunc
+	stdin       io.WriteCloser
+	stdoutPipe  io.ReadCloser
+	stderrPipe  io.ReadCloser
+	stdout      chan []byte
+	stdoutDone  chan struct{}
+	stderrDone  chan struct{}
+	waitDone    chan struct{}
+	stopCh      chan struct{}
+	stopOnce    sync.Once
+	stdinMu     sync.Mutex
+	readMu      sync.Mutex
+	stdinClosed bool
+	stderrMu    sync.Mutex
+	stderr      []byte
+	exitCode    int
+}
+
+func (p *managedStreamProcess) appendStderr(data []byte) {
+	p.stderrMu.Lock()
+	defer p.stderrMu.Unlock()
+	if len(data) >= maxStreamStderrBytes {
+		p.stderr = append(p.stderr[:0], data[len(data)-maxStreamStderrBytes:]...)
+		return
+	}
+	if overflow := len(p.stderr) + len(data) - maxStreamStderrBytes; overflow > 0 {
+		copy(p.stderr, p.stderr[overflow:])
+		p.stderr = p.stderr[:len(p.stderr)-overflow]
+	}
+	p.stderr = append(p.stderr, data...)
+}
+
+func (p *managedStreamProcess) stderrText() string {
+	p.stderrMu.Lock()
+	defer p.stderrMu.Unlock()
+	return string(p.stderr)
+}
+
+func (p *managedStreamProcess) closeStdin() error {
+	p.stdinMu.Lock()
+	defer p.stdinMu.Unlock()
+	if p.stdinClosed {
+		return nil
+	}
+	p.stdinClosed = true
+	return p.stdin.Close()
+}
+
+func (p *managedStreamProcess) stop() {
+	p.stopOnce.Do(func() {
+		close(p.stopCh)
+		p.cancel()
+		_ = p.closeStdin()
+		_ = p.stdoutPipe.Close()
+		_ = p.stderrPipe.Close()
+	})
+	<-p.waitDone
 }
 
 func (h *BridgeHandler) binDir() string {
@@ -52,6 +119,16 @@ func (h *BridgeHandler) pluginDataDir() string {
 // Cleanup 终止所有后台进程。由 JSService.Stop() 调用。
 func (h *BridgeHandler) Cleanup() {
 	h.cancelLocalOperations()
+	h.streamProcessMu.Lock()
+	h.streamProcessesClosed = true
+	h.streamProcessMu.Unlock()
+	h.streamProcesses.Range(func(key, value any) bool {
+		process := value.(*managedStreamProcess)
+		process.stop()
+		h.streamProcesses.Delete(key)
+		slog.Info("jsplugin: closed stream process on cleanup", "processId", key, "plugin", h.service.plugin.EntryPath)
+		return true
+	})
 	h.processes.Range(func(key, value any) bool {
 		mp := value.(*managedProcess)
 		mp.cancel()
@@ -72,6 +149,20 @@ func (h *BridgeHandler) handleCommand(action, data string) (string, error) {
 		return h.commandExec(data)
 	case "command.start":
 		return h.commandStart(data)
+	case "command.spawn":
+		return h.commandSpawn(data)
+	case "command.streamWrite":
+		return h.commandStreamWrite(data)
+	case "command.streamCloseStdin":
+		return h.commandStreamCloseStdin(data)
+	case "command.streamRead":
+		return h.commandStreamRead(data)
+	case "command.streamWait":
+		return h.commandStreamWait(data)
+	case "command.streamStop":
+		return h.commandStreamStop(data)
+	case "command.streamClose":
+		return h.commandStreamClose(data)
 	case "command.stop":
 		return h.commandStop(data)
 	case "command.isRunning":
@@ -87,6 +178,244 @@ func (h *BridgeHandler) handleCommand(action, data string) (string, error) {
 	default:
 		return "", fmt.Errorf("unknown command action: %s", action)
 	}
+}
+
+func (h *BridgeHandler) commandSpawn(data string) (string, error) {
+	var req struct {
+		Program string            `json:"program"`
+		Args    []string          `json:"args"`
+		Env     map[string]string `json:"env"`
+	}
+	if err := json.Unmarshal([]byte(data), &req); err != nil {
+		return "", fmt.Errorf("commandSpawn: parse request: %w", err)
+	}
+	resolved, err := h.resolveProgram(req.Program)
+	if err != nil {
+		return "", fmt.Errorf("commandSpawn: %w", err)
+	}
+
+	h.processQuotaMu.Lock()
+	defer h.processQuotaMu.Unlock()
+	h.streamProcessMu.Lock()
+	defer h.streamProcessMu.Unlock()
+	if h.streamProcessesClosed {
+		return "", fmt.Errorf("commandSpawn: bridge closed")
+	}
+	count := 0
+	h.processes.Range(func(_, _ any) bool {
+		count++
+		return count < maxProcessesPerPlugin
+	})
+	if count >= maxProcessesPerPlugin {
+		return "", fmt.Errorf("commandSpawn: max %d command processes per plugin", maxProcessesPerPlugin)
+	}
+	streamCount := 0
+	h.streamProcesses.Range(func(_, _ any) bool {
+		streamCount++
+		return streamCount < maxStreamProcesses
+	})
+	if streamCount >= maxStreamProcesses {
+		return "", fmt.Errorf("commandSpawn: max %d stream processes per plugin", maxStreamProcesses)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(ctx, resolved, req.Args...)
+	cmd.Dir = h.pluginDataDir()
+	if len(req.Env) > 0 {
+		cmd.Env = append(os.Environ(), mapToEnvSlice(req.Env)...)
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		cancel()
+		return "", fmt.Errorf("commandSpawn: stdin: %w", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		cancel()
+		_ = stdin.Close()
+		return "", fmt.Errorf("commandSpawn: stdout: %w", err)
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		cancel()
+		_ = stdin.Close()
+		_ = stdout.Close()
+		return "", fmt.Errorf("commandSpawn: stderr: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		cancel()
+		_ = stdin.Close()
+		_ = stdout.Close()
+		_ = stderr.Close()
+		return "", fmt.Errorf("commandSpawn: start: %w", err)
+	}
+
+	id := fmt.Sprintf("cmd-stream-%d", h.streamProcessSeq.Add(1))
+	process := &managedStreamProcess{
+		id: id, cmd: cmd, cancel: cancel, stdin: stdin, stdoutPipe: stdout, stderrPipe: stderr,
+		stdout: make(chan []byte, 1), stdoutDone: make(chan struct{}),
+		stderrDone: make(chan struct{}), waitDone: make(chan struct{}), stopCh: make(chan struct{}),
+	}
+	h.streamProcesses.Store(id, process)
+	go process.readStdout(stdout)
+	go process.readStderr(stderr)
+	go process.wait()
+
+	result, _ := json.Marshal(map[string]any{"processId": id, "pid": cmd.Process.Pid})
+	return string(result), nil
+}
+
+func (p *managedStreamProcess) readStdout(reader io.Reader) {
+	defer close(p.stdoutDone)
+	defer close(p.stdout)
+	buffer := make([]byte, streamChunkBytes)
+	for {
+		n, err := reader.Read(buffer)
+		if n > 0 {
+			chunk := append([]byte(nil), buffer[:n]...)
+			select {
+			case p.stdout <- chunk:
+			case <-p.stopCh:
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (p *managedStreamProcess) readStderr(reader io.Reader) {
+	defer close(p.stderrDone)
+	buffer := make([]byte, streamChunkBytes)
+	for {
+		n, err := reader.Read(buffer)
+		if n > 0 {
+			p.appendStderr(buffer[:n])
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (p *managedStreamProcess) wait() {
+	<-p.stdoutDone
+	<-p.stderrDone
+	err := p.cmd.Wait()
+	if p.cmd.ProcessState != nil {
+		p.exitCode = p.cmd.ProcessState.ExitCode()
+	} else if err != nil {
+		p.exitCode = -1
+	}
+	close(p.waitDone)
+}
+
+func (h *BridgeHandler) streamProcess(data string) (*managedStreamProcess, error) {
+	var req struct {
+		ProcessID string `json:"processId"`
+	}
+	if err := json.Unmarshal([]byte(data), &req); err != nil {
+		return nil, err
+	}
+	value, ok := h.streamProcesses.Load(req.ProcessID)
+	if !ok {
+		return nil, fmt.Errorf("command stream process %q not found", req.ProcessID)
+	}
+	return value.(*managedStreamProcess), nil
+}
+
+func (h *BridgeHandler) commandStreamWrite(data string) (string, error) {
+	var req struct {
+		ProcessID string `json:"processId"`
+		Data      string `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(data), &req); err != nil {
+		return "", fmt.Errorf("commandStreamWrite: %w", err)
+	}
+	value, ok := h.streamProcesses.Load(req.ProcessID)
+	if !ok {
+		return "", fmt.Errorf("command stream process %q not found", req.ProcessID)
+	}
+	process := value.(*managedStreamProcess)
+	if len(req.Data) > base64.StdEncoding.EncodedLen(maxStreamWriteBytes) {
+		return "", fmt.Errorf("commandStreamWrite: encoded chunk exceeds %d bytes", maxStreamWriteBytes)
+	}
+	payload, err := base64.StdEncoding.DecodeString(req.Data)
+	if err != nil {
+		return "", fmt.Errorf("commandStreamWrite: invalid base64 data")
+	}
+	if len(payload) > maxStreamWriteBytes {
+		return "", fmt.Errorf("commandStreamWrite: chunk exceeds %d bytes", maxStreamWriteBytes)
+	}
+	process.stdinMu.Lock()
+	defer process.stdinMu.Unlock()
+	if process.stdinClosed {
+		return "", fmt.Errorf("commandStreamWrite: stdin is closed")
+	}
+	for len(payload) > 0 {
+		n, writeErr := process.stdin.Write(payload)
+		if writeErr != nil {
+			return "", fmt.Errorf("commandStreamWrite: %w", writeErr)
+		}
+		payload = payload[n:]
+	}
+	return "", nil
+}
+
+func (h *BridgeHandler) commandStreamCloseStdin(data string) (string, error) {
+	process, err := h.streamProcess(data)
+	if err != nil {
+		return "", err
+	}
+	if err := process.closeStdin(); err != nil {
+		return "", fmt.Errorf("commandStreamCloseStdin: %w", err)
+	}
+	return "", nil
+}
+
+func (h *BridgeHandler) commandStreamRead(data string) (string, error) {
+	process, err := h.streamProcess(data)
+	if err != nil {
+		return "", err
+	}
+	process.readMu.Lock()
+	defer process.readMu.Unlock()
+	chunk, ok := <-process.stdout
+	if !ok {
+		return `{"done":true}`, nil
+	}
+	result, _ := json.Marshal(map[string]any{"done": false, "data": base64.StdEncoding.EncodeToString(chunk)})
+	return string(result), nil
+}
+
+func (h *BridgeHandler) commandStreamWait(data string) (string, error) {
+	process, err := h.streamProcess(data)
+	if err != nil {
+		return "", err
+	}
+	<-process.waitDone
+	result, _ := json.Marshal(map[string]any{"exitCode": process.exitCode, "stderr": process.stderrText()})
+	return string(result), nil
+}
+
+func (h *BridgeHandler) commandStreamStop(data string) (string, error) {
+	process, err := h.streamProcess(data)
+	if err != nil {
+		return "", err
+	}
+	process.stop()
+	return "", nil
+}
+
+func (h *BridgeHandler) commandStreamClose(data string) (string, error) {
+	process, err := h.streamProcess(data)
+	if err != nil {
+		return "", nil
+	}
+	process.stop()
+	h.streamProcesses.Delete(process.id)
+	return "", nil
 }
 
 // --- 一次性命令执行 ---
@@ -172,6 +501,8 @@ func (h *BridgeHandler) commandStart(data string) (string, error) {
 		return "", fmt.Errorf("commandStart: name is required")
 	}
 
+	h.processQuotaMu.Lock()
+	defer h.processQuotaMu.Unlock()
 	if _, loaded := h.processes.Load(req.Name); loaded {
 		return "", fmt.Errorf("commandStart: process %q is already running", req.Name)
 	}
@@ -179,6 +510,10 @@ func (h *BridgeHandler) commandStart(data string) (string, error) {
 	// 计算当前插件的活跃进程数
 	var activeCount int
 	h.processes.Range(func(key, value any) bool {
+		activeCount++
+		return true
+	})
+	h.streamProcesses.Range(func(_, _ any) bool {
 		activeCount++
 		return true
 	})

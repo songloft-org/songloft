@@ -18,20 +18,38 @@ const (
 	tcpDialTimeoutMax     = 60 * time.Second
 )
 
-// managedTCPSocket 跟踪一条由插件发起的出站 TCP 连接。
+// managedTCPSocket 跟踪插件发起或接受的 TCP 连接。
 type managedTCPSocket struct {
-	id      string
-	conn    net.Conn
-	cancel  context.CancelFunc
-	done    chan struct{}
-	sendMu  sync.Mutex
-	closeMu sync.Once
+	id        string
+	conn      net.Conn
+	ctx       context.Context
+	cancel    context.CancelFunc
+	done      chan struct{}
+	sendMu    sync.Mutex
+	closeMu   sync.Once
+	startRead sync.Once
+	parent    *managedTCPListener
+}
+
+type managedTCPListener struct {
+	id       string
+	listener net.Listener
+	done     chan struct{}
+	closed   chan struct{}
+	closeMu  sync.Once
+	sockets  sync.Map // map[socketID]struct{}
 }
 
 func (h *BridgeHandler) handleTCP(action, data string) (string, error) {
 	switch action {
 	case "net.tcpConnect":
 		return h.netTCPConnect(data)
+	case "net.tcpListen":
+		return h.netTCPListen(data)
+	case "net.tcpListenClose":
+		return h.netTCPListenClose(data)
+	case "net.tcpStartRead":
+		return h.netTCPStartRead(data)
 	case "net.tcpSend":
 		return h.netTCPSend(data)
 	case "net.tcpClose":
@@ -70,6 +88,10 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 		count++
 		return count < maxSocketsPerPlugin
 	})
+	h.tcpListeners.Range(func(_, _ any) bool {
+		count++
+		return count < maxSocketsPerPlugin
+	})
 	if count >= maxSocketsPerPlugin {
 		h.tcpQuotaMu.Unlock()
 		return "", fmt.Errorf("netTCPConnect: max %d sockets per plugin", maxSocketsPerPlugin)
@@ -103,13 +125,14 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 	sock := &managedTCPSocket{
 		id:     socketID,
 		conn:   conn,
+		ctx:    ctx,
 		cancel: cancel,
 		done:   make(chan struct{}),
 	}
 	h.tcpSockets.Store(socketID, sock)
 	h.tcpQuotaMu.Unlock()
 
-	go h.tcpReadLoop(ctx, sock)
+	sock.startRead.Do(func() { go h.tcpReadLoop(ctx, sock) })
 
 	slog.Info("jsplugin: TCP socket connected",
 		"plugin", h.service.plugin.EntryPath,
@@ -124,8 +147,186 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 	return string(result), nil
 }
 
+func (h *BridgeHandler) netTCPListen(data string) (string, error) {
+	var params struct {
+		ListenerID string `json:"listenerId"`
+		Address    string `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &params); err != nil {
+		return "", fmt.Errorf("netTCPListen: %w", err)
+	}
+	if params.ListenerID == "" || len(params.ListenerID) > 96 {
+		return "", fmt.Errorf("netTCPListen: invalid listener id")
+	}
+	addr, err := net.ResolveTCPAddr("tcp4", params.Address)
+	if err != nil || addr.IP == nil || addr.IP.To4() == nil {
+		return "", fmt.Errorf("netTCPListen: bind address must be a concrete IPv4 address")
+	}
+	if !isPluginTCPListenAddress(addr.IP) {
+		return "", fmt.Errorf("netTCPListen: bind address must be loopback, private, or link-local IPv4")
+	}
+
+	h.tcpQuotaMu.Lock()
+	if h.tcpClosed {
+		h.tcpQuotaMu.Unlock()
+		return "", fmt.Errorf("netTCPListen: bridge closed")
+	}
+	count := len(h.tcpDials)
+	h.tcpSockets.Range(func(_, _ any) bool {
+		count++
+		return count < maxSocketsPerPlugin
+	})
+	h.tcpListeners.Range(func(_, _ any) bool {
+		count++
+		return count < maxSocketsPerPlugin
+	})
+	if count >= maxSocketsPerPlugin {
+		h.tcpQuotaMu.Unlock()
+		return "", fmt.Errorf("netTCPListen: max %d TCP sockets and listeners per plugin", maxSocketsPerPlugin)
+	}
+	if _, exists := h.tcpListeners.Load(params.ListenerID); exists {
+		h.tcpQuotaMu.Unlock()
+		return "", fmt.Errorf("netTCPListen: listener id already exists")
+	}
+	listener, err := net.ListenTCP("tcp4", addr)
+	if err != nil {
+		h.tcpQuotaMu.Unlock()
+		return "", fmt.Errorf("netTCPListen: listen: %w", err)
+	}
+	entry := &managedTCPListener{
+		id: params.ListenerID, listener: listener,
+		done: make(chan struct{}), closed: make(chan struct{}),
+	}
+	h.tcpListeners.Store(entry.id, entry)
+	h.tcpQuotaMu.Unlock()
+
+	go h.tcpAcceptLoop(entry)
+	result, _ := json.Marshal(map[string]string{
+		"listenerId": entry.id,
+		"localAddr":  entry.listener.Addr().String(),
+	})
+	return string(result), nil
+}
+
+func isPluginTCPListenAddress(ip net.IP) bool {
+	ip = ip.To4()
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
+}
+
+func (h *BridgeHandler) tcpAcceptLoop(entry *managedTCPListener) {
+	defer close(entry.done)
+	for {
+		conn, err := entry.listener.Accept()
+		if err != nil {
+			select {
+			case <-entry.closed:
+				return
+			default:
+			}
+			h.emitTCPListenerClose(entry, err)
+			return
+		}
+
+		h.tcpQuotaMu.Lock()
+		count := len(h.tcpDials)
+		h.tcpSockets.Range(func(_, _ any) bool {
+			count++
+			return count < maxSocketsPerPlugin
+		})
+		h.tcpListeners.Range(func(_, _ any) bool {
+			count++
+			return count < maxSocketsPerPlugin
+		})
+		if h.tcpClosed || count >= maxSocketsPerPlugin {
+			h.tcpQuotaMu.Unlock()
+			_ = conn.Close()
+			continue
+		}
+		id := fmt.Sprintf("tcp-%d", h.socketIDSeq.Add(1))
+		ctx, cancel := context.WithCancel(context.Background())
+		sock := &managedTCPSocket{id: id, conn: conn, ctx: ctx, cancel: cancel, done: make(chan struct{}), parent: entry}
+		h.tcpSockets.Store(id, sock)
+		entry.sockets.Store(id, struct{}{})
+		h.tcpQuotaMu.Unlock()
+
+		event, _ := json.Marshal(map[string]string{
+			"socketId":   id,
+			"localAddr":  conn.LocalAddr().String(),
+			"remoteAddr": conn.RemoteAddr().String(),
+		})
+		if err := h.postHostEvent("tcp_accept", entry.id, string(event)); err != nil {
+			slog.Debug("jsplugin: TCP accept event push failed", "plugin", h.service.plugin.EntryPath, "listenerId", entry.id, "error", err)
+			h.closeTCPSocket(sock)
+			continue
+		}
+	}
+}
+
+func (h *BridgeHandler) emitTCPListenerClose(entry *managedTCPListener, cause error) {
+	h.tcpListeners.CompareAndDelete(entry.id, entry)
+	entry.closeMu.Do(func() {
+		close(entry.closed)
+		_ = entry.listener.Close()
+	})
+	message, _ := json.Marshal(map[string]string{"error": cause.Error()})
+	if err := h.postHostEvent("tcp_listen_close", entry.id, string(message)); err != nil {
+		slog.Debug("jsplugin: TCP listener close event push failed", "plugin", h.service.plugin.EntryPath, "listenerId", entry.id, "error", err)
+	}
+	entry.sockets.Range(func(key, _ any) bool {
+		if value, exists := h.tcpSockets.Load(key); exists {
+			h.closeTCPSocket(value.(*managedTCPSocket))
+		}
+		return true
+	})
+}
+
+func (h *BridgeHandler) netTCPListenClose(data string) (string, error) {
+	var params struct {
+		ListenerID string `json:"listenerId"`
+	}
+	if err := json.Unmarshal([]byte(data), &params); err != nil {
+		return "", fmt.Errorf("netTCPListenClose: %w", err)
+	}
+	value, ok := h.tcpListeners.LoadAndDelete(params.ListenerID)
+	if !ok {
+		return "", nil
+	}
+	entry := value.(*managedTCPListener)
+	entry.closeMu.Do(func() {
+		close(entry.closed)
+		_ = entry.listener.Close()
+	})
+	<-entry.done
+	entry.sockets.Range(func(key, _ any) bool {
+		if value, exists := h.tcpSockets.Load(key); exists {
+			h.closeTCPSocket(value.(*managedTCPSocket))
+		}
+		return true
+	})
+	return "", nil
+}
+
+func (h *BridgeHandler) netTCPStartRead(data string) (string, error) {
+	var params struct {
+		SocketID string `json:"socketId"`
+	}
+	if err := json.Unmarshal([]byte(data), &params); err != nil {
+		return "", fmt.Errorf("netTCPStartRead: %w", err)
+	}
+	value, ok := h.tcpSockets.Load(params.SocketID)
+	if !ok {
+		return "", fmt.Errorf("netTCPStartRead: socket %q not found", params.SocketID)
+	}
+	sock := value.(*managedTCPSocket)
+	sock.startRead.Do(func() {
+		go h.tcpReadLoop(sock.ctx, sock)
+	})
+	return "", nil
+}
+
 func (h *BridgeHandler) tcpReadLoop(ctx context.Context, sock *managedTCPSocket) {
 	defer close(sock.done)
+	defer sock.conn.Close()
 
 	entryPath := h.service.plugin.EntryPath
 	reader := bufio.NewReader(sock.conn)
@@ -172,6 +373,9 @@ func (h *BridgeHandler) tcpReadLoop(ctx context.Context, sock *managedTCPSocket)
 func (h *BridgeHandler) emitTCPClose(sock *managedTCPSocket) {
 	sock.closeMu.Do(func() {
 		h.tcpSockets.Delete(sock.id)
+		if sock.parent != nil {
+			sock.parent.sockets.Delete(sock.id)
+		}
 		event := &TcpCloseEvent{SocketID: sock.id}
 		eventJSON, err := json.Marshal(event)
 		if err != nil {
@@ -227,17 +431,27 @@ func (h *BridgeHandler) netTCPClose(data string) (string, error) {
 		return "", nil
 	}
 	sock := val.(*managedTCPSocket)
-	// 标记已关闭，避免 readLoop 再推送 tcp_close。
-	sock.closeMu.Do(func() {})
-
-	sock.cancel()
-	_ = sock.conn.Close()
-	<-sock.done
+	h.closeTCPSocket(sock)
 
 	slog.Info("jsplugin: TCP socket closed",
 		"plugin", h.service.plugin.EntryPath,
 		"socketId", params.SocketID)
 	return "", nil
+}
+
+func (h *BridgeHandler) closeTCPSocket(sock *managedTCPSocket) {
+	// Mark the connection closed before closing the descriptor so the reader
+	// does not report an intentional close as a remote disconnect.
+	sock.closeMu.Do(func() {
+		h.tcpSockets.Delete(sock.id)
+		if sock.parent != nil {
+			sock.parent.sockets.Delete(sock.id)
+		}
+	})
+	sock.cancel()
+	_ = sock.conn.Close()
+	sock.startRead.Do(func() { close(sock.done) })
+	<-sock.done
 }
 
 func (h *BridgeHandler) cleanupTCPSockets() {
@@ -248,13 +462,20 @@ func (h *BridgeHandler) cleanupTCPSockets() {
 	}
 	h.tcpQuotaMu.Unlock()
 
+	h.tcpListeners.Range(func(key, value any) bool {
+		entry := value.(*managedTCPListener)
+		h.tcpListeners.CompareAndDelete(key, entry)
+		entry.closeMu.Do(func() {
+			close(entry.closed)
+			_ = entry.listener.Close()
+		})
+		<-entry.done
+		return true
+	})
+
 	h.tcpSockets.Range(func(key, value any) bool {
 		sock := value.(*managedTCPSocket)
-		sock.closeMu.Do(func() {})
-		sock.cancel()
-		_ = sock.conn.Close()
-		<-sock.done
-		h.tcpSockets.Delete(key)
+		h.closeTCPSocket(sock)
 		slog.Info("jsplugin: closed TCP socket on cleanup",
 			"plugin", h.service.plugin.EntryPath,
 			"socketId", key)
