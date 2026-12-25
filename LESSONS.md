@@ -10,6 +10,11 @@
 
 ## 条目
 
+### 验证直播首帧时保持转码输入打开
+
+- [songloft-org/songloft-plugin-miot#173](https://github.com/songloft-org/songloft-plugin-miot/issues/173) 联调中，songloft-org/songloft `856f258` 对明确声明的 MPEG-TS/AAC 使用 `-analyzeduration 0`。FFmpeg 会自行选择分析时长。两秒低码率静音输入保持打开时，五秒内没有 MP3，先关闭输入的往返测试却能通过。Seen 1× (2026-12-25)。
+- `eb330dd` 仅对该组合设为 1 微秒。用 `TestTranscodeRoundTripWithRealFFmpeg` 先读取 MP3，再关闭输入、排空输出并检查退出码。用 `TestPluginTranscodeInputAnalysis` 验证自动探测和其他组合的参数不变。
+
 ### Windows Bundle 解压 ZIP 时显式选择系统 tar.exe
 
 - songloft-org/songloft `1fbf0a4` 的 [Flutter 构建](https://github.com/songloft-org/songloft/actions/runs/50813226253/job/156816482499) 报 `spawnSync unzip ENOENT`，[Lynx 构建](https://github.com/songloft-org/songloft/actions/runs/50812668602/job/156816718374) 报归档不安全。在没有 unzip 的模拟环境中，同一个正常 ZIP 复现了两种报错。Seen 1× (2026-12-21)。

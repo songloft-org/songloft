@@ -10,6 +10,11 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Keep transcode input open when testing the first live frame
+
+- During [songloft-org/songloft-plugin-miot#173](https://github.com/songloft-org/songloft-plugin-miot/issues/173) integration, songloft-org/songloft `856f258` used `-analyzeduration 0` for explicit MPEG-TS/AAC. FFmpeg chooses its own analysis duration at zero. Two seconds of low-bitrate silence produced no MP3 within five seconds with input open, although the round trip passed when input was closed first. Seen 1× (2026-12-25).
+- `eb330dd` sets one microsecond only for that combination. In `TestTranscodeRoundTripWithRealFFmpeg`, read MP3 before closing input, then drain output and check the exit code. `TestPluginTranscodeInputAnalysis` covers unchanged automatic detection and other input combinations.
+
 ### Select the system tar.exe explicitly for Windows Bundle ZIP files
 
 - On songloft-org/songloft `1fbf0a4`, the [Flutter build](https://github.com/songloft-org/songloft/actions/runs/50813226253/job/156816482499) reported `spawnSync unzip ENOENT` and the [Lynx build](https://github.com/songloft-org/songloft/actions/runs/50812668602/job/156816718374) reported an unsafe archive. The same valid ZIP reproduced both errors in a simulated environment without unzip. Seen 1× (2026-12-21).
