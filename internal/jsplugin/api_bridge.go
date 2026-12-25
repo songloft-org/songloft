@@ -1069,6 +1069,42 @@ globalThis.__songloftCreateResponseStream = function(requestId, options) {
             await opened;
             await __callBridge('response.streamWrite', JSON.stringify({requestId: requestId, data: payload}));
         },
+        // 一次 bridge 往返把同一份数据写给多条流（多音箱 fanout）：宿主只解码一次
+        // base64，然后并发写各路。逐路 write 会把 bridge 往返、JSON 拷贝和 base64
+        // 解码都乘以 N（实测 8 路 576 B 帧：330 次/s 往返）。
+        // 返回 { written, failed }：某一路写失败（客户端断开 / 写超时）只结束那一路
+        // 并推 onClose，其他路不受影响。
+        broadcast: async function(streams, data, options) {
+            var o = options || {};
+            var list = Array.isArray(streams) ? streams : (streams ? [streams] : []);
+            var ids = [];
+            for (var i = 0; i < list.length; i++) {
+                var target = list[i];
+                if (!target) continue;
+                var id = target.streamId || (target.stream && target.stream.streamId);
+                if (!id) throw new Error('HTTP broadcast: invalid stream handle');
+                if (ids.indexOf(id) === -1) ids.push(id);
+            }
+            if (ids.length === 0) throw new Error('HTTP broadcast: no target streams');
+            var payload;
+            if (o.base64) {
+                if (typeof data !== 'string') throw new Error('HTTP base64 data must be a string');
+                payload = data;
+            } else if (typeof data === 'string') {
+                payload = btoa(data);
+            } else if (data instanceof Uint8Array) {
+                payload = btoa(__songloftBytesToBinary(data));
+            } else {
+                throw new Error('HTTP data must be a string or Uint8Array');
+            }
+            await opened;
+            // __callBridge resolve 的是宿主返回的原始 JSON 字符串；解析成对象再给插件，
+            // 与 songloft.* 其他 API 的返回值形态保持一致。
+            var raw = await __callBridge('response.streamBroadcast', JSON.stringify({
+                requestIds: ids, data: payload
+            }));
+            return JSON.parse(raw);
+        },
         end: async function() {
             await opened;
             await __callBridge('response.streamEnd', JSON.stringify({requestId: requestId}));

@@ -433,9 +433,11 @@ globalThis.onHTTPRequest = (req) => {
   return { statusCode: 404, body: "not found" };
 };
 
-// write to every subscriber from the transcode read loop
+// write to every subscriber from the transcode read loop: one bridge round trip for all streams
 for (let chunk; (chunk = await transcode.read({ base64: true })) !== null;) {
-  await Promise.all([...fans].map((s) => s.write(chunk, { base64: true })));
+  const targets = [...fans];
+  if (targets.length === 0) break;
+  await targets[0].broadcast(targets, chunk, { base64: true });
 }
 ```
 
@@ -443,6 +445,7 @@ Key points:
 
 - **The handler must return the handle immediately.** Awaiting the whole write loop inside the handler occupies the plugin's single worker (every other request queues behind it) and gets cut off by the call timeout (30 s by default, 300 s at most).
 - The handle mirrors the `httpServe` request object: `respond()` (once) / `write(data, { base64 })` (after respond, up to 1 MiB per chunk, blocks on slow clients and throws on write timeout) / `end()` / `abort()` / `onClose(handler)`.
+- **Use `broadcast(streams, data, { base64 })` for multi-speaker fanout**: one bridge round trip writes the same chunk to several streams, the host decodes base64 once and writes every target concurrently, and the call returns `{ written, failed, failedIds }`. Writing stream by stream multiplies bridge round trips, JSON copies, and base64 decoding by N (measured with 8 fans on 576 B frames: ~330 round trips/s versus ~41 with `broadcast`). Targets that are already finished, not opened, or unknown are skipped and reported in `failedIds`; a target whose write fails is ended by the host and gets an `onClose` event without affecting the other speakers.
 - `onClose` reasons: `client disconnected` (client gone — **once headers are sent, a failed write is the only way to notice**), `response timeout` (no `respond()` within 30 s of opening), `plugin unloaded`.
 - Budget: at most 8 concurrent streaming responses per plugin (the host answers 503 beyond that) and **no total lifetime cap**; the host returns 504 when `respond()` is not called within 30 s after `createStream`.
 - Authentication matches ordinary plugin routes: declare the path prefix in the manifest `publicPaths` to skip JWT (speakers cannot send tokens). **Once a path is JWT-free it is open to the whole LAN, so put an unguessable random stream id in the path.**

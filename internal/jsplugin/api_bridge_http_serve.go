@@ -376,9 +376,15 @@ func (h *BridgeHandler) httpRequest(data string) (*managedHTTPResponse, error) {
 	if err := json.Unmarshal([]byte(data), &params); err != nil {
 		return nil, fmt.Errorf("http serve: %w", err)
 	}
-	value, ok := h.httpRequests.Load(params.RequestID)
+	return h.httpRequestByID(params.RequestID)
+}
+
+// httpRequestByID 按已解析的 requestId 取请求：respond / write 分支已经解析过
+// params（含整块 base64），不能再解析第二遍。
+func (h *BridgeHandler) httpRequestByID(id string) (*managedHTTPResponse, error) {
+	value, ok := h.httpRequests.Load(id)
 	if !ok {
-		return nil, fmt.Errorf("http serve: request %q not found or already finished", params.RequestID)
+		return nil, fmt.Errorf("http serve: request %q not found or already finished", id)
 	}
 	return value.(*managedHTTPResponse), nil
 }
@@ -392,7 +398,7 @@ func (h *BridgeHandler) netHTTPRespond(data string) (string, error) {
 	if err := json.Unmarshal([]byte(data), &params); err != nil {
 		return "", fmt.Errorf("netHTTPRespond: %w", err)
 	}
-	req, err := h.httpRequest(data)
+	req, err := h.httpRequestByID(params.RequestID)
 	if err != nil {
 		return "", err
 	}
@@ -421,7 +427,7 @@ func (h *BridgeHandler) netHTTPWrite(data string) (string, error) {
 	if len(payload) > maxHTTPWriteBytes {
 		return "", fmt.Errorf("netHTTPWrite: chunk exceeds %d bytes", maxHTTPWriteBytes)
 	}
-	req, err := h.httpRequest(data)
+	req, err := h.httpRequestByID(params.RequestID)
 	if err != nil {
 		return "", err
 	}

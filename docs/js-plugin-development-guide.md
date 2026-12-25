@@ -433,9 +433,11 @@ globalThis.onHTTPRequest = (req) => {
   return { statusCode: 404, body: "not found" };
 };
 
-// 转码读循环里写给所有订阅者
+// 转码读循环里写给所有订阅者：一次 bridge 往返写全部流
 for (let chunk; (chunk = await transcode.read({ base64: true })) !== null;) {
-  await Promise.all([...fans].map((s) => s.write(chunk, { base64: true })));
+  const targets = [...fans];
+  if (targets.length === 0) break;
+  await targets[0].broadcast(targets, chunk, { base64: true });
 }
 ```
 
@@ -443,6 +445,7 @@ for (let chunk; (chunk = await transcode.read({ base64: true })) !== null;) {
 
 - **handler 必须立即返回句柄**。在 handler 里 await 整个写循环会占住插件唯一的 worker（其他请求全部排队），并被调用超时（默认 30 s、上限 300 s）掐断。
 - 句柄方法与 `httpServe` 的 request 完全一致：`respond()`（只能一次）/ `write(data, { base64 })`（需先 respond，单块 ≤ 1 MiB，慢客户端阻塞、写超时后抛错）/ `end()` / `abort()` / `onClose(handler)`。
+- **多路 fanout 用 `broadcast(streams, data, { base64 })`**：一次 bridge 往返把同一份数据写给多条流，宿主只解码一次 base64 并并发写各路，返回 `{ written, failed, failedIds }`。逐路 `write` 会把 bridge 往返、JSON 拷贝和 base64 解码都乘以 N（实测 8 路 576 B 帧：约 330 次/s 往返，broadcast 降到约 41 次/s）。已结束 / 未 open / 未知 id 的目标被跳过并计入 `failedIds`；某一路写失败只结束那一路并推 `onClose`，不影响其他音箱。
 - `onClose` 的 `reason`：`client disconnected`（客户端断开——**响应头写出之后，写失败是感知断开的唯一途径**）、`response timeout`（open 后 30 s 内没 `respond()`）、`plugin unloaded`。
 - 预算：每插件最多 8 条并发流式响应（超限宿主返回 503），**无总时长上限**；`createStream` 之后 30 s 内不 `respond()` 宿主回 504。
 - 鉴权与普通插件路由一致：把路径前缀写进 manifest 的 `publicPaths` 即可免 JWT（音箱带不了 token）。**免 JWT 后该路径对整个局域网开放，路径里请放不可预测的随机 stream id**。

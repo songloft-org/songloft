@@ -225,20 +225,17 @@ func (h *BridgeHandler) finishResponseStream(id string) error {
 	return nil
 }
 
-func (h *BridgeHandler) responseStream(data string) (*managedResponseStream, error) {
-	var params struct {
-		RequestID string `json:"requestId"`
-	}
-	if err := json.Unmarshal([]byte(data), &params); err != nil {
-		return nil, fmt.Errorf("response stream: %w", err)
-	}
-	value, ok := h.responseStreams.Load(params.RequestID)
+// responseStreamByID 按已解析的 requestId 取流。调用方都在各自 action 分支里解析过
+// params，这里不能再对整份 payload（单块可达 1 MiB base64）做第二次 json.Unmarshal：
+// 那会让每块多一次全量扫描加两次数组拷贝，8 路 fanout 下放大成 8 倍。
+func (h *BridgeHandler) responseStreamByID(id string) (*managedResponseStream, error) {
+	value, ok := h.responseStreams.Load(id)
 	if !ok {
-		return nil, fmt.Errorf("response stream: %q not found or already finished", params.RequestID)
+		return nil, fmt.Errorf("response stream: %q not found or already finished", id)
 	}
 	stream := value.(*managedResponseStream)
 	if !stream.opened.Load() {
-		return nil, fmt.Errorf("response stream: %q not opened", params.RequestID)
+		return nil, fmt.Errorf("response stream: %q not opened", id)
 	}
 	return stream, nil
 }
@@ -269,7 +266,7 @@ func (h *BridgeHandler) handleResponseStream(action, data string) (string, error
 		if err := json.Unmarshal([]byte(data), &params); err != nil {
 			return "", fmt.Errorf("response stream: %w", err)
 		}
-		stream, err := h.responseStream(data)
+		stream, err := h.responseStreamByID(params.RequestID)
 		if err != nil {
 			return "", err
 		}
@@ -299,7 +296,7 @@ func (h *BridgeHandler) handleResponseStream(action, data string) (string, error
 		if len(payload) > maxResponseStreamWriteBytes {
 			return "", fmt.Errorf("response stream: chunk exceeds %d bytes", maxResponseStreamWriteBytes)
 		}
-		stream, err := h.responseStream(data)
+		stream, err := h.responseStreamByID(params.RequestID)
 		if err != nil {
 			return "", err
 		}
@@ -317,6 +314,94 @@ func (h *BridgeHandler) handleResponseStream(action, data string) (string, error
 			return "", err
 		}
 		return "", nil
+
+	case "response.streamBroadcast":
+		var params struct {
+			RequestIDs []string `json:"requestIds"`
+			Data       string   `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(data), &params); err != nil {
+			return "", fmt.Errorf("response stream: %w", err)
+		}
+		if len(params.RequestIDs) == 0 {
+			return "", fmt.Errorf("response stream: broadcast needs at least one requestId")
+		}
+		if len(params.RequestIDs) > maxResponseStreamsPerPlugin {
+			return "", fmt.Errorf("response stream: broadcast exceeds %d streams", maxResponseStreamsPerPlugin)
+		}
+		if len(params.Data) > base64.StdEncoding.EncodedLen(maxResponseStreamWriteBytes) {
+			return "", fmt.Errorf("response stream: chunk exceeds %d bytes", maxResponseStreamWriteBytes)
+		}
+		// 关键：base64 只解码一次，所有目标流共享同一份 payload。逐路 write 会把
+		// JSON 解析、数组拷贝和解码都乘以 N（实测 8 路 576 B 帧 330 次/s）。
+		payload, err := base64.StdEncoding.DecodeString(params.Data)
+		if err != nil {
+			return "", fmt.Errorf("response stream: invalid base64 data")
+		}
+		if len(payload) > maxResponseStreamWriteBytes {
+			return "", fmt.Errorf("response stream: chunk exceeds %d bytes", maxResponseStreamWriteBytes)
+		}
+
+		streams := make([]*managedResponseStream, 0, len(params.RequestIDs))
+		ids := make([]string, 0, len(params.RequestIDs))
+		failedIDs := make([]string, 0, len(params.RequestIDs))
+		seen := make(map[string]struct{}, len(params.RequestIDs))
+		for _, id := range params.RequestIDs {
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+			stream, err := h.responseStreamByID(id)
+			if err != nil {
+				// 目标已结束 / 未 open / 未知 id：跳过并计入 failed，绝不能让一台离线
+				// 音箱拖垮整次广播（其余音箱还要继续播）。
+				failedIDs = append(failedIDs, id)
+				continue
+			}
+			streams = append(streams, stream)
+			ids = append(ids, id)
+		}
+
+		// 并发写：每路一把 resp.mu，一台慢音箱不会拖住其他音箱。
+		var wg sync.WaitGroup
+		failures := make([]string, len(streams))
+		for i := range streams {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				err := streams[i].resp.write(payload)
+				if err == nil {
+					return
+				}
+				failures[i] = err.Error()
+				// 与单路 write 一致：写失败即客户端断开 / 慢客户端超时，结束该流并推
+				// close 事件；其他路不受影响（音箱可能只是其中一台离线）。协议错误
+				// （未 respond / 已 finished）不算断开。
+				if !errors.Is(err, errHTTPResponseFinished) && !errors.Is(err, errHTTPResponseNotResponded) {
+					reason := "client disconnected"
+					if errors.Is(err, os.ErrDeadlineExceeded) {
+						reason = "write timeout"
+					}
+					h.closeResponseStream(ids[i], reason)
+				}
+			}(i)
+		}
+		wg.Wait()
+
+		written := 0
+		for i := range streams {
+			if failures[i] == "" {
+				written++
+				continue
+			}
+			failedIDs = append(failedIDs, ids[i])
+		}
+		result, _ := json.Marshal(map[string]any{
+			"written":   written,
+			"failed":    len(failedIDs),
+			"failedIds": failedIDs,
+		})
+		return string(result), nil
 
 	case "response.streamEnd", "response.streamAbort":
 		var params struct {
@@ -341,8 +426,17 @@ func (h *BridgeHandler) cleanupResponseStreams() {
 	h.responseStreamsClosed = true
 	h.responseStreamMu.Unlock()
 
+	// 并发关闭：closeResponseStream → resp.finish() 要拿 resp.mu，而 write 可能正卡在
+	// 慢客户端上（writeTimeout 默认 10s）。串行关闭最坏 8 × 10s，并发后是 10s。
+	var wg sync.WaitGroup
 	h.responseStreams.Range(func(key, _ any) bool {
-		h.closeResponseStream(key.(string), "plugin unloaded")
+		id := key.(string)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			h.closeResponseStream(id, "plugin unloaded")
+		}()
 		return true
 	})
+	wg.Wait()
 }
