@@ -2078,11 +2078,23 @@ func registerBridgeFunctions(vm *quickjs.VM, env *JSEnv) error {
 					result.Data = out
 				}
 			}
-			select {
-			case env.asyncResults <- result:
-			default:
-				slog.Warn("asyncResults channel full, drop bridge result",
-					"envID", env.envID, "id", id, "action", action)
+			// 数据流 action 的结果不能丢：丢弃会让 JS 侧 Promise 永不 settle，
+			// fanout 读循环随之永久挂住（FFmpeg 进程、转码槽位、已开的流全部卡到
+			// 客户端断开）。队列满时阻塞投递——bridge goroutine 本来就是为阻塞
+			// 设计的；env 销毁时退出，避免 goroutine 泄漏。低频 action 仍按原语义
+			// 丢弃（宁可丢一次查询，也不能卡死调用方）。
+			if isStreamingBridgeAction(action) && env.destroyCh != nil {
+				select {
+				case env.asyncResults <- result:
+				case <-env.destroyCh:
+				}
+			} else {
+				select {
+				case env.asyncResults <- result:
+				default:
+					slog.Warn("asyncResults channel full, drop bridge result",
+						"envID", env.envID, "id", id, "action", action)
+				}
 			}
 			select {
 			case env.asyncSignal <- struct{}{}:
@@ -2095,6 +2107,20 @@ func registerBridgeFunctions(vm *quickjs.VM, env *JSEnv) error {
 	}
 
 	return nil
+}
+
+// isStreamingBridgeAction 判断 action 是否属于数据流路径（结果不可丢弃）。
+//
+// 妙播这类链路每秒有数百次 bridge 往返（转码读 + N 路 fanout 写），asyncResults
+// 容量只有 256；VM 连续忙几百毫秒就会写满，此时丢弃结果等于让对应的 Promise
+// 永久 pending。数据流 action 因此改为阻塞投递，其余 action 保持丢弃语义。
+func isStreamingBridgeAction(action string) bool {
+	for _, prefix := range []string{"response.", "transcode.", "net.", "command.stream"} {
+		if strings.HasPrefix(action, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // --- Go 桥接函数实现 ---
