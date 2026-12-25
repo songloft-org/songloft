@@ -350,6 +350,16 @@ func (hc *HealthChecker) checkIdle(svc *JSService) bool {
 		return false
 	}
 
+	if svc.HasActiveHTTPServers() {
+		slog.Debug("plugin has active inbound HTTP servers, not idle", "plugin", entryPath)
+		return false
+	}
+
+	if svc.HasActiveTranscodeStreams() {
+		slog.Debug("plugin has active transcode streams, not idle", "plugin", entryPath)
+		return false
+	}
+
 	// 有活跃 UDP socket 的插件不休眠
 	if svc.HasActiveUDPSockets() {
 		slog.Debug("plugin has active UDP sockets, not idle",

@@ -478,7 +478,7 @@ for (let chunk; (chunk = await stream.read({ base64: true })) !== null;) {
 
 `base64: true` 时传入非字符串会立即报错，不会静默降级成 UTF-8 编码。
 
-`songloft.command.spawn(program, args, options?)` 启动带管道的长期子进程，**只接受插件 `bin/` 目录内的可执行文件**（不接受 PATH 与绝对路径：长驻进程 + 双向管道等于绕过 `net` 权限的数据通道）。`write(Uint8Array)` 将最多 64 KiB 输入送入 stdin，`readStdout()` 每次最多读取 16 KiB，返回 `Uint8Array` 或 EOF 的 `null`。stdout 使用一个有界缓冲区，读端变慢时会向子进程施加背压。读取到 EOF 后再调用 `wait()` 获取退出码和最多 64 KiB 的 stderr 尾部。运行中的流式进程每插件最多 4 个（已退出的不再占名额，但仍需 `close()` 释放记录）；`readStdout()` / `wait()` 同时在飞的调用每插件最多 8 个，超出立即报错而不是排队。卸载插件时宿主会终止进程并关闭管道。该 API 需要 `command` 权限。
+`songloft.command.spawn(program, args, options?)` 启动带管道的长期子进程，**只接受插件 `bin/` 目录内的可执行文件**（不接受 PATH 与绝对路径，避免与系统 PATH 上的同名二进制混淆；注意 `exec` / `start` 仍解析 PATH，`command.download` 也能把任意可执行文件放进 `bin/`）。`write(Uint8Array)` 将最多 64 KiB 输入送入 stdin，`readStdout()` 每次最多读取 16 KiB，返回 `Uint8Array` 或 EOF 的 `null`。stdout 使用一个有界缓冲区，读端变慢时会向子进程施加背压。读取到 EOF 后再调用 `wait()` 获取退出码和最多 64 KiB 的 stderr 尾部。运行中的流式进程每插件最多 4 个（已退出的不再占名额，宿主会自动修剪已结束的记录、只保留最近 8 条；`close()` 仍可显式释放）；`readStdout()` / `wait()` 同时在飞的调用每插件最多 8 个，超出立即报错而不是排队。卸载插件时宿主会终止进程并关闭管道。该 API 需要 `command` 权限。
 
 ```javascript
 // 二进制需先用 command.download 放进插件 bin/ 目录
@@ -1168,7 +1168,7 @@ globalThis.onHTTPRequest = (req: HTTPRequest) => router.handle(req);
 | `websocket` | 使用 `new WebSocket(...)` 主动连接外部服务，或处理入站 `onWebSocket` upgrade |
 | `persistent-storage` | 读写卸载插件后仍保留的持久化存储 |
 | `net` | 使用 UDP、出站 TCP 及可取消的分块 HTTP 请求 |
-| `net:listen` | 在受限地址上开入站服务（`tcpListen` / `httpServe`）。**不被 `net` 覆盖，必须单独声明**：入站监听会把本机端口暴露给局域网 |
+| `net:listen` | 在受限地址上开入站服务（`tcpListen` / `httpServe`）。**不被 `net` 覆盖，必须单独声明**：入站监听会把本机端口暴露给局域网。⚠️ 破坏性变更：旧宿主上只声明 `net` 就能用 `tcpListen` 的插件，升级后必须在 manifest 补上 `net:listen`，否则入站调用直接 `permission denied` |
 | `transcode` | 使用宿主管理的流式音频转码（`songloft.transcode.*`），FFmpeg 路径、参数与预算均由宿主控制 |
 | `net:insecure-tls` | 允许 `fetch` 带 `X-Fetch-Insecure` 跳过 TLS 证书校验（自签 / 裸 IP 访问的自建设备）。**不被 `net` 覆盖，必须单独声明** |
 | `fs.*` | 文件系统通配符（覆盖 `fs`）；访问曲库或外部目录时，分别声明 `fs:music` 或 `fs:external` |

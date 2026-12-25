@@ -18,6 +18,12 @@ globalThis.onDeinit = async function() {};
 globalThis.__closeReasons = [];
 
 globalThis.onHTTPRequest = async function(req) {
+    if (req.path === '/live/throws-after-open.mp3') {
+        // 响应头已发出后 handler 抛错：宿主不能叠加错误响应（会二次写头并污染已发出的流）。
+        var throwStream = req.createStream();
+        await throwStream.respond({ status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+        throw new Error('boom after respond');
+    }
     if (req.path === '/live/hold.mp3') {
         // 只开流不写也不结束：用于验证并发配额。
         var holdStream = req.createStream();
@@ -44,7 +50,7 @@ globalThis.onHTTPRequest = async function(req) {
         return disconnectStream;
     }
     if (req.path === '/live/stream.mp3' || req.path === '/live/quick.mp3') {
-        var delay = req.path === '/live/quick.mp3' ? 20 : 300;
+        var delay = req.path === '/live/quick.mp3' ? 50 : 300;
         var stream = req.createStream({ writeTimeoutMs: 5000 });
         stream.onClose(function(e) { globalThis.__closeReasons.push(e.reason); });
         await stream.respond({ status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
@@ -252,6 +258,41 @@ func TestResponseStreamQuotaExceededReturns503(t *testing.T) {
 	defer extra.Body.Close()
 	if extra.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("status beyond quota = %d, want 503", extra.StatusCode)
+	}
+}
+
+func TestResponseStreamHandlerThrowsAfterRespond(t *testing.T) {
+	server := responseStreamRouter(t)
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	response, err := client.Get(server.URL + "/api/v1/jsplugin/resp-stream/live/throws-after-open.mp3")
+	if err != nil {
+		t.Fatalf("GET stream: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	// 响应头已经发出：客户端必须看到 200 + audio/mpeg，宿主不能再叠加 500/502 错误体。
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (headers were already flushed)", response.StatusCode)
+	}
+	if got := response.Header.Get("Content-Type"); got != "audio/mpeg" {
+		t.Fatalf("Content-Type = %q, want audio/mpeg", got)
+	}
+	if len(body) != 0 {
+		t.Fatalf("body = %q, want empty (host must not append an error body)", body)
+	}
+
+	// 配额必须已经归还，插件后续请求正常工作。
+	ping, err := client.Get(server.URL + "/api/v1/jsplugin/resp-stream/api/ping")
+	if err != nil {
+		t.Fatalf("GET ping: %v", err)
+	}
+	defer ping.Body.Close()
+	if ping.StatusCode != http.StatusOK {
+		t.Fatalf("ping status = %d, want 200", ping.StatusCode)
 	}
 }
 

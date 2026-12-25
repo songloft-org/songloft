@@ -678,6 +678,35 @@ func (s *JSService) HasActiveResponseStreams() bool {
 	return s.bridgeHandler.activeResponseStreams.Load() > 0
 }
 
+// HasActiveHTTPServers 防止独立端口的入站 HTTP 服务（net.httpServe）被空闲休眠关掉。
+func (s *JSService) HasActiveHTTPServers() bool {
+	if s.bridgeHandler == nil {
+		return false
+	}
+	active := false
+	s.bridgeHandler.httpServers.Range(func(_, _ any) bool {
+		active = true
+		return false
+	})
+	return active
+}
+
+// HasActiveTranscodeStreams 防止正在跑的宿主转码流（songloft.transcode）被空闲休眠取消。
+func (s *JSService) HasActiveTranscodeStreams() bool {
+	if s.bridgeHandler == nil {
+		return false
+	}
+	active := false
+	s.bridgeHandler.transcodeStreams.Range(func(_, value any) bool {
+		if value.(*managedTranscodeStream).active() {
+			active = true
+			return false
+		}
+		return true
+	})
+	return active
+}
+
 // HasActiveUDPSockets 检查插件是否有活跃的 UDP socket。
 // 由 HealthChecker.checkIdle 调用，防止有活跃 socket 的插件被休眠。
 func (s *JSService) HasActiveUDPSockets() bool {

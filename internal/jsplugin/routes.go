@@ -775,9 +775,14 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 		}
 	}
 	defer func() {
-		if stream != nil {
-			service.bridgeHandler.releasePendingResponseStream(streamID)
+		if stream == nil {
+			return
 		}
+		// 封口：与 managedHTTPServer.ServeHTTP 一致，持锁保证 handler 返回后没有任何
+		// bridge goroutine 还在写这个 ResponseWriter（否则会与 net/http 的
+		// finishRequest 竞争已归还 sync.Pool 的缓冲）。
+		stream.resp.seal()
+		service.bridgeHandler.finalizeResponseStream(streamID)
 	}()
 
 	// 当 body 包含非 UTF-8 字节（如 multipart 上传的二进制文件）时，
@@ -808,20 +813,39 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 	// 不会导致 worker 无限占用。
 	callTimeout := parsePluginCallTimeout(r.Header.Get("X-Plugin-Timeout-Ms"))
 	resp, err := m.scheduler.Call(r.Context(), entryPath, "", MsgHTTPRequest, reqData, callTimeout)
+
+	// 插件已经开了流就必须按流式路径收尾：客户端断连会让 r.Context() 提前 cancel，
+	// scheduler.Call 可能因此报错（或返回空响应），此时不能把它当成 handler 失败。
+	if stream != nil && stream.opened.Load() && (err != nil || resp == nil || resp.Data == nil) {
+		awaitResponseStream(r, service.bridgeHandler, stream, streamID)
+		return
+	}
+
 	if err != nil {
-		writeJSONError(w, http.StatusGatewayTimeout, "plugin call failed", err.Error())
+		// 插件可能已经通过 createStream 发出了响应头：此时不能再叠加错误响应。
+		if stream == nil || !stream.resp.hasResponded() {
+			writeJSONError(w, http.StatusGatewayTimeout, "plugin call failed", err.Error())
+		}
 		return
 	}
 
 	// 5. 写入 HTTP 响应
 	if resp == nil || resp.Data == nil {
-		writeJSONError(w, http.StatusInternalServerError, "empty response from plugin", "runtime_error")
+		if stream == nil || !stream.resp.hasResponded() {
+			writeJSONError(w, http.StatusInternalServerError, "empty response from plugin", "runtime_error")
+		}
 		return
 	}
 
 	respData, ok := resp.Data.(*HTTPResponseData)
 	if !ok {
-		writeJSONError(w, http.StatusInternalServerError, "invalid response type from plugin", "runtime_error")
+		if stream != nil && stream.opened.Load() {
+			awaitResponseStream(r, service.bridgeHandler, stream, streamID)
+			return
+		}
+		if stream == nil || !stream.resp.hasResponded() {
+			writeJSONError(w, http.StatusInternalServerError, "invalid response type from plugin", "runtime_error")
+		}
 		return
 	}
 
@@ -833,12 +857,13 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 				"response stream was not opened (quota exceeded or bridge unavailable)")
 			return
 		}
-		select {
-		case <-stream.resp.done:
-		case <-r.Context().Done():
-			// 客户端断开：结束流并通知插件清理自己的订阅者集合。
-			service.bridgeHandler.closeResponseStream(streamID, "client disconnected")
-		}
+		awaitResponseStream(r, service.bridgeHandler, stream, streamID)
+		return
+	}
+	// 插件已经通过 createStream 发出了响应头，但 handler 没有返回流句柄（抛错 /
+	// 返回普通响应 / serveFile）：连接交给 defer 封口结束，不再叠加响应，
+	// 否则会二次写头并污染已经发给客户端的流。
+	if stream != nil && stream.resp.hasResponded() {
 		return
 	}
 
@@ -862,6 +887,16 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 		w.WriteHeader(http.StatusOK)
 	}
 	w.Write([]byte(respData.Body))
+}
+
+// awaitResponseStream 等待流式响应结束：插件 end()/abort() 关闭 done，
+// 客户端断开则由宿主结束流并通知插件清理订阅者。
+func awaitResponseStream(r *http.Request, bridge *BridgeHandler, stream *managedResponseStream, streamID string) {
+	select {
+	case <-stream.resp.done:
+	case <-r.Context().Done():
+		bridge.closeResponseStream(streamID, "client disconnected")
+	}
 }
 
 // flattenHeaders 将 http.Header 转为 map[string]string（取第一个值）

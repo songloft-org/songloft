@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"sync/atomic"
 
 	"songloft/internal/services"
 )
@@ -23,13 +24,16 @@ const (
 )
 
 type managedTranscodeStream struct {
-	id      string
-	session *services.PluginTranscodeSession
+	id string
+	// session 在 transcodeOpen 放锁之后才落定，active() / transcodeStream() 与
+	// open / cancel / cleanup 并发读写，必须用原子指针而不是裸字段。
+	session atomic.Pointer[services.PluginTranscodeSession]
 }
 
 // active 判断该流是否仍占用插件配额（会话未建立或已退出都不算）。
 func (s *managedTranscodeStream) active() bool {
-	return s.session == nil || !s.session.Exited()
+	session := s.session.Load()
+	return session == nil || !session.Exited()
 }
 
 func (h *BridgeHandler) handleTranscode(action, data string) (string, error) {
@@ -99,7 +103,7 @@ func (h *BridgeHandler) transcodeOpen(data string) (string, error) {
 		h.transcodeStreams.Delete(id)
 		return "", fmt.Errorf("transcodeOpen: %w", err)
 	}
-	entry.session = session
+	entry.session.Store(session)
 
 	slog.Info("jsplugin: transcode stream opened",
 		"plugin", h.service.plugin.EntryPath,
@@ -127,7 +131,7 @@ func (h *BridgeHandler) transcodeStream(data string) (*managedTranscodeStream, e
 		return nil, fmt.Errorf("transcode: stream %q not found", req.StreamID)
 	}
 	entry := value.(*managedTranscodeStream)
-	if entry.session == nil {
+	if entry.session.Load() == nil {
 		return nil, fmt.Errorf("transcode: stream %q is not ready", req.StreamID)
 	}
 	return entry, nil
@@ -152,7 +156,7 @@ func (h *BridgeHandler) transcodeWrite(data string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := entry.session.WriteInput(payload); err != nil {
+	if err := entry.session.Load().WriteInput(payload); err != nil {
 		return "", err
 	}
 	return "", nil
@@ -169,7 +173,7 @@ func (h *BridgeHandler) transcodeRead(data string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	chunk, err := entry.session.Read()
+	chunk, err := entry.session.Load().Read()
 	switch {
 	case errors.Is(err, io.EOF):
 		return `{"done":true}`, nil
@@ -185,19 +189,28 @@ func (h *BridgeHandler) transcodeCloseInput(data string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := entry.session.CloseInput(); err != nil {
+	if err := entry.session.Load().CloseInput(); err != nil {
 		return "", err
 	}
 	return "", nil
 }
 
 func (h *BridgeHandler) transcodeCancel(data string) (string, error) {
-	entry, err := h.transcodeStream(data)
-	if err != nil {
-		return "", err
+	var req struct {
+		StreamID string `json:"streamId"`
 	}
-	h.transcodeStreams.Delete(entry.id)
-	entry.session.Cancel()
+	if err := json.Unmarshal([]byte(data), &req); err != nil {
+		return "", fmt.Errorf("transcodeCancel: %w", err)
+	}
+	value, ok := h.transcodeStreams.LoadAndDelete(req.StreamID)
+	if !ok {
+		// 幂等：result() 之后、重复 cancel、插件已卸载都视作已结束。
+		return "", nil
+	}
+	entry := value.(*managedTranscodeStream)
+	if session := entry.session.Load(); session != nil {
+		session.Cancel()
+	}
 	slog.Info("jsplugin: transcode stream cancelled",
 		"plugin", h.service.plugin.EntryPath, "streamId", entry.id)
 	return "", nil
@@ -208,8 +221,12 @@ func (h *BridgeHandler) transcodeResult(data string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	result := entry.session.Result()
-	entry.session.LogSessionEnd(h.service.plugin.EntryPath, entry.id)
+	session := entry.session.Load()
+	result := session.Result()
+	session.LogSessionEnd(h.service.plugin.EntryPath, entry.id)
+	// result 之后条目不再需要（stderr 环形缓冲等）：摘除避免内存残留；
+	// cancel() 幂等，插件后调 cancel() 不会报错。
+	h.transcodeStreams.CompareAndDelete(entry.id, entry)
 	encoded, _ := json.Marshal(map[string]any{
 		"exitCode": result.ExitCode,
 		"stderr":   result.Stderr,
@@ -226,8 +243,8 @@ func (h *BridgeHandler) cleanupTranscodeStreams() {
 	h.transcodeStreams.Range(func(key, value any) bool {
 		entry := value.(*managedTranscodeStream)
 		h.transcodeStreams.Delete(key)
-		if entry.session != nil {
-			entry.session.Cancel()
+		if session := entry.session.Load(); session != nil {
+			session.Cancel()
 			slog.Info("jsplugin: cancelled transcode stream on cleanup",
 				"plugin", h.service.plugin.EntryPath, "streamId", entry.id)
 		}

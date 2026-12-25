@@ -194,23 +194,107 @@ func TestResponseStreamCleanupPushesCloseEvent(t *testing.T) {
 	}
 }
 
-func TestResponseStreamPendingSlotReleasedOnlyWhenNotOpened(t *testing.T) {
+func TestResponseStreamFinalizeSemantics(t *testing.T) {
 	h := newTestBridgeHandlerWithPermissions(t, nil)
 	t.Cleanup(h.Cleanup)
+	reasons := closeReasonRecorder(h)
 
+	// 未开流：finalize 直接丢弃槽位，不推事件。
 	pending := h.nextResponseStreamID()
 	h.registerPendingResponseStream(pending, httptest.NewRecorder())
-	h.releasePendingResponseStream(pending)
+	h.finalizeResponseStream(pending)
 	if _, ok := h.responseStreams.Load(pending); ok {
-		t.Fatal("pending slot should be released for ordinary responses")
+		t.Fatal("pending slot should be dropped by finalize")
+	}
+	if got := reasons(); len(got) != 0 {
+		t.Fatalf("finalize of an unopened stream must not push close events, got %v", got)
 	}
 
+	// 已开流但路由层没有接管：必须结束并归还配额，否则槽位与 respond 兜底定时器会泄漏，
+	// 30s 后还会向已经回收的 ResponseWriter 写 504。
 	opened := h.nextResponseStreamID()
 	h.registerPendingResponseStream(opened, httptest.NewRecorder())
 	openResponseStreamForTest(t, h, opened)
-	h.releasePendingResponseStream(opened)
-	if _, ok := h.responseStreams.Load(opened); !ok {
-		t.Fatal("opened stream must survive pending release")
+	h.finalizeResponseStream(opened)
+	if _, ok := h.responseStreams.Load(opened); ok {
+		t.Fatal("opened stream must be removed by finalize")
+	}
+	if got := h.activeResponseStreams.Load(); got != 0 {
+		t.Fatalf("active streams = %d, want 0 after finalize", got)
+	}
+	if got := reasons(); len(got) != 1 || got[0] != "handler did not return the stream" {
+		t.Fatalf("close reasons = %v, want [handler did not return the stream]", got)
+	}
+}
+
+// 路由层 handler 抛错 / 返回普通响应时必须封口：否则 bridge goroutine 还会往
+// net/http 已经回收的 ResponseWriter 写数据（-race 可复现）。
+func TestResponseStreamSealBlocksLateBridgeWrites(t *testing.T) {
+	h := newTestBridgeHandlerWithPermissions(t, nil)
+	t.Cleanup(h.Cleanup)
+
+	recorder := httptest.NewRecorder()
+	id := h.nextResponseStreamID()
+	h.registerPendingResponseStream(id, recorder)
+	openResponseStreamForTest(t, h, id)
+
+	value, ok := h.responseStreams.Load(id)
+	if !ok {
+		t.Fatal("stream not registered")
+	}
+	stream := value.(*managedResponseStream)
+
+	respond := fmt.Sprintf(`{"requestId":%q,"status":200,"headers":{"Content-Type":"audio/mpeg"}}`, id)
+	if _, err := h.handleResponseStream("response.streamRespond", respond); err != nil {
+		t.Fatalf("respond: %v", err)
+	}
+
+	// 路由层收尾：封口 + finalize。
+	stream.resp.seal()
+	h.finalizeResponseStream(id)
+
+	// 封口之后到达的 bridge 写入必须报错，且不能再碰 ResponseWriter。
+	writePayload := fmt.Sprintf(`{"requestId":%q,"data":%q}`, id, base64.StdEncoding.EncodeToString([]byte("late")))
+	if _, err := h.handleResponseStream("response.streamWrite", writePayload); err == nil {
+		t.Fatal("write after seal must fail")
+	}
+	if body := recorder.Body.String(); body != "" {
+		t.Fatalf("sealed writer received late data: %q", body)
+	}
+	if got := h.activeResponseStreams.Load(); got != 0 {
+		t.Fatalf("active streams = %d, want 0", got)
+	}
+}
+
+// 插件 end() 与客户端断开并发：配额计数归属点必须唯一，不能双重扣减成负数。
+func TestResponseStreamEndRacesWithClientDisconnect(t *testing.T) {
+	h := newTestBridgeHandlerWithPermissions(t, nil)
+	t.Cleanup(h.Cleanup)
+	h.eventPoster = func(string, string, string) error { return nil }
+
+	for i := 0; i < 200; i++ {
+		id := h.nextResponseStreamID()
+		h.registerPendingResponseStream(id, httptest.NewRecorder())
+		openResponseStreamForTest(t, h, id)
+
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_ = h.finishResponseStream(id)
+		}()
+		go func() {
+			defer wg.Done()
+			h.closeResponseStream(id, "client disconnected")
+		}()
+		wg.Wait()
+
+		if got := h.activeResponseStreams.Load(); got != 0 {
+			t.Fatalf("iteration %d: active streams = %d, want 0", i, got)
+		}
+		if _, ok := h.responseStreams.Load(id); ok {
+			t.Fatalf("iteration %d: stream entry leaked", i)
+		}
 	}
 }
 

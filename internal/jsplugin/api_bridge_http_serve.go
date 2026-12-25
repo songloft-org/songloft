@@ -360,6 +360,15 @@ func (r *managedHTTPResponse) hasResponded() bool {
 	return r.responded || r.finished
 }
 
+// seal 封口：路由层在 handler 返回前调用，持锁保证此后没有任何 bridge goroutine
+// 还在写这个 ResponseWriter——net/http 在 handler 返回后会回收 writer，
+// 晚到的 bridge 写入会与 finishRequest 竞争已归还 sync.Pool 的缓冲。
+func (r *managedHTTPResponse) seal() {
+	r.mu.Lock()
+	r.finished = true
+	r.mu.Unlock()
+}
+
 func (h *BridgeHandler) httpRequest(data string) (*managedHTTPResponse, error) {
 	var params struct {
 		RequestID string `json:"requestId"`

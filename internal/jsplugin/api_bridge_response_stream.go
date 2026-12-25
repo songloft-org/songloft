@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -81,15 +82,42 @@ func (h *BridgeHandler) registerPendingResponseStream(id string, w http.Response
 	return stream
 }
 
-// releasePendingResponseStream 普通响应路径：丢弃未 open 的槽位。
-func (h *BridgeHandler) releasePendingResponseStream(id string) {
+// finalizeResponseStream 由路由层在 handler 返回时调用（defer）。
+//
+// 未开流的槽位直接丢弃（普通响应路径）；已开流但路由层没有接管（handler 抛错 /
+// 返回普通响应 / 客户端已断开）必须显式结束，否则配额槽位与 respond 兜底定时器
+// 会指向一条已经没人管的死流。
+func (h *BridgeHandler) finalizeResponseStream(id string) {
+	h.responseStreamMu.Lock()
 	value, ok := h.responseStreams.Load(id)
 	if !ok {
+		h.responseStreamMu.Unlock()
 		return
 	}
-	if stream := value.(*managedResponseStream); !stream.opened.Load() {
+	stream := value.(*managedResponseStream)
+	if !stream.opened.Load() {
 		h.responseStreams.Delete(id)
+		h.responseStreamMu.Unlock()
+		return
 	}
+	h.responseStreamMu.Unlock()
+	h.closeResponseStream(id, "handler did not return the stream")
+}
+
+// takeResponseStream 原子摘除条目并归还配额：所有结束路径都走这里，
+// 配额计数的归属点唯一，不会因为 close/finish 并发而双重扣减或泄漏。
+func (h *BridgeHandler) takeResponseStream(id string) (*managedResponseStream, bool) {
+	h.responseStreamMu.Lock()
+	defer h.responseStreamMu.Unlock()
+	value, ok := h.responseStreams.LoadAndDelete(id)
+	if !ok {
+		return nil, false
+	}
+	stream := value.(*managedResponseStream)
+	if stream.opened.Load() {
+		h.activeResponseStreams.Add(-1)
+	}
+	return stream, true
 }
 
 // openResponseStream 把 pending 槽位转成活跃流：配额检查 + respond 兜底定时器。
@@ -116,10 +144,12 @@ func (h *BridgeHandler) openResponseStream(id string, writeTimeoutMS int) (strin
 		stream.setOpenErr(err.Error())
 		return "", err
 	}
+	// 写超时必须在 opened 之前落定：write() 在另一把锁（resp.mu）下读它，
+	// 靠 opened 这个 atomic 的 happens-before 保证可见。
+	stream.resp.writeTimeout = clampHTTPTimeout(writeTimeoutMS, defaultResponseStreamWriteTimeout)
 	stream.opened.Store(true)
 	h.responseStreamMu.Unlock()
 
-	stream.resp.writeTimeout = clampHTTPTimeout(writeTimeoutMS, defaultResponseStreamWriteTimeout)
 	respondTimeout := h.responseStreamRespondTimeout
 	if respondTimeout <= 0 {
 		respondTimeout = defaultResponseStreamRespondTimeout
@@ -152,20 +182,19 @@ func (s *managedResponseStream) stopRespondTimer() {
 	}
 }
 
-// closeResponseStream 由宿主侧结束流（客户端断开 / respond 超时 / 插件卸载），
-// 并把原因推给插件，让插件清理自己的订阅者集合。
+// closeResponseStream 由宿主侧结束流（客户端断开 / respond 超时 / 插件卸载 /
+// 路由层未接管），并把原因推给插件，让插件清理自己的订阅者集合。
 func (h *BridgeHandler) closeResponseStream(id, reason string) {
-	value, ok := h.responseStreams.LoadAndDelete(id)
+	stream, ok := h.takeResponseStream(id)
 	if !ok {
 		return
 	}
-	stream := value.(*managedResponseStream)
 	stream.stopRespondTimer()
-	if stream.opened.Load() {
-		h.activeResponseStreams.Add(-1)
-	}
 	stream.resp.finish()
+	h.emitResponseStreamClose(id, reason)
+}
 
+func (h *BridgeHandler) emitResponseStreamClose(id, reason string) {
 	event, _ := json.Marshal(map[string]any{"streamId": id, "reason": reason})
 	if err := h.deliverHostEvent("response_stream_close", id, string(event)); err != nil {
 		slog.Debug("jsplugin: response stream close event push failed",
@@ -175,17 +204,23 @@ func (h *BridgeHandler) closeResponseStream(id, reason string) {
 
 // finishResponseStream 由插件主动结束（end / abort）：不推 close 事件，插件自己知道。
 func (h *BridgeHandler) finishResponseStream(id string) error {
+	h.responseStreamMu.Lock()
 	value, ok := h.responseStreams.Load(id)
+	if !ok {
+		h.responseStreamMu.Unlock()
+		return fmt.Errorf("response stream: %q not found or already finished", id)
+	}
+	if !value.(*managedResponseStream).opened.Load() {
+		h.responseStreamMu.Unlock()
+		return fmt.Errorf("response stream: %q not opened", id)
+	}
+	h.responseStreamMu.Unlock()
+
+	stream, ok := h.takeResponseStream(id)
 	if !ok {
 		return fmt.Errorf("response stream: %q not found or already finished", id)
 	}
-	stream := value.(*managedResponseStream)
-	if !stream.opened.Load() {
-		return fmt.Errorf("response stream: %q not opened", id)
-	}
-	h.responseStreams.Delete(id)
 	stream.stopRespondTimer()
-	h.activeResponseStreams.Add(-1)
 	stream.resp.finish()
 	return nil
 }
@@ -272,7 +307,12 @@ func (h *BridgeHandler) handleResponseStream(action, data string) (string, error
 			// 响应头写出之后 Go 不再监控连接，写失败是感知客户端断开的唯一途径：
 			// 主动结束流并通知插件清理订阅者（协议错误不算，那是插件自己的问题）。
 			if !errors.Is(err, errHTTPResponseFinished) && !errors.Is(err, errHTTPResponseNotResponded) {
-				h.closeResponseStream(params.RequestID, "client disconnected")
+				reason := "client disconnected"
+				if errors.Is(err, os.ErrDeadlineExceeded) {
+					// 慢客户端写超时：插件可能想丢帧继续，而不是当成客户端已走。
+					reason = "write timeout"
+				}
+				h.closeResponseStream(params.RequestID, reason)
 			}
 			return "", err
 		}

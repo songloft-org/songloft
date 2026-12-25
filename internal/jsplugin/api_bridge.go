@@ -903,7 +903,13 @@ songloft.net._makeHTTPRequest = function(serverState, info) {
                 if (typeof data !== 'string') throw new Error('HTTP base64 data must be a string');
                 payload = data;
             } else {
-                payload = btoa(data instanceof Uint8Array ? __songloftBytesToBinary(data) : String(data));
+                if (typeof data === 'string') {
+                    payload = btoa(data);
+                } else if (data instanceof Uint8Array) {
+                    payload = btoa(__songloftBytesToBinary(data));
+                } else {
+                    throw new Error('HTTP data must be a string or Uint8Array');
+                }
             }
             await __callBridge('net.httpServeWrite', JSON.stringify({requestId: requestId, data: payload}));
         },
@@ -1028,6 +1034,11 @@ globalThis.__songloftCreateResponseStream = function(requestId, options) {
     var opened = __callBridge('response.streamOpen', JSON.stringify({
         requestId: requestId, writeTimeoutMs: opts.writeTimeoutMs || 0
     }));
+    // 开流失败（配额已满 / 桥接已关闭）时插件可能直接 return 句柄而不 await 任何方法，
+    // 没有 catch 的 rejection 会被 QuickJS 静默丢弃；留一条日志便于定位。
+    opened.catch(function(e) {
+        console.error('response.streamOpen failed: ' + (e && e.message ? e.message : e));
+    });
     var handle = {
         // 供宿主识别为流式响应（JSON.stringify 只保留数据属性，函数被丢弃）
         stream: { streamId: requestId },
@@ -1047,7 +1058,13 @@ globalThis.__songloftCreateResponseStream = function(requestId, options) {
                 if (typeof data !== 'string') throw new Error('HTTP base64 data must be a string');
                 payload = data;
             } else {
-                payload = btoa(data instanceof Uint8Array ? __songloftBytesToBinary(data) : String(data));
+                if (typeof data === 'string') {
+                    payload = btoa(data);
+                } else if (data instanceof Uint8Array) {
+                    payload = btoa(__songloftBytesToBinary(data));
+                } else {
+                    throw new Error('HTTP data must be a string or Uint8Array');
+                }
             }
             await opened;
             await __callBridge('response.streamWrite', JSON.stringify({requestId: requestId, data: payload}));
