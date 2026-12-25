@@ -6,8 +6,27 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 )
+
+// installBinExecutable 在插件 bin/ 目录内放一个指向系统可执行文件的符号链接。
+//
+// songloft.command.spawn 只接受插件 bin/ 内的程序（不开放 PATH 与绝对路径），
+// 测试要跑 cat 之类的系统工具必须先「安装」到 bin/。
+func installBinExecutable(t *testing.T, binDir, name string) {
+	t.Helper()
+	target, err := exec.LookPath(name)
+	if err != nil {
+		t.Skipf("%s executable is unavailable: %v", name, err)
+	}
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatalf("create bin dir: %v", err)
+	}
+	if err := os.Symlink(target, filepath.Join(binDir, name)); err != nil && !os.IsExist(err) {
+		t.Fatalf("link %s into bin/: %v", name, err)
+	}
+}
 
 func TestManagedStreamProcessStopClosesPipes(t *testing.T) {
 	stdinReader, stdinWriter := io.Pipe()
@@ -55,6 +74,7 @@ func TestCommandSpawnStreamsBinaryInputAndOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Cleanup)
+	installBinExecutable(t, h.binDir(), "cat")
 
 	spawnResult, err := h.commandSpawn(`{"program":"cat"}`)
 	if err != nil {
@@ -131,6 +151,7 @@ func TestCommandSpawnBoundsWritesAndStopsBlockedReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Cleanup)
+	installBinExecutable(t, h.binDir(), "cat")
 
 	spawnResult, err := h.commandSpawn(`{"program":"cat"}`)
 	if err != nil {

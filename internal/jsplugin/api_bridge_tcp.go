@@ -9,13 +9,23 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const (
-	tcpReadBufferSize     = 65535
-	tcpDialTimeoutDefault = 10 * time.Second
-	tcpDialTimeoutMax     = 60 * time.Second
+	// tcpReadBufferSize 单次读取上限。
+	//
+	// 刻意取 16 KiB（与转码 / 命令流分块对齐）而不是 64 KiB：宿主事件队列有界，
+	// 队列里堆积的是 base64 后的整块数据，块越大背压生效前占用的内存越多。
+	// 128kbps 音频每秒约 1 个分块，事件开销可以忽略。
+	tcpReadBufferSize        = 16 << 10
+	tcpDialTimeoutDefault    = 10 * time.Second
+	tcpDialTimeoutMax        = 60 * time.Second
+	maxTCPListenersPerPlugin = 4
+	// maxTCPSendBytes 单次 send() 的 payload 上限，防止插件一次性把巨型缓冲塞过桥。
+	maxTCPSendBytes    = 1 << 20
+	maxTCPWriteTimeout = 60 * time.Second
 )
 
 // managedTCPSocket 跟踪插件发起或接受的 TCP 连接。
@@ -29,6 +39,8 @@ type managedTCPSocket struct {
 	closeMu   sync.Once
 	startRead sync.Once
 	parent    *managedTCPListener
+	// dropped 记录因无法投递而丢弃的入站字节数，随 tcp_close 事件告知插件。
+	dropped atomic.Int64
 }
 
 type managedTCPListener struct {
@@ -38,6 +50,8 @@ type managedTCPListener struct {
 	closed   chan struct{}
 	closeMu  sync.Once
 	sockets  sync.Map // map[socketID]struct{}
+	// rejected 记录因连接配额已满而被拒绝的连接数。
+	rejected atomic.Int64
 }
 
 func (h *BridgeHandler) handleTCP(action, data string) (string, error) {
@@ -57,6 +71,16 @@ func (h *BridgeHandler) handleTCP(action, data string) (string, error) {
 	default:
 		return "", fmt.Errorf("unknown tcp action: %s", action)
 	}
+}
+
+// countTCPSockets 统计已占用的连接名额（拨号中 + 已连接）。
+func (h *BridgeHandler) countTCPSockets() int {
+	count := len(h.tcpDials)
+	h.tcpSockets.Range(func(_, _ any) bool {
+		count++
+		return count < maxSocketsPerPlugin
+	})
+	return count
 }
 
 func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
@@ -83,16 +107,7 @@ func (h *BridgeHandler) netTCPConnect(data string) (string, error) {
 		h.tcpQuotaMu.Unlock()
 		return "", fmt.Errorf("netTCPConnect: bridge closed")
 	}
-	count := len(h.tcpDials)
-	h.tcpSockets.Range(func(_, _ any) bool {
-		count++
-		return count < maxSocketsPerPlugin
-	})
-	h.tcpListeners.Range(func(_, _ any) bool {
-		count++
-		return count < maxSocketsPerPlugin
-	})
-	if count >= maxSocketsPerPlugin {
+	if count := h.countTCPSockets(); count >= maxSocketsPerPlugin {
 		h.tcpQuotaMu.Unlock()
 		return "", fmt.Errorf("netTCPConnect: max %d sockets per plugin", maxSocketsPerPlugin)
 	}
@@ -166,23 +181,21 @@ func (h *BridgeHandler) netTCPListen(data string) (string, error) {
 		return "", fmt.Errorf("netTCPListen: bind address must be loopback, private, or link-local IPv4")
 	}
 
+	// listener 单独计配额：一个监听端口本身不占连接名额，否则多服务插件
+	// （例如同时跑 DLNA 与妙播）会被 listener 挤掉可用连接。
 	h.tcpQuotaMu.Lock()
 	if h.tcpClosed {
 		h.tcpQuotaMu.Unlock()
 		return "", fmt.Errorf("netTCPListen: bridge closed")
 	}
-	count := len(h.tcpDials)
-	h.tcpSockets.Range(func(_, _ any) bool {
-		count++
-		return count < maxSocketsPerPlugin
-	})
+	listenerCount := 0
 	h.tcpListeners.Range(func(_, _ any) bool {
-		count++
-		return count < maxSocketsPerPlugin
+		listenerCount++
+		return listenerCount < maxTCPListenersPerPlugin
 	})
-	if count >= maxSocketsPerPlugin {
+	if listenerCount >= maxTCPListenersPerPlugin {
 		h.tcpQuotaMu.Unlock()
-		return "", fmt.Errorf("netTCPListen: max %d TCP sockets and listeners per plugin", maxSocketsPerPlugin)
+		return "", fmt.Errorf("netTCPListen: max %d TCP listeners per plugin", maxTCPListenersPerPlugin)
 	}
 	if _, exists := h.tcpListeners.Load(params.ListenerID); exists {
 		h.tcpQuotaMu.Unlock()
@@ -228,34 +241,50 @@ func (h *BridgeHandler) tcpAcceptLoop(entry *managedTCPListener) {
 		}
 
 		h.tcpQuotaMu.Lock()
-		count := len(h.tcpDials)
-		h.tcpSockets.Range(func(_, _ any) bool {
-			count++
-			return count < maxSocketsPerPlugin
-		})
-		h.tcpListeners.Range(func(_, _ any) bool {
-			count++
-			return count < maxSocketsPerPlugin
-		})
-		if h.tcpClosed || count >= maxSocketsPerPlugin {
-			h.tcpQuotaMu.Unlock()
+		full := h.tcpClosed || h.countTCPSockets() >= maxSocketsPerPlugin
+		var id string
+		var sock *managedTCPSocket
+		if !full {
+			id = fmt.Sprintf("tcp-%d", h.socketIDSeq.Add(1))
+			ctx, cancel := context.WithCancel(context.Background())
+			sock = &managedTCPSocket{id: id, conn: conn, ctx: ctx, cancel: cancel, done: make(chan struct{}), parent: entry}
+			h.tcpSockets.Store(id, sock)
+			entry.sockets.Store(id, struct{}{})
+		}
+		h.tcpQuotaMu.Unlock()
+
+		if full {
+			// 连接配额已满：告知插件（否则插件只能看到音箱连不上，无法给出可诊断提示），
+			// 事件本身不重试——accept 循环不能被慢插件堵住。
+			rejected := entry.rejected.Add(1)
+			event, _ := json.Marshal(map[string]any{
+				"listenerId": entry.id,
+				"remoteAddr": conn.RemoteAddr().String(),
+				"reason":     "connection limit reached",
+				"limit":      maxSocketsPerPlugin,
+				"rejected":   rejected,
+			})
+			if err := h.deliverHostEvent("tcp_accept_rejected", entry.id, string(event)); err != nil {
+				slog.Debug("jsplugin: TCP accept rejected event push failed",
+					"plugin", h.service.plugin.EntryPath, "listenerId", entry.id, "error", err)
+			}
+			slog.Warn("jsplugin: TCP connection rejected, socket limit reached",
+				"plugin", h.service.plugin.EntryPath,
+				"listenerId", entry.id,
+				"remoteAddr", conn.RemoteAddr().String(),
+				"limit", maxSocketsPerPlugin)
 			_ = conn.Close()
 			continue
 		}
-		id := fmt.Sprintf("tcp-%d", h.socketIDSeq.Add(1))
-		ctx, cancel := context.WithCancel(context.Background())
-		sock := &managedTCPSocket{id: id, conn: conn, ctx: ctx, cancel: cancel, done: make(chan struct{}), parent: entry}
-		h.tcpSockets.Store(id, sock)
-		entry.sockets.Store(id, struct{}{})
-		h.tcpQuotaMu.Unlock()
 
 		event, _ := json.Marshal(map[string]string{
 			"socketId":   id,
 			"localAddr":  conn.LocalAddr().String(),
 			"remoteAddr": conn.RemoteAddr().String(),
 		})
-		if err := h.postHostEvent("tcp_accept", entry.id, string(event)); err != nil {
-			slog.Debug("jsplugin: TCP accept event push failed", "plugin", h.service.plugin.EntryPath, "listenerId", entry.id, "error", err)
+		if !h.deliverWithStallBudget(context.Background(), entry.closed, "tcp_accept", entry.id, string(event)) {
+			slog.Debug("jsplugin: TCP accept event push failed",
+				"plugin", h.service.plugin.EntryPath, "listenerId", entry.id)
 			h.closeTCPSocket(sock)
 			continue
 		}
@@ -268,9 +297,13 @@ func (h *BridgeHandler) emitTCPListenerClose(entry *managedTCPListener, cause er
 		close(entry.closed)
 		_ = entry.listener.Close()
 	})
-	message, _ := json.Marshal(map[string]string{"error": cause.Error()})
-	if err := h.postHostEvent("tcp_listen_close", entry.id, string(message)); err != nil {
-		slog.Debug("jsplugin: TCP listener close event push failed", "plugin", h.service.plugin.EntryPath, "listenerId", entry.id, "error", err)
+	message, _ := json.Marshal(map[string]any{
+		"error":    cause.Error(),
+		"rejected": entry.rejected.Load(),
+	})
+	if err := h.deliverHostEvent("tcp_listen_close", entry.id, string(message)); err != nil {
+		slog.Debug("jsplugin: TCP listener close event push failed",
+			"plugin", h.service.plugin.EntryPath, "listenerId", entry.id, "error", err)
 	}
 	entry.sockets.Range(func(key, _ any) bool {
 		if value, exists := h.tcpSockets.Load(key); exists {
@@ -349,12 +382,21 @@ func (h *BridgeHandler) tcpReadLoop(ctx context.Context, sock *managedTCPSocket)
 				Data:     base64.StdEncoding.EncodeToString(buf[:n]),
 			}
 			eventJSON, mErr := json.Marshal(event)
-			if mErr != nil {
-				slog.Debug("jsplugin: TCP event marshal failed",
+			switch {
+			case mErr != nil:
+				sock.dropped.Add(int64(n))
+				slog.Warn("jsplugin: TCP event marshal failed",
 					"plugin", entryPath, "socketId", sock.id, "error", mErr)
-			} else if pErr := h.postHostEvent("tcp_data", sock.id, string(eventJSON)); pErr != nil {
-				slog.Debug("jsplugin: TCP host event push failed",
-					"plugin", entryPath, "socketId", sock.id, "error", pErr)
+			case !h.deliverWithStallBudget(ctx, nil, "tcp_data", sock.id, string(eventJSON)):
+				// 事件队列持续满（JS 消费不过来）或运行时不可用：停止读取让 TCP
+				// 接收窗口反压上游；超出预算后放弃，丢弃的字节数随 tcp_close 上报。
+				sock.dropped.Add(int64(n))
+				slog.Warn("jsplugin: TCP data delivery stalled, closing socket",
+					"plugin", entryPath, "socketId", sock.id, "dropped", sock.dropped.Load())
+				if ctx.Err() == nil {
+					h.emitTCPClose(sock)
+				}
+				return
 			}
 		}
 		if err != nil {
@@ -376,12 +418,12 @@ func (h *BridgeHandler) emitTCPClose(sock *managedTCPSocket) {
 		if sock.parent != nil {
 			sock.parent.sockets.Delete(sock.id)
 		}
-		event := &TcpCloseEvent{SocketID: sock.id}
+		event := &TcpCloseEvent{SocketID: sock.id, Dropped: sock.dropped.Load()}
 		eventJSON, err := json.Marshal(event)
 		if err != nil {
 			return
 		}
-		if err := h.postHostEvent("tcp_close", sock.id, string(eventJSON)); err != nil {
+		if err := h.deliverHostEvent("tcp_close", sock.id, string(eventJSON)); err != nil {
 			slog.Debug("jsplugin: TCP close host event push failed",
 				"plugin", h.service.plugin.EntryPath, "socketId", sock.id, "error", err)
 		}
@@ -390,8 +432,9 @@ func (h *BridgeHandler) emitTCPClose(sock *managedTCPSocket) {
 
 func (h *BridgeHandler) netTCPSend(data string) (string, error) {
 	var params struct {
-		SocketID string `json:"socketId"`
-		Data     string `json:"data"`
+		SocketID     string `json:"socketId"`
+		Data         string `json:"data"`
+		WriteTimeout int    `json:"writeTimeout"` // 毫秒，0 表示不设写超时
 	}
 	if err := json.Unmarshal([]byte(data), &params); err != nil {
 		return "", fmt.Errorf("netTCPSend: %w", err)
@@ -403,16 +446,34 @@ func (h *BridgeHandler) netTCPSend(data string) (string, error) {
 	}
 	sock := val.(*managedTCPSocket)
 
+	if len(params.Data) > base64.StdEncoding.EncodedLen(maxTCPSendBytes) {
+		return "", fmt.Errorf("netTCPSend: chunk exceeds %d bytes", maxTCPSendBytes)
+	}
 	// 与 UDP 对齐：JS 侧 btoa 编码后传入；非 base64 时容错当原始字符串。
 	payload, decErr := base64.StdEncoding.DecodeString(params.Data)
 	if decErr != nil {
 		payload = []byte(params.Data)
 	}
+	if len(payload) > maxTCPSendBytes {
+		return "", fmt.Errorf("netTCPSend: chunk exceeds %d bytes", maxTCPSendBytes)
+	}
+
+	// 慢客户端会让 Write 一直挂在满的发送缓冲上。写超时让插件能放弃慢连接
+	// （fanout 场景必须能丢慢客户端，否则一个卡住的音箱会拖住整条流）。
+	writeTimeout := time.Duration(params.WriteTimeout) * time.Millisecond
+	if writeTimeout > maxTCPWriteTimeout {
+		writeTimeout = maxTCPWriteTimeout
+	}
 
 	sock.sendMu.Lock()
-	_, err := sock.conn.Write(payload)
-	sock.sendMu.Unlock()
-	if err != nil {
+	defer sock.sendMu.Unlock()
+	if writeTimeout > 0 {
+		if err := sock.conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
+			return "", fmt.Errorf("netTCPSend: set write deadline: %w", err)
+		}
+		defer func() { _ = sock.conn.SetWriteDeadline(time.Time{}) }()
+	}
+	if _, err := sock.conn.Write(payload); err != nil {
 		return "", fmt.Errorf("netTCPSend: %w", err)
 	}
 	return "", nil

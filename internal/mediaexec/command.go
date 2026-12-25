@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
 	"time"
 )
@@ -77,6 +78,23 @@ func (c *Command) StdoutPipe() (io.ReadCloser, error) {
 	}
 	c.reader, c.writer = io.Pipe()
 	return c.reader, nil
+}
+
+// StdinPipe 返回子进程 stdin 的写入端，供流式输入（如插件转码流）使用。
+// 原生 FFmpeg（iOS Bundle）没有 stdin 管道，返回错误。
+func (c *Command) StdinPipe() (io.WriteCloser, error) {
+	if c.process != nil {
+		return c.process.StdinPipe()
+	}
+	return nil, errors.New("native FFmpeg does not support stdin streaming")
+}
+
+// ProcessState 返回子进程退出后的状态；进程未启动或为原生模式时返回 nil。
+func (c *Command) ProcessState() *os.ProcessState {
+	if c.process == nil {
+		return nil
+	}
+	return c.process.ProcessState
 }
 
 func (c *Command) configureProcess() {

@@ -26,7 +26,15 @@ const (
 	PermFSExternal        = "fs:external"        // 可访问管理员配置的外部目录
 	PermWebSocket         = "websocket"          // WebSocket 连接
 	PermPersistentStorage = "persistent-storage" // 持久化存储（卸载后保留）
-	PermNet               = "net"                // UDP、出站/入站 TCP 与 HTTP 流式请求
+	PermNet               = "net"                // UDP、出站 TCP 与 HTTP 流式请求
+	// PermNetListen 允许在受限地址上开入站服务（TCP listener / HTTP 服务）。
+	// 独立于 PermNet：CheckPermission 无前缀匹配（"net" 不覆盖 "net:listen"），
+	// 必须显式声明——入站监听会把本机端口暴露给局域网，风险高于出站连接，
+	// 用户装插件时应当能在权限列表里单独看到。
+	PermNetListen = "net:listen"
+	// PermTranscode 允许使用宿主管理的流式音频转码（songloft.transcode.*）。
+	// FFmpeg 路径、命令参数与并发预算都由宿主控制，插件拿不到任意参数。
+	PermTranscode = "transcode"
 	// PermNetInsecureTLS 允许 fetch 带 X-Fetch-Insecure 跳过 TLS 证书校验。
 	// 独立于 PermNet：CheckPermission 无前缀匹配（"net" 不覆盖 "net:insecure-tls"），
 	// 故必须在 manifest 里显式声明，用户装插件时能在权限列表看到。
@@ -46,7 +54,7 @@ var AllPermissions = []string{
 	PermTagsRead, PermTagsWrite,
 	PermInterPlugin, PermCommand,
 	PermJSEnv, PermFS, PermFSMusic, PermFSExternal,
-	PermWebSocket, PermPersistentStorage, PermNet, PermNetInsecureTLS,
+	PermWebSocket, PermPersistentStorage, PermNet, PermNetListen, PermTranscode, PermNetInsecureTLS,
 	// 通配符糖
 	"songs.*",
 	"playlists.*",

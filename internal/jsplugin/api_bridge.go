@@ -460,6 +460,12 @@ function __songloftBytesToBinary(data) {
     return raw;
 }
 
+function __songloftBase64ToBytes(encoded) {
+    var raw = atob(encoded), bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+}
+
 songloft.command = {
     exec: async function(program, args, options) {
         var s = await __callBridge('command.exec', JSON.stringify({
@@ -660,12 +666,26 @@ songloft.net = {
     _tcpSockets: {},    // TCP: socketId -> socket state
     _tcpListeners: {},  // TCP listenerId -> listener state
     _tcpListenerSeq: 0,
+    _httpServers: {},   // HTTP serverId -> server state
+    _httpServerSeq: 0,
     udpBind: async function(options) {
         var s = await __callBridge('net.udpBind', JSON.stringify(options || {}));
         return s ? JSON.parse(s) : {};
     },
-    udpSend: async function(socketId, data, addr, interfaceAddress) {
-        await __callBridge('net.udpSend', JSON.stringify({socketId: socketId, data: btoa(data), addr: addr, interfaceAddress: interfaceAddress || ''}));
+    // udpSend(socketId, data, addr, interfaceAddress?, options?)
+    // options.ttl：IP TTL（0 或省略表示沿用系统默认）。mDNS 建议 255，SSDP 建议 4。
+    udpSend: async function(socketId, data, addr, interfaceAddress, options) {
+        var opts = options || {};
+        await __callBridge('net.udpSend', JSON.stringify({
+            socketId: socketId, data: btoa(data), addr: addr,
+            interfaceAddress: interfaceAddress || '', ttl: opts.ttl || 0
+        }));
+    },
+    // interfaces() → [{name, index, mtu, up, loopback, multicast, addresses}]
+    // 入站监听与组播都需要具体网卡地址：先枚举再选，不要让用户手填。
+    interfaces: async function() {
+        var s = await __callBridge('net.interfaces', '');
+        return s ? JSON.parse(s) : [];
     },
     udpJoinMulticast: async function(socketId, group, interfaceAddress) {
         await __callBridge('net.udpJoinMulticast', JSON.stringify({socketId: socketId, group: group, interfaceAddress: interfaceAddress || ''}));
@@ -720,6 +740,10 @@ songloft.net = {
                     state._onClose = handler;
                     if (state.closed && state._closeError) __fireAndForgetHostPromise('tcp_listen_close', handler(state._closeError));
                 },
+                // 连接配额已满时宿主会拒绝新连接并推 tcp_accept_rejected。
+                onConnectionRejected: function(handler) {
+                    state._onRejected = handler;
+                },
                 close: async function() {
                     if (state.closed) return;
                     state.closed = true;
@@ -737,6 +761,57 @@ songloft.net = {
             delete songloft.net._tcpListeners[listenerId];
             throw error;
         }
+    },
+    // httpServe(address, onRequest?, options?) → HTTP/1.1 服务句柄
+    //
+    // 宿主负责请求解析、chunked 传输、HEAD（不写 body）、keep-alive 与超时；
+    // 插件只需 respond() → write()* → end()。绑定地址限制与 tcpListen 相同。
+    httpServe: async function(address, onRequest, options) {
+        var opts = options || {};
+        var serverId = 'httpserve-' + Date.now().toString(16) + '-' + (++songloft.net._httpServerSeq).toString(16);
+        var state = {
+            _onRequest: typeof onRequest === 'function' ? onRequest : null,
+            _onClose: null, _onRejected: null, _pending: [], _requests: {}, closed: false
+        };
+        songloft.net._httpServers[serverId] = state;
+        try {
+            var s = await __callBridge('net.httpServe', JSON.stringify({
+                serverId: serverId, address: address,
+                maxConnections: opts.maxConnections || 0,
+                idleTimeoutMs: opts.idleTimeoutMs || 0,
+                writeTimeoutMs: opts.writeTimeoutMs || 0,
+                responseTimeoutMs: opts.responseTimeoutMs || 0
+            }));
+            var info = s ? JSON.parse(s) : {};
+            return {
+                serverId: serverId,
+                localAddr: info.localAddr,
+                onRequest: function(handler) {
+                    if (typeof handler !== 'function') throw new Error('onRequest requires a function');
+                    state._onRequest = handler;
+                    var pending = state._pending.splice(0);
+                    for (var i = 0; i < pending.length; i++) songloft.net._deliverHTTPRequest(state, pending[i]);
+                },
+                onClose: function(handler) { state._onClose = handler; },
+                onConnectionRejected: function(handler) { state._onRejected = handler; },
+                close: async function() {
+                    if (state.closed) return;
+                    state.closed = true;
+                    delete songloft.net._httpServers[serverId];
+                    var ids = Object.keys(state._requests);
+                    for (var i = 0; i < ids.length; i++) {
+                        var req = state._requests[ids[i]];
+                        if (req) req._finish();
+                    }
+                    state._requests = {};
+                    await __callBridge('net.httpServeClose', JSON.stringify({serverId: serverId}));
+                }
+            };
+        } catch (error) {
+            state.closed = true;
+            delete songloft.net._httpServers[serverId];
+            throw error;
+        }
     }
 };
 
@@ -747,11 +822,24 @@ songloft.net._makeTCPSocket = function(info, listenerState) {
         socketId: socketId,
         localAddr: info.localAddr,
         remoteAddr: info.remoteAddr,
-        send: async function(data) {
+        send: async function(data, options) {
             if (state.closed) throw new Error('TCP socket is closed');
-            if (typeof data !== 'string' && !(data instanceof Uint8Array)) throw new Error('TCP data must be a string or Uint8Array');
-            var raw = data instanceof Uint8Array ? __songloftBytesToBinary(data) : data;
-            await __callBridge('net.tcpSend', JSON.stringify({socketId: socketId, data: btoa(raw)}));
+            var opts = options || {};
+            var payload;
+            if (opts.base64) {
+                // 已是 base64（通常是 onData / transcode.read 拿到的）：跳过 btoa，
+                // 多音箱 fanout 复用同一份编码结果。
+                if (typeof data !== 'string') throw new Error('TCP base64 data must be a string');
+                payload = data;
+            } else {
+                if (typeof data !== 'string' && !(data instanceof Uint8Array)) throw new Error('TCP data must be a string or Uint8Array');
+                payload = btoa(data instanceof Uint8Array ? __songloftBytesToBinary(data) : data);
+            }
+            // options.writeTimeoutMs：慢客户端超时（毫秒，0 = 不超时）。
+            // fanout 场景必须能放弃卡住的客户端，否则一个慢音箱会拖住整条流。
+            await __callBridge('net.tcpSend', JSON.stringify({
+                socketId: socketId, data: payload, writeTimeout: opts.writeTimeoutMs || 0
+            }));
         },
         onData: function(handler) { state._dataHandler = handler; },
         onClose: function(handler) { state._closeHandler = handler; },
@@ -783,6 +871,140 @@ songloft.net._deliverTCPConnection = function(listenerState, info) {
     }
 };
 
+songloft.net._makeHTTPRequest = function(serverState, info) {
+    var requestId = info.requestId;
+    var responded = false, finished = false;
+    var request = {
+        requestId: requestId,
+        method: info.method,
+        path: info.path,
+        query: info.query || '',
+        headers: info.headers || {},
+        remoteAddr: info.remoteAddr,
+        body: info.body ? __songloftBase64ToBytes(info.body) : null,
+        // respond({status, headers}) 写响应头，只能调用一次。
+        respond: async function(response) {
+            if (finished) throw new Error('HTTP request already finished');
+            if (responded) throw new Error('HTTP response headers already sent');
+            var res = response || {};
+            await __callBridge('net.httpServeRespond', JSON.stringify({
+                requestId: requestId, status: res.status || 200, headers: res.headers || {}
+            }));
+            responded = true;
+        },
+        // write(Uint8Array|string, options?)：单块 ≤ 64 KiB，队列满时等待（背压）。
+        write: async function(data, options) {
+            if (finished) throw new Error('HTTP request already finished');
+            if (!responded) throw new Error('respond() must be called before write()');
+            var opts = options || {};
+            var payload;
+            if (opts.base64) {
+                // transcode.read({base64: true}) 的输出可直接转发，零编解码。
+                if (typeof data !== 'string') throw new Error('HTTP base64 data must be a string');
+                payload = data;
+            } else {
+                payload = btoa(data instanceof Uint8Array ? __songloftBytesToBinary(data) : String(data));
+            }
+            await __callBridge('net.httpServeWrite', JSON.stringify({requestId: requestId, data: payload}));
+        },
+        end: async function() {
+            if (finished) return;
+            finished = true;
+            delete serverState._requests[requestId];
+            await __callBridge('net.httpServeEnd', JSON.stringify({requestId: requestId}));
+        },
+        abort: async function() {
+            if (finished) return;
+            finished = true;
+            delete serverState._requests[requestId];
+            await __callBridge('net.httpServeAbort', JSON.stringify({requestId: requestId}));
+        },
+        _finish: function() {
+            finished = true;
+            delete serverState._requests[requestId];
+        }
+    };
+    serverState._requests[requestId] = request;
+    return request;
+};
+
+songloft.net._deliverHTTPRequest = function(serverState, info) {
+    var request = songloft.net._makeHTTPRequest(serverState, info);
+    try {
+        __fireAndForgetHostPromise('http_request', serverState._onRequest(request));
+    } catch (error) {
+        console.error('HTTP request callback failed:', error);
+        request.abort();
+    }
+};
+
+// === songloft.transcode — 宿主管理的流式音频转码 ===
+//
+// 输入 / 输出格式都是宿主白名单，插件拿不到任意 FFmpeg 参数：
+//   input.format: auto | mpegts | adts | mp3 | wav | flac | ogg
+//   input.codec : （可选）aac | mp3 | opus | flac | pcm_s16le | pcm_s24le
+//   output.preset: mp3-128k | mp3-192k | mp3-320k
+songloft.transcode = {
+    openStream: async function(options) {
+        var opts = options || {};
+        var input = opts.input || {};
+        var output = opts.output || {};
+        var s = await __callBridge('transcode.open', JSON.stringify({
+            input: {format: input.format || 'auto', codec: input.codec || ''},
+            output: {preset: output.preset || ''}
+        }));
+        var info = s ? JSON.parse(s) : {};
+        var streamId = info.streamId;
+        var closed = false;
+        return {
+            streamId: streamId,
+            presets: info.presets || [],
+            // write(Uint8Array|string, options?)：单块 ≤ 64 KiB；FFmpeg 消费不过来时阻塞（背压）。
+            // options.base64 为 true 时直接传 base64 字符串（TCP onData 的数据可原样转发）。
+            write: async function(data, options) {
+                if (closed) throw new Error('transcode stream is closed');
+                var writeOpts = options || {};
+                var payload;
+                if (writeOpts.base64) {
+                    if (typeof data !== 'string') throw new Error('transcode base64 input must be a string');
+                    payload = data;
+                } else {
+                    if (!(data instanceof Uint8Array)) throw new Error('transcode input must be a Uint8Array');
+                    payload = btoa(__songloftBytesToBinary(data));
+                }
+                await __callBridge('transcode.write', JSON.stringify({
+                    streamId: streamId, data: payload
+                }));
+            },
+            // read(options?) → Uint8Array；输出已 flush 完时返回 null。
+            // options.base64 为 true 时直接返回 base64 字符串，可原样转发给 HTTP / TCP 写调用。
+            read: async function(options) {
+                if (closed) throw new Error('transcode stream is closed');
+                var readOpts = options || {};
+                var chunk = JSON.parse(await __callBridge('transcode.read', JSON.stringify({streamId: streamId})));
+                if (chunk.done) return null;
+                return readOpts.base64 ? chunk.data : __songloftBase64ToBytes(chunk.data);
+            },
+            // closeInput()：声明输入 EOF，之后继续 read() 直到 null。
+            closeInput: async function() {
+                if (closed) throw new Error('transcode stream is closed');
+                await __callBridge('transcode.closeInput', JSON.stringify({streamId: streamId}));
+            },
+            // result() → {exitCode, stderr, error}；必须在 cancel() 之前调用。
+            result: async function() {
+                if (closed) throw new Error('transcode stream is closed');
+                return JSON.parse(await __callBridge('transcode.result', JSON.stringify({streamId: streamId})));
+            },
+            // cancel()：立即终止 FFmpeg 并释放预算。幂等。
+            cancel: async function() {
+                if (closed) return;
+                closed = true;
+                await __callBridge('transcode.cancel', JSON.stringify({streamId: streamId}));
+            }
+        };
+    }
+};
+
 // 事件分发 dispatcher：Go 侧通过 vm.CallValue("__dispatchXxx", jsonStr) 调用，
 // jsonStr 作为原生 JS 字符串传入（不经源码 parse），dispatcher 内用原生 JSON.parse。
 // 替代以前每个事件都把 JSON 内联进源码字符串再让引擎 parse/compile 的开销。
@@ -796,6 +1018,65 @@ globalThis.__dispatchNetData = async function(socketId, s) {
     var h = songloft.net._handlers[socketId];
     if (typeof h === 'function') { await h(JSON.parse(s)); }
 };
+// === router 流式响应（req.createStream）===
+// 宿主在 handler 返回后保留 ResponseWriter，插件在别处（转码读循环、TCP 回调）继续写。
+// handler 必须立即返回句柄：否则会占住插件唯一的 worker，并被 scheduler 的调用超时掐断。
+globalThis.__songloftResponseStreams = {};
+globalThis.__songloftCreateResponseStream = function(requestId, options) {
+    var opts = options || {};
+    var state = { _closeHandler: null };
+    var opened = __callBridge('response.streamOpen', JSON.stringify({
+        requestId: requestId, writeTimeoutMs: opts.writeTimeoutMs || 0
+    }));
+    var handle = {
+        // 供宿主识别为流式响应（JSON.stringify 只保留数据属性，函数被丢弃）
+        stream: { streamId: requestId },
+        streamId: requestId,
+        respond: async function(response) {
+            var r = response || {};
+            await opened;
+            await __callBridge('response.streamRespond', JSON.stringify({
+                requestId: requestId, status: r.status || 200, headers: r.headers || {}
+            }));
+        },
+        write: async function(data, options) {
+            var o = options || {};
+            var payload;
+            if (o.base64) {
+                // transcode.read({base64: true}) 的输出可直接转发，零编解码。
+                if (typeof data !== 'string') throw new Error('HTTP base64 data must be a string');
+                payload = data;
+            } else {
+                payload = btoa(data instanceof Uint8Array ? __songloftBytesToBinary(data) : String(data));
+            }
+            await opened;
+            await __callBridge('response.streamWrite', JSON.stringify({requestId: requestId, data: payload}));
+        },
+        end: async function() {
+            await opened;
+            await __callBridge('response.streamEnd', JSON.stringify({requestId: requestId}));
+            delete globalThis.__songloftResponseStreams[requestId];
+        },
+        abort: async function() {
+            await opened;
+            await __callBridge('response.streamAbort', JSON.stringify({requestId: requestId}));
+            delete globalThis.__songloftResponseStreams[requestId];
+        },
+        onClose: function(handler) { state._closeHandler = handler; }
+    };
+    globalThis.__songloftResponseStreams[requestId] = state;
+    return handle;
+};
+
+// 由 polyfill 的 __dispatchHTTP / __dispatchHTTPB64 在调用 onHTTPRequest 之前调用。
+// 只有路由层预分配了 requestId 的请求才有 createStream（InvokeHTTP 直调没有）。
+globalThis.__songloftPrepareHTTPRequest = function(req) {
+    if (!req || !req.requestId) return;
+    req.createStream = function(options) {
+        return globalThis.__songloftCreateResponseStream(req.requestId, options);
+    };
+};
+
 globalThis.__dispatchHostEvent = function(type, id, s) {
     try {
         if (type === 'net_data') {
@@ -817,7 +1098,8 @@ globalThis.__dispatchHostEvent = function(type, id, s) {
                 tc.closed = true;
                 if (tc.listenerState) delete tc.listenerState._sockets[id];
                 if (typeof tc._closeHandler === 'function') {
-                    __fireAndForgetHostPromise('tcp_close', tc._closeHandler());
+                    // 传入 {socketId, dropped}；旧插件忽略参数即可。
+                    __fireAndForgetHostPromise('tcp_close', tc._closeHandler(JSON.parse(s)));
                 }
             }
             return;
@@ -855,6 +1137,58 @@ globalThis.__dispatchHostEvent = function(type, id, s) {
             }
             return;
         }
+        if (type === 'tcp_accept_rejected') {
+            var rejectedListener = songloft.net._tcpListeners[id];
+            if (rejectedListener && typeof rejectedListener._onRejected === 'function') {
+                __fireAndForgetHostPromise('tcp_accept_rejected', rejectedListener._onRejected(JSON.parse(s)));
+            }
+            return;
+        }
+        if (type === 'http_request') {
+            var httpServer = songloft.net._httpServers[id];
+            var requestInfo = JSON.parse(s);
+            if (!httpServer || httpServer.closed) {
+                __callBridge('net.httpServeAbort', JSON.stringify({requestId: requestInfo.requestId})).catch(function() {});
+                return;
+            }
+            if (typeof httpServer._onRequest === 'function') {
+                songloft.net._deliverHTTPRequest(httpServer, requestInfo);
+            } else {
+                httpServer._pending.push(requestInfo);
+            }
+            return;
+        }
+        if (type === 'http_serve_close') {
+            var closedServer = songloft.net._httpServers[id];
+            if (closedServer) {
+                closedServer.closed = true;
+                delete songloft.net._httpServers[id];
+                var pendingIds = Object.keys(closedServer._requests);
+                for (var i = 0; i < pendingIds.length; i++) closedServer._requests[pendingIds[i]]._finish();
+                closedServer._requests = {};
+                if (typeof closedServer._onClose === 'function') {
+                    __fireAndForgetHostPromise('http_serve_close', closedServer._onClose(JSON.parse(s).error || 'HTTP server closed'));
+                }
+            }
+            return;
+        }
+        if (type === 'http_conn_rejected') {
+            var rejectServer = songloft.net._httpServers[id];
+            if (rejectServer && typeof rejectServer._onRejected === 'function') {
+                __fireAndForgetHostPromise('http_conn_rejected', rejectServer._onRejected(JSON.parse(s)));
+            }
+            return;
+        }
+        if (type === 'response_stream_close') {
+            var closedRespStream = globalThis.__songloftResponseStreams[id];
+            if (closedRespStream) {
+                delete globalThis.__songloftResponseStreams[id];
+                if (typeof closedRespStream._closeHandler === 'function') {
+                    __fireAndForgetHostPromise('response_stream_close', closedRespStream._closeHandler(JSON.parse(s)));
+                }
+            }
+            return;
+        }
         if (type === 'inbound_ws_message') {
             __fireAndForgetHostPromise('inbound_ws_message', __handleInboundWebSocketMessage(JSON.parse(s)));
             return;
@@ -886,42 +1220,64 @@ func GetBootstrapCode() string {
 
 // BridgeHandler 处理 JS 通过 __go_bridge 调用的请求
 type BridgeHandler struct {
-	service                         *JSService
-	permissions                     []string
-	dataDir                         string                   // data/jsplugins_data/
-	db                              database.DB              // 数据库访问（用于 songs/playlists 查询）
-	songDownloader                  *services.SongDownloader // 歌曲下载服务（songs.download bridge 调用）
-	songService                     *services.SongService    // 歌曲服务（songs.create/update/delete）
-	localMu                         sync.Mutex
-	localOperations                 map[string]context.CancelFunc
-	localClosed                     bool
-	lookupLyrics                    func(context.Context, string, string, string, float64, string, string) (*models.LyricPayload, error)
-	lookupCover                     func(context.Context, string, string, string, string, string) (string, error)
-	playlistService                 *services.PlaylistService   // 歌单服务（playlists 写操作）
-	songTagService                  *services.SongTagService    // 标签服务（tags.* bridge 调用）
-	metadataRefresher               *services.MetadataRefresher // 元数据刷新服务（songs.refreshMetadata bridge 调用）
-	pluginToken                     string                      // 插件专用的永久 JWT Token
-	port                            string                      // 服务器监听端口（用于构造宿主 URL）
-	basePath                        string                      // 宿主部署路径，由 Manager 在创建时传入
-	portMu                          sync.RWMutex
-	processes                       sync.Map // map[name]*managedProcess — 后台进程跟踪
-	streamProcesses                 sync.Map // map[processID]*managedStreamProcess — 有界标准流进程
-	processQuotaMu                  sync.Mutex
-	streamProcessMu                 sync.Mutex
-	streamProcessSeq                atomic.Uint64
-	streamProcessesClosed           bool
-	udpSockets                      sync.Map   // map[socketID]*managedUDPSocket — UDP socket 跟踪
-	tcpSockets                      sync.Map   // map[socketID]*managedTCPSocket — TCP 连接跟踪
-	tcpListeners                    sync.Map   // map[listenerID]*managedTCPListener — 入站 TCP listener 跟踪
-	udpQuotaMu                      sync.Mutex // 保护 UDP 配额检查到 socket 注册之间的原子性
-	udpClosed                       bool
-	tcpQuotaMu                      sync.Mutex // 同时登记拨号中和已连接的 TCP socket
-	tcpDials                        map[uint64]context.CancelFunc
-	tcpClosed                       bool
-	socketIDSeq                     atomic.Uint64 // UDP/TCP socket ID 共享的递增序号
-	httpMu                          sync.Mutex
-	httpStreams                     map[string]*managedHTTPStream
-	httpClosed                      bool
+	service               *JSService
+	permissions           []string
+	dataDir               string                   // data/jsplugins_data/
+	db                    database.DB              // 数据库访问（用于 songs/playlists 查询）
+	songDownloader        *services.SongDownloader // 歌曲下载服务（songs.download bridge 调用）
+	songService           *services.SongService    // 歌曲服务（songs.create/update/delete）
+	localMu               sync.Mutex
+	localOperations       map[string]context.CancelFunc
+	localClosed           bool
+	lookupLyrics          func(context.Context, string, string, string, float64, string, string) (*models.LyricPayload, error)
+	lookupCover           func(context.Context, string, string, string, string, string) (string, error)
+	playlistService       *services.PlaylistService   // 歌单服务（playlists 写操作）
+	songTagService        *services.SongTagService    // 标签服务（tags.* bridge 调用）
+	metadataRefresher     *services.MetadataRefresher // 元数据刷新服务（songs.refreshMetadata bridge 调用）
+	pluginToken           string                      // 插件专用的永久 JWT Token
+	port                  string                      // 服务器监听端口（用于构造宿主 URL）
+	basePath              string                      // 宿主部署路径，由 Manager 在创建时传入
+	portMu                sync.RWMutex
+	processes             sync.Map // map[name]*managedProcess — 后台进程跟踪
+	streamProcesses       sync.Map // map[processID]*managedStreamProcess — 有界标准流进程
+	processQuotaMu        sync.Mutex
+	streamProcessMu       sync.Mutex
+	streamProcessSeq      atomic.Uint64
+	streamProcessesClosed bool
+	streamInflight        atomic.Int32 // command.streamRead / streamWait 的在飞调用数
+	udpSockets            sync.Map     // map[socketID]*managedUDPSocket — UDP socket 跟踪
+	tcpSockets            sync.Map     // map[socketID]*managedTCPSocket — TCP 连接跟踪
+	tcpListeners          sync.Map     // map[listenerID]*managedTCPListener — 入站 TCP listener 跟踪
+	udpQuotaMu            sync.Mutex   // 保护 UDP 配额检查到 socket 注册之间的原子性
+	udpClosed             bool
+	tcpQuotaMu            sync.Mutex // 同时登记拨号中和已连接的 TCP socket
+	tcpDials              map[uint64]context.CancelFunc
+	tcpClosed             bool
+	socketIDSeq           atomic.Uint64 // UDP/TCP socket ID 共享的递增序号
+	httpMu                sync.Mutex
+	httpStreams           map[string]*managedHTTPStream
+	httpClosed            bool
+	httpServers           sync.Map      // map[serverID]*managedHTTPServer — 入站 HTTP 服务（独立端口）
+	httpRequests          sync.Map      // map[requestID]*managedHTTPResponse — 待 JS 响应的请求
+	httpServerMu          sync.Mutex    // 保护 server 配额检查到注册之间的 原子性
+	httpServerSeq         atomic.Uint64 // HTTP 服务 ID 递增序号
+	httpServersClosed     bool
+	responseStreams       sync.Map      // map[requestID]*managedResponseStream — router 流式响应
+	responseStreamMu      sync.Mutex    // 保护配额检查到 open 之间的原子性
+	responseStreamSeq     atomic.Uint64 // 请求级流 ID 递增序号
+	responseStreamsClosed bool
+	activeResponseStreams atomic.Int32 // 已 open 的流数（配额占用）
+	// responseStreamRespondTimeout 允许测试注入 respond 兜底超时；0 表示用默认常量。
+	responseStreamRespondTimeout time.Duration
+	cacheService                 *services.CacheService // 宿主转码（transcode.*）的 FFmpeg 与预算来源
+	transcodeStreams             sync.Map               // map[streamID]*managedTranscodeStream
+	transcodeMu                  sync.Mutex
+	transcodeSeq                 atomic.Uint64
+	transcodeClosed              bool
+	transcodeInflight            atomic.Int32 // transcode.read 的在飞调用数
+	// eventPoster 允许测试注入事件投递实现；nil 时走 postHostEvent。
+	eventPoster                     func(eventType, id, data string) error
+	eventStallTimeout               time.Duration // 测试可注入的背压预算覆盖；0 表示用默认常量
 	inboundWebSockets               sync.Map      // map[connID]*managedInboundWebSocket — 入站 WebSocket 连接
 	inboundWebSocketIDSeq           atomic.Uint64 // 入站 WebSocket 连接 ID 递增序号
 	onPlaylistSongsChangeRegister   func(entryPath string)
@@ -980,6 +1336,20 @@ func (h *BridgeHandler) postHostEvent(eventType, id, data string) error {
 	return h.service.jsManager.PostHostEvent(envID, eventType, id, data)
 }
 
+// deliverHostEvent 是所有读循环 / 监听循环投递事件的统一入口。
+// 测试可注入 eventPoster 模拟「事件队列已满」等宿主侧条件。
+func (h *BridgeHandler) deliverHostEvent(eventType, id, data string) error {
+	if h.eventPoster != nil {
+		return h.eventPoster(eventType, id, data)
+	}
+	return h.postHostEvent(eventType, id, data)
+}
+
+// SetCacheService 注入缓存服务，供 transcode.* 复用宿主 FFmpeg 路径与转码预算。
+func (h *BridgeHandler) SetCacheService(cacheService *services.CacheService) {
+	h.cacheService = cacheService
+}
+
 // HandleBridgeCall 处理桥接调用（由 jsruntime 层回调）
 // action: 如 "http.get", "storage.set" 等
 // data: JSON 参数
@@ -987,6 +1357,13 @@ func (h *BridgeHandler) HandleBridgeCall(action, data string) (string, error) {
 	// plugin.* 操作是插件内置能力，不需要额外权限声明
 	if strings.HasPrefix(action, "plugin.") {
 		return h.handlePlugin(action, data)
+	}
+
+	// response.* 是插件 HTTP 路由的流式响应形态：不新开端口、不访问网络，只能作用于
+	// 插件自己的请求，权限模型与普通插件路由一致（是否对局域网暴露由 manifest 的
+	// publicPaths 决定），因此不需要额外权限。
+	if strings.HasPrefix(action, "response.") {
+		return h.handleResponseStream(action, data)
 	}
 
 	// fs.* 操作的权限按路径类型在 resolveFSPath 内细粒度检查，跳过通用检查
@@ -1019,6 +1396,8 @@ func (h *BridgeHandler) HandleBridgeCall(action, data string) (string, error) {
 		return h.handleFS(action, data)
 	case strings.HasPrefix(action, "net."):
 		return h.handleNet(action, data)
+	case strings.HasPrefix(action, "transcode."):
+		return h.handleTranscode(action, data)
 	case strings.HasPrefix(action, "websocket."):
 		return h.handleWebSocket(action, data)
 	default:
@@ -1086,7 +1465,20 @@ func extractPermFromAction(action string) string {
 
 	// 网络 socket 权限（songloft.net.*）
 	if strings.HasPrefix(action, "net.") {
+		// 入站服务（监听端口 / HTTP 服务）单独要 net:listen：把本机端口暴露给
+		// 局域网的风险高于出站连接，必须在 manifest 里显式声明。
+		switch action {
+		case "net.tcpListen", "net.tcpListenClose",
+			"net.httpServe", "net.httpServeClose", "net.httpServeRespond",
+			"net.httpServeWrite", "net.httpServeEnd", "net.httpServeAbort":
+			return PermNetListen
+		}
 		return PermNet
+	}
+
+	// 宿主转码权限（songloft.transcode.*）
+	if strings.HasPrefix(action, "transcode.") {
+		return PermTranscode
 	}
 
 	// WebSocket 权限（入站 socket.send/close）

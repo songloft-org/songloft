@@ -46,7 +46,7 @@ func loadNetIntegrationTestPluginWithCode(t *testing.T, entryPath, jsCode string
 	return loadNetIntegrationTestPluginWithPermissions(t, entryPath, jsCode, []string{PermNet})
 }
 
-func loadNetIntegrationTestPluginWithPermissions(t *testing.T, entryPath, jsCode string, permissions []string) (*Manager, http.Handler) {
+func loadNetIntegrationTestPluginWithPermissions(t *testing.T, entryPath, jsCode string, permissions []string, binPrograms ...string) (*Manager, http.Handler) {
 	t.Helper()
 
 	pluginsDir, dataDir, repo, _ := setupTestEnv(t)
@@ -81,6 +81,11 @@ func loadNetIntegrationTestPluginWithPermissions(t *testing.T, entryPath, jsCode
 
 	if err := manager.LoadPlugin(ctx, plugin); err != nil {
 		t.Skipf("LoadPlugin failed (may need QuickJS runtime): %v", err)
+	}
+
+	// command.spawn 只接受插件 bin/ 内的程序，测试需要先安装系统工具。
+	for _, name := range binPrograms {
+		installBinExecutable(t, filepath.Join(dataDir, entryPath, "bin"), name)
 	}
 
 	router := chi.NewRouter()
@@ -200,7 +205,8 @@ globalThis.onHTTPRequest = async function(req) {
 `
 
 func TestTCPListenerAcceptsAndDeliversDataToQuickJS(t *testing.T) {
-	_, router := loadNetIntegrationTestPluginWithCode(t, "tcp-listen-integration", tcpListenJSCode)
+	_, router := loadNetIntegrationTestPluginWithPermissions(t, "tcp-listen-integration", tcpListenJSCode,
+		[]string{PermNet, PermNetListen})
 	server := httptest.NewServer(router)
 	defer server.Close()
 
@@ -274,7 +280,7 @@ func TestCommandStreamAPIWorksFromQuickJS(t *testing.T) {
 	if _, err := exec.LookPath("cat"); err != nil {
 		t.Skip("cat executable is unavailable")
 	}
-	_, router := loadNetIntegrationTestPluginWithPermissions(t, "command-stream-integration", commandStreamJSCode, []string{PermCommand})
+	_, router := loadNetIntegrationTestPluginWithPermissions(t, "command-stream-integration", commandStreamJSCode, []string{PermCommand}, "cat")
 	server := httptest.NewServer(router)
 	defer server.Close()
 
@@ -318,7 +324,7 @@ func TestCommandStreamAppliesBackpressureDuringConcurrentReadWrite(t *testing.T)
 	if _, err := exec.LookPath("cat"); err != nil {
 		t.Skip("cat executable is unavailable")
 	}
-	_, router := loadNetIntegrationTestPluginWithPermissions(t, "command-stream-backpressure", commandStreamConcurrentJSCode, []string{PermCommand})
+	_, router := loadNetIntegrationTestPluginWithPermissions(t, "command-stream-backpressure", commandStreamConcurrentJSCode, []string{PermCommand}, "cat")
 	server := httptest.NewServer(router)
 	defer server.Close()
 	client := &http.Client{Timeout: 10 * time.Second}

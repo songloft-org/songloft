@@ -344,15 +344,16 @@ func (m *Manager) handlePluginStaticSubdirFiles(w http.ResponseWriter, r *http.R
 // @Summary 插件 API 转发 catch-all（动态路由）
 // @Description 接受任意 HTTP 方法，分发到插件 static 兜底、入站 WebSocket upgrade（调用 onWebSocket），或转发到 QuickJS 沙盒中的插件代码。{entryPath} 和子路径均由运行时决定，OpenAPI 仅作占位。需要 BearerAuth。
 // @Description 支持 UPnP 事件订阅的 SUBSCRIBE/UNSUBSCRIBE 扩展方法（OpenAPI 2 无对应方法，仅在此说明）。插件 publicPaths 中声明的路径免 JWT，由插件自行校验协议访问范围。
+// @Description 插件 handler 可通过 req.createStream() 返回流式响应句柄：宿主保留连接并以 chunked 传输，插件在 handler 返回之后继续写（长连接拉流 / 直播场景），此时响应体不由 OpenAPI schema 描述。
 // @Tags JS 插件
 // @Accept json
 // @Produce json
 // @Param entryPath path string true "插件入口标识（运行时动态）"
 // @Param X-Plugin-Timeout-Ms header int false "可选：放宽本次插件调用的超时（毫秒），宿主 clamp 到 [30000, 300000]。慢端点（如 yt-dlp 展开歌单）用于避免默认 30s 超时"
-// @Success 200 {object} map[string]interface{} "插件自定义响应"
+// @Success 200 {object} map[string]interface{} "插件自定义响应（或 chunked 流式响应）"
 // @Failure 403 {object} map[string]string "插件未启用"
 // @Failure 404 {object} map[string]string "插件不存在"
-// @Failure 503 {object} map[string]string "插件不可用或运行异常（健康检查会自愈）"
+// @Failure 503 {object} map[string]string "插件不可用、运行异常（健康检查会自愈），或流式响应并发配额已满"
 // @Failure 504 {object} map[string]string "JS 运行时调用超时"
 // @Security BearerAuth
 // @Router /jsplugin/{entryPath}/{path} [get]
@@ -733,7 +734,6 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 		m.writePluginUnavailable(w, r, entryPath, err)
 		return
 	}
-	_ = service // service 存在性验证
 
 	// 2. 路径规范化：确保始终带前导斜杠，与插件 handler 注册的路径格式一致
 	// chi wildcard 返回的 subPath 不带前导斜杠（如 "playlists"），
@@ -763,6 +763,22 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 		Query:      r.URL.RawQuery,
 		RemoteAddr: r.RemoteAddr,
 	}
+
+	// 预留流式响应槽位：handler 返回 req.createStream() 句柄时宿主保留 ResponseWriter。
+	// 未 open 的槽位不占配额，普通响应路径用完即弃，不影响现有插件。
+	var stream *managedResponseStream
+	var streamID string
+	if service != nil && service.bridgeHandler != nil {
+		streamID = service.bridgeHandler.nextResponseStreamID()
+		if stream = service.bridgeHandler.registerPendingResponseStream(streamID, w); stream != nil {
+			reqData.RequestID = streamID
+		}
+	}
+	defer func() {
+		if stream != nil {
+			service.bridgeHandler.releasePendingResponseStream(streamID)
+		}
+	}()
 
 	// 当 body 包含非 UTF-8 字节（如 multipart 上传的二进制文件）时，
 	// json.Marshal 会将无效 UTF-8 替换为 \ufffd 导致数据损坏。
@@ -809,9 +825,33 @@ func (m *Manager) forwardToJSRuntime(w http.ResponseWriter, r *http.Request, ent
 		return
 	}
 
+	// 流式响应：handler 已经返回（插件 worker 已释放，不会被调用超时掐断），
+	// 宿主保留 ResponseWriter 等插件在别处写完，直到 end()/abort()/客户端断开。
+	if respData.Stream != nil && respData.Stream.StreamID != "" {
+		if stream == nil || !stream.opened.Load() {
+			writeJSONError(w, http.StatusServiceUnavailable, "stream unavailable",
+				"response stream was not opened (quota exceeded or bridge unavailable)")
+			return
+		}
+		select {
+		case <-stream.resp.done:
+		case <-r.Context().Done():
+			// 客户端断开：结束流并通知插件清理自己的订阅者集合。
+			service.bridgeHandler.closeResponseStream(streamID, "client disconnected")
+		}
+		return
+	}
+
 	// 如果 JS 返回了 serveFile 指令，由 Go 层直接 serve 文件
 	if respData.ServeFile != nil {
 		m.handleServeFileDirective(w, r, entryPath, respData)
+		return
+	}
+
+	// 插件本想开流但失败了（并发配额已满 / 桥接不可用）：handler 通常会抛错并
+	// 返回普通 500 响应，这里统一改写成 503，避免插件与客户端看到误导性的状态码。
+	if stream != nil && stream.openError() != "" {
+		writeJSONError(w, http.StatusServiceUnavailable, "stream unavailable", stream.openError())
 		return
 	}
 

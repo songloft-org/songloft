@@ -389,6 +389,8 @@ func (m *Manager) LoadPlugin(ctx context.Context, plugin *JSPlugin) error {
 	bridgeHandler.onCoverProviderRegister = m.RegisterCoverProvider
 	bridgeHandler.onCoverProviderUnregister = m.UnregisterCoverProvider
 	bridgeHandler.onMediaPlayerProviderRegister = func(entry string) { m.mediaPlayerProviders.Store(entry, true) }
+	// transcode.* 复用宿主 FFmpeg 路径与转码预算（seekStreamSem）。
+	bridgeHandler.SetCacheService(m.cacheService)
 	service.bridgeHandler = bridgeHandler
 
 	// 2.5 清理同 pluginID 的残留 JS 环境。

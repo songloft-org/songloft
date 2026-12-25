@@ -61,7 +61,7 @@ npm install   # or pnpm install / yarn install
 The scaffolder interactively guides you through the following configuration:
 
 1. **Basic info** — directory name, plugin display name, entryPath, description, author
-2. **Permission selection** (multi-select) — `storage`, `persistent-storage`, `songs.read`, `songs.write`, `playlists.read`, `playlists.write`, `tags.read`, `tags.write`, `inter-plugin`, `command`, `jsenv`, `fs`, `fs:music`, `fs:external`, `websocket`, `net`, `net:insecure-tls` (wildcard sugars `songs.*`, `playlists.*`, `tags.*`, `fs.*` can be used in the manifest)
+2. **Permission selection** (multi-select) — `storage`, `persistent-storage`, `songs.read`, `songs.write`, `playlists.read`, `playlists.write`, `tags.read`, `tags.write`, `inter-plugin`, `command`, `jsenv`, `fs`, `fs:music`, `fs:external`, `websocket`, `net`, `net:listen`, `transcode`, `net:insecure-tls` (wildcard sugars `songs.*`, `playlists.*`, `tags.*`, `fs.*` can be used in the manifest)
 3. **Add-on feature templates** (multi-select, skippable) — static pages (`static/`), executable management (`bin/`), Lynx native rendering (`renderEngine: "lynx"`, ReactLynx + cross-platform native UI)
 4. **Package manager** — npm / pnpm / yarn
 
@@ -389,16 +389,100 @@ Called when an HTTP request is received. This is the main entry point through wh
 
 The host supports the UPnP event subscription extension methods `SUBSCRIBE` and `UNSUBSCRIBE`. Dispatch them by `req.method` in `onHTTPRequest`, and add only protocol endpoints to `publicPaths`. Endpoints exempt from JWT must still validate their access scope and event callback addresses. OpenAPI 2 does not support these methods, so Swagger documents them in the catch-all description only.
 
-To listen for SSDP multicast, use `songloft.net.udpBind({address: "0.0.0.0:1900", reuseAddress: true})`, followed by `udpJoinMulticast(socketId, "239.255.255.250", interfaceAddress)`. `reuseAddress` defaults to false and sets only `SO_REUSEADDR`; other sockets on that port must also allow reuse, or binding still fails. Older hosts ignore this option. `interfaceAddress` is a local IPv4 address and may be passed to `udpJoinMulticast`, `udpLeaveMulticast`, and `udpSend` to select the multicast membership and outgoing interface. When omitted, the existing all-interface membership and system-route behavior applies. Declare the `net` permission and close the socket when disabled. Active UDP sockets prevent idle eviction of the plugin.
+To listen for SSDP / mDNS multicast, use `songloft.net.udpBind({address: "0.0.0.0:5353", reuseAddress: true, reusePort: true})`, followed by `udpJoinMulticast(socketId, "224.0.0.251", interfaceAddress)`. `reuseAddress` defaults to false and sets only `SO_REUSEADDR`; `reusePort` additionally sets `SO_REUSEPORT` (mDNS must coexist with a local avahi / Bonjour on port 5353; ignored on Windows). Other sockets on that port must also allow reuse, or binding still fails. Older hosts ignore both options. `interfaceAddress` is a local IPv4 address and may be passed to `udpJoinMulticast`, `udpLeaveMulticast`, and `udpSend` to select the multicast membership and outgoing interface. When omitted, the existing all-interface membership and system-route behavior applies. `udpSend(socketId, data, addr, interfaceAddress?, options?)` accepts `options.ttl` for the IP TTL (0 or omitted keeps the system default; use 255 for mDNS and 4 for SSDP).
 
-Outbound TCP connections use `songloft.net.tcpConnect(host, port, options?)`, returning a socket handle with `send()/onData()/onClose()/close()`. `send()` accepts a byte string or `Uint8Array` for binary streaming. Plugins can accept inbound connections with `songloft.net.tcpListen("192.168.1.10:8899", onConnection)`. The bind address must be a concrete local private, loopback, or link-local IPv4 address. Wildcard and public addresses are rejected. `onConnection` receives the same TCP socket handle. Register `onData` and `onClose` synchronously before the callback's first `await`. The two TCP resource types share a quota of eight per plugin, and active listeners or connections prevent idle eviction. Inbound listeners require the `net` permission.
+Besides `data` / `remoteAddr`, the `onData` event carries `localAddr` (local receiving address), `ifIndex` (receiving interface index, 0 when the platform does not support it), and `dropped` (datagrams discarded on this socket because the host event queue was full). Answering mDNS / SSDP queries on a multi-NIC host requires knowing which interface the query arrived on, otherwise the reply may leave through the wrong one. `songloft.net.interfaces()` enumerates local interfaces read-only (`name` / `index` / `mtu` / `up` / `loopback` / `multicast` / `addresses`) — enumerate first instead of asking users to type an IP. Declare the `net` permission and close the socket when disabled. Active UDP sockets prevent idle eviction of the plugin.
 
-TCP data uses the host-event push model. **`data` is base64-encoded raw bytes** (`btoa` on send, `atob` on onData). TCP is a byte stream, and a read may split a multi-byte UTF-8 character. Decoding one chunk directly can corrupt text, so accumulate raw bytes across chunks before decoding. `tcpConnect` and plugin HTTP share the [outbound restriction](#plugin-network-restriction).
+Outbound TCP connections use `songloft.net.tcpConnect(host, port, options?)`, returning a socket handle with `send()/onData()/onClose()/close()`. `send(data, options?)` accepts a byte string or `Uint8Array` (up to 1 MiB per call), and `options.writeTimeoutMs` sets a write timeout for slow peers (0 = no timeout, capped at 60 s) — multi-speaker fanout must be able to drop a stuck client, otherwise one slow speaker stalls the whole stream. With `options.base64` set to `true`, `data` must already be a base64 string (btoa is skipped, so a single encoding can be reused across clients). Plugins can accept inbound connections with `songloft.net.tcpListen("192.168.1.10:8899", onConnection)`. The bind address must be a concrete local private, loopback, or link-local IPv4 address. Wildcard and public addresses are rejected. `onConnection` receives the same TCP socket handle. Register `onData` and `onClose` synchronously before the callback's first `await`.
 
-For real-time binary processing, use `songloft.command.spawn(program, args, options?)` to start a long-running child with pipes. `write(Uint8Array)` sends up to 64 KiB to stdin. `readStdout()` returns at most 16 KiB as a `Uint8Array`, or `null` at EOF. Stdout has a bounded buffer, so a slow reader applies backpressure to the child. Read stdout to EOF before calling `wait()` for the exit code and up to 64 KiB of trailing stderr. Each plugin may run at most four stream processes. The host terminates processes and closes pipes when the plugin unloads. This API requires the `command` permission.
+Quotas: connections (outbound + inbound) are capped at eight per plugin, while listeners have their own quota of four per plugin and **do not consume connection slots** (otherwise a plugin running DLNA plus another inbound service would lose connections to its own listeners). When the connection quota is full the host rejects new connections and pushes `tcp_accept_rejected`, which the listener handle exposes via `onConnectionRejected(handler)` (with `remoteAddr` / `reason` / `limit`); without it a plugin can only observe that speakers fail to connect. Active listeners or connections prevent idle eviction. **Inbound listeners require the `net:listen` permission** (not covered by `net`; declare it separately).
+
+TCP data uses the host-event push model. **`data` is base64-encoded raw bytes** (`btoa` on send, `atob` on onData), at most 16 KiB per chunk. TCP is a byte stream, and a read may split a multi-byte UTF-8 character. Decoding one chunk directly can corrupt text, so accumulate raw bytes across chunks before decoding.
+
+**Inbound data is backpressured**: when the host event queue is full (JS consumes slower than the upstream produces), the host **stops reading the socket** and lets the TCP receive window push back on the upstream instead of dropping bytes — losing a slice of an audio stream is an unrecoverable glitch. If delivery keeps failing for 30 seconds the connection is closed and `onClose` receives `{socketId, dropped}` (`dropped` is the number of abandoned bytes, normally 0). `tcpConnect` and plugin HTTP share the [outbound restriction](#plugin-network-restriction).
+
+To serve HTTP to the LAN (speaker pull streams, receiver control), use `songloft.net.httpServe(address, onRequest?, options?)`. The host parses HTTP/1.1 with the standard library and handles chunked transfer, HEAD (no body), keep-alive, and timeouts; the plugin only does `respond()` → `write()`* → `end()` and never has to parse requests or hand-roll chunked encoding:
 
 ```javascript
-const process = await songloft.command.spawn("ffmpeg", ["-i", "pipe:0", "-f", "mp3", "pipe:1"]);
+const server = await songloft.net.httpServe("192.168.1.10:58839", async (request) => {
+  await request.respond({ status: 200, headers: { "Content-Type": "audio/mpeg" } });
+  for (let chunk; (chunk = nextMp3Chunk()) !== null;) {
+    await request.write(chunk); // blocks on a slow client (backpressure); throws after the write timeout
+  }
+  await request.end();
+}, { maxConnections: 8, idleTimeoutMs: 30000, writeTimeoutMs: 10000, responseTimeoutMs: 30000 });
+```
+
+All `options` are optional: `maxConnections` (default 8, max 16; excess connections are rejected and `http_conn_rejected` is pushed, subscribable via `onConnectionRejected(handler)`), `idleTimeoutMs` (default 30 s), `writeTimeoutMs` (default 10 s, slow-client write timeout), `responseTimeoutMs` (default 30 s; the host returns 504 when the plugin never calls `respond()`). `request` exposes `method` / `path` / `query` / `headers` / `remoteAddr` / `body` (`Uint8Array`, up to 64 KiB) plus `respond()` / `write()` / `end()` / `abort()`; `respond()` may be called once, `write()` must follow `respond()`, and writing after the response finished is an error. `write(data, { base64: true })` writes a base64 string directly (see base64 passthrough below). Bind address restrictions match `tcpListen`, each plugin may run at most two HTTP servers, and the `net:listen` permission is required.
+
+### Streaming responses (reuse the host port)
+
+Long-lived responses such as speaker pull streams and live audio need no extra port: call `req.createStream()` inside `onHTTPRequest`, **return the handle immediately**, and the host keeps the connection open with chunked transfer while the plugin keeps writing after the handler returned:
+
+```javascript
+const fans = new Set();
+
+globalThis.onHTTPRequest = (req) => {
+  if (req.path === "/live/stream.mp3") {
+    const stream = req.createStream({ writeTimeoutMs: 10000 });
+    stream.onClose(() => fans.delete(stream));       // client gone / plugin unloaded
+    stream.respond({ status: 200, headers: { "Content-Type": "audio/mpeg" } });  // no await needed
+    fans.add(stream);
+    return stream;                                    // return immediately
+  }
+  return { statusCode: 404, body: "not found" };
+};
+
+// write to every subscriber from the transcode read loop
+for (let chunk; (chunk = await transcode.read({ base64: true })) !== null;) {
+  await Promise.all([...fans].map((s) => s.write(chunk, { base64: true })));
+}
+```
+
+Key points:
+
+- **The handler must return the handle immediately.** Awaiting the whole write loop inside the handler occupies the plugin's single worker (every other request queues behind it) and gets cut off by the call timeout (30 s by default, 300 s at most).
+- The handle mirrors the `httpServe` request object: `respond()` (once) / `write(data, { base64 })` (after respond, up to 1 MiB per chunk, blocks on slow clients and throws on write timeout) / `end()` / `abort()` / `onClose(handler)`.
+- `onClose` reasons: `client disconnected` (client gone — **once headers are sent, a failed write is the only way to notice**), `response timeout` (no `respond()` within 30 s of opening), `plugin unloaded`.
+- Budget: at most 8 concurrent streaming responses per plugin (the host answers 503 beyond that) and **no total lifetime cap**; the host returns 504 when `respond()` is not called within 30 s after `createStream`.
+- Authentication matches ordinary plugin routes: declare the path prefix in the manifest `publicPaths` to skip JWT (speakers cannot send tokens). **Once a path is JWT-free it is open to the whole LAN, so put an unguessable random stream id in the path.**
+- Build the reachable URL from `songloft.plugin.getNetworkAddresses()` (returns `http://<LAN IP>:<host port><basePath>`, 192.168 first) plus `/api/v1/jsplugin/<entryPath>/...` and hand that to the speaker.
+- Division of labour with `net.httpServe`: use `httpServe` only when a **dedicated port is mandatory** (protocol-mandated port, host port unreachable); use streaming responses for everything else — no extra ports, and host basePath / reverse proxy / access log come for free.
+
+To stream audio bytes through FFmpeg in real time, use `songloft.transcode.openStream(options)` — **do not spawn FFmpeg yourself with `command.spawn`**: the FFmpeg path, command arguments, and concurrency budget are all managed by the host, and plugins never get arbitrary arguments.
+
+```javascript
+const stream = await songloft.transcode.openStream({
+  input: { format: "mpegts", codec: "aac" }, // format: auto | mpegts | adts | mp3 | wav | flac | ogg
+  output: { preset: "mp3-192k" },             // mp3-128k | mp3-192k | mp3-320k
+});
+await stream.write(phoneAudioChunk);   // up to 64 KiB per chunk; blocks when FFmpeg is behind (backpressure)
+const mp3Chunk = await stream.read();  // Uint8Array (up to 16 KiB); null once the output is flushed
+await stream.closeInput();             // input EOF; keep reading until null
+const result = await stream.result();  // {exitCode, stderr, error}; must be called before cancel()
+await stream.cancel();                 // terminate immediately and release the budget (idempotent)
+```
+
+`input.format` / `input.codec` / `output.preset` must all come from the host allowlist; unknown values are rejected, and unknown fields are ignored rather than passed to FFmpeg. The output is fixed to libmp3lame CBR + 48 kHz stereo with Xing/ID3 headers disabled and per-packet flushing (a pipe cannot seek, so speakers estimate duration from "first-frame bitrate × bytes"; VBR skews that estimate by 7%+). When a concrete input container is declared the host enables real-time flags (`-flags low_delay -probesize 4096 -analyzeduration 0`) to cut first-frame latency; `auto` uses FFmpeg's default probing. Each plugin may run at most two concurrent transcode streams, sharing the global pool of four slots with the host's own URL transcode / seek / normalization streams (a full pool fails fast instead of queueing). The slot is released as soon as FFmpeg exits, and the host cancels outstanding sessions when the plugin unloads. This API requires the `transcode` permission and a host-configured external FFmpeg executable (the native FFmpeg in iOS Bundle builds has no stdin pipe and cannot be used).
+
+**base64 passthrough (read this before writing fanout code)**: TCP `onData` already delivers base64 strings, and `socket.send(data, { base64: true })`, `stream.write(data, { base64: true })`, `stream.read({ base64: true })`, and `request.write(data, { base64: true })` all accept or return base64 strings without any re-encoding on the host side. The whole phone → transcode → N speakers path can therefore avoid atob/btoa round trips entirely (two full re-encodes per 16 KiB saved on ARMv7 NAS boxes):
+
+```javascript
+const stream = await songloft.transcode.openStream({ input: { format: "mpegts" } });
+sock.onData((b64) => { stream.write(b64, { base64: true }); });   // no atob
+for (let chunk; (chunk = await stream.read({ base64: true })) !== null;) {
+  // one encoded chunk reused across N clients
+  await Promise.all(clients.map((c) => c.write(chunk, { base64: true })));
+}
+```
+
+Passing a non-string while `base64: true` fails immediately instead of silently falling back to UTF-8 encoding.
+
+`songloft.command.spawn(program, args, options?)` starts a long-running child with pipes and **only accepts executables inside the plugin `bin/` directory** (no PATH lookup and no absolute paths: a long-running process with bidirectional pipes is a data channel that bypasses the `net` permission). `write(Uint8Array)` sends up to 64 KiB to stdin. `readStdout()` returns at most 16 KiB as a `Uint8Array`, or `null` at EOF. Stdout has a bounded buffer, so a slow reader applies backpressure to the child. Read stdout to EOF before calling `wait()` for the exit code and up to 64 KiB of trailing stderr. Running stream processes are capped at four per plugin (exited ones no longer consume the quota but still need `close()` to drop the record); at most eight `readStdout()` / `wait()` calls may be in flight per plugin, and extra calls fail fast instead of queueing. The host terminates processes and closes pipes when the plugin unloads. This API requires the `command` permission.
+
+```javascript
+// ship the binary into the plugin bin/ directory with command.download first
+const process = await songloft.command.spawn("miplay-receiver", ["launch", "{}"]);
 await process.write(new Uint8Array([0x00, 0x01]));
 await process.closeStdin();
 for (let chunk; (chunk = await process.readStdout()) !== null;) {
@@ -1084,7 +1168,9 @@ Consistent with `AllPermissions` in the backend's `internal/jsplugin/permissions
 | `fs:external` | Access administrator-configured external directories |
 | `websocket` | Use `new WebSocket(...)` to actively connect to external services, or handle inbound `onWebSocket` upgrades |
 | `persistent-storage` | Read/write persistent storage that remains after the plugin is uninstalled |
-| `net` | Use UDP, restricted inbound/outbound TCP, and cancellable HTTP body reads |
+| `net` | Use UDP, outbound TCP, and cancellable HTTP body reads |
+| `net:listen` | Open inbound services on restricted addresses (`tcpListen` / `httpServe`). **Not covered by `net`; must be declared separately** because inbound listeners expose a local port to the LAN |
+| `transcode` | Use host-managed streaming audio transcoding (`songloft.transcode.*`); the FFmpeg path, arguments, and budget are all controlled by the host |
 | `net:insecure-tls` | Allow `fetch` to skip TLS certificate verification via `X-Fetch-Insecure` (self-signed / bare-IP access to self-hosted devices). **Not covered by `net`; must be declared separately** |
 | `fs.*` | File system wildcard (covers `fs`). Declare `fs:music` or `fs:external` explicitly to access the music library or external directories. |
 

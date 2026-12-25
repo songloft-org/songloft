@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"golang.org/x/net/ipv4"
@@ -19,12 +20,18 @@ const (
 )
 
 type managedUDPSocket struct {
-	id        string
-	conn      *net.UDPConn
-	cancel    context.CancelFunc
-	done      chan struct{}
-	mu        sync.Mutex
+	id     string
+	conn   *net.UDPConn
+	cancel context.CancelFunc
+	done   chan struct{}
+	mu     sync.Mutex
+	// packet / cmEnabled 用于读取接收接口信息（IP_PKTINFO）。
+	// 平台不支持时 cmEnabled 为 false，读循环退回普通 ReadFromUDP。
+	packet    *ipv4.PacketConn
+	cmEnabled bool
 	multicast []udpMulticastMembership
+	// dropped 记录因事件队列满而丢弃的数据报数（UDP 无法反压，只能丢弃但必须可见）。
+	dropped atomic.Int64
 }
 
 type udpMulticastMembership struct {
@@ -46,10 +53,15 @@ func (h *BridgeHandler) handleNet(action, data string) (string, error) {
 		return h.netUDPLeaveMulticast(data)
 	case "net.udpGetLocalAddr":
 		return h.netUDPGetLocalAddr(data)
+	case "net.interfaces":
+		return h.netInterfaces()
 	case "net.tcpConnect", "net.tcpListen", "net.tcpListenClose", "net.tcpStartRead", "net.tcpSend", "net.tcpClose":
 		return h.handleTCP(action, data)
 	case "net.httpStreamCreate", "net.httpStreamHeaders", "net.httpStreamRead", "net.httpStreamCancel":
 		return h.handleHTTPStream(action, data)
+	case "net.httpServe", "net.httpServeClose", "net.httpServeRespond",
+		"net.httpServeWrite", "net.httpServeEnd", "net.httpServeAbort":
+		return h.handleHTTPServe(action, data)
 	default:
 		return "", fmt.Errorf("unknown net action: %s", action)
 	}
@@ -59,6 +71,7 @@ func (h *BridgeHandler) netUDPBind(data string) (string, error) {
 	var params struct {
 		Address      string `json:"address"`
 		ReuseAddress bool   `json:"reuseAddress"`
+		ReusePort    bool   `json:"reusePort"`
 	}
 	if err := json.Unmarshal([]byte(data), &params); err != nil {
 		return "", fmt.Errorf("netUDPBind: %w", err)
@@ -90,9 +103,9 @@ func (h *BridgeHandler) netUDPBind(data string) (string, error) {
 	}
 
 	var conn *net.UDPConn
-	if params.ReuseAddress {
+	if params.ReuseAddress || params.ReusePort {
 		lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
-			return setUDPReuseAddress(c)
+			return setUDPReuseAddress(c, params.ReusePort)
 		}}
 		var pc net.PacketConn
 		pc, err = lc.ListenPacket(context.Background(), "udp4", udpAddr.String())
@@ -115,6 +128,15 @@ func (h *BridgeHandler) netUDPBind(data string) (string, error) {
 		conn:   conn,
 		cancel: cancel,
 		done:   make(chan struct{}),
+		packet: ipv4.NewPacketConn(conn),
+	}
+	// 开启 IP_PKTINFO：多网卡下插件需要知道查询从哪张网卡进来，才能在正确的
+	// 接口上应答（mDNS / SSDP 都会踩这个坑）。平台不支持时静默降级。
+	if err := sock.packet.SetControlMessage(ipv4.FlagInterface|ipv4.FlagDst, true); err != nil {
+		slog.Debug("jsplugin: UDP control message unavailable",
+			"plugin", h.service.plugin.EntryPath, "socketId", socketID, "error", err)
+	} else {
+		sock.cmEnabled = true
 	}
 	h.udpSockets.Store(socketID, sock)
 	h.udpQuotaMu.Unlock()
@@ -147,7 +169,37 @@ func (h *BridgeHandler) udpReadLoop(ctx context.Context, sock *managedUDPSocket)
 		default:
 		}
 
-		n, remoteAddr, err := sock.conn.ReadFromUDP(buf)
+		var (
+			n          int
+			remoteAddr string
+			localAddr  string
+			ifIndex    int
+			err        error
+		)
+		if sock.cmEnabled {
+			var (
+				cm   *ipv4.ControlMessage
+				src  net.Addr
+				read int
+			)
+			read, cm, src, err = sock.packet.ReadFrom(buf)
+			n = read
+			if src != nil {
+				remoteAddr = src.String()
+			}
+			if cm != nil {
+				ifIndex = cm.IfIndex
+				if cm.Dst != nil {
+					localAddr = cm.Dst.String()
+				}
+			}
+		} else {
+			var remote *net.UDPAddr
+			n, remote, err = sock.conn.ReadFromUDP(buf)
+			if remote != nil {
+				remoteAddr = remote.String()
+			}
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -162,7 +214,10 @@ func (h *BridgeHandler) udpReadLoop(ctx context.Context, sock *managedUDPSocket)
 		event := &NetDataEvent{
 			SocketID:   sock.id,
 			Data:       base64.StdEncoding.EncodeToString(buf[:n]),
-			RemoteAddr: remoteAddr.String(),
+			RemoteAddr: remoteAddr,
+			LocalAddr:  localAddr,
+			IfIndex:    ifIndex,
+			Dropped:    sock.dropped.Load(),
 		}
 		eventJSON, err := json.Marshal(event)
 		if err != nil {
@@ -173,11 +228,14 @@ func (h *BridgeHandler) udpReadLoop(ctx context.Context, sock *managedUDPSocket)
 			continue
 		}
 
-		if err := h.postHostEvent("net_data", sock.id, string(eventJSON)); err != nil {
-			slog.Debug("jsplugin: UDP host event push failed",
-				"plugin", entryPath,
-				"socketId", sock.id,
-				"error", err)
+		// UDP 没有反压手段：队列满只能丢数据报，但必须计数并告警，
+		// 否则插件与用户都察觉不到发现协议正在静默失效。
+		if err := h.deliverHostEvent("net_data", sock.id, string(eventJSON)); err != nil {
+			dropped := sock.dropped.Add(1)
+			if dropped == 1 || dropped%100 == 0 {
+				slog.Warn("jsplugin: UDP datagram dropped, host event queue full",
+					"plugin", entryPath, "socketId", sock.id, "dropped", dropped, "error", err)
+			}
 		}
 	}
 }
@@ -188,9 +246,13 @@ func (h *BridgeHandler) netUDPSend(data string) (string, error) {
 		Data             string `json:"data"`
 		Addr             string `json:"addr"`
 		InterfaceAddress string `json:"interfaceAddress"`
+		TTL              int    `json:"ttl"`
 	}
 	if err := json.Unmarshal([]byte(data), &params); err != nil {
 		return "", fmt.Errorf("netUDPSend: %w", err)
+	}
+	if params.TTL < 0 || params.TTL > 255 {
+		return "", fmt.Errorf("netUDPSend: ttl must be between 0 and 255")
 	}
 
 	val, ok := h.udpSockets.Load(params.SocketID)
@@ -209,14 +271,18 @@ func (h *BridgeHandler) netUDPSend(data string) (string, error) {
 		payload = []byte(params.Data)
 	}
 
-	if params.InterfaceAddress == "" {
+	if params.InterfaceAddress == "" && params.TTL == 0 {
 		_, err = sock.conn.WriteToUDP(payload, remoteAddr)
 	} else {
-		iface, ifaceErr := interfaceForIPv4(params.InterfaceAddress)
-		if ifaceErr != nil {
-			return "", fmt.Errorf("netUDPSend: %w", ifaceErr)
+		cm := &ipv4.ControlMessage{TTL: params.TTL}
+		if params.InterfaceAddress != "" {
+			iface, ifaceErr := interfaceForIPv4(params.InterfaceAddress)
+			if ifaceErr != nil {
+				return "", fmt.Errorf("netUDPSend: %w", ifaceErr)
+			}
+			cm.IfIndex = iface.Index
 		}
-		_, err = ipv4.NewPacketConn(sock.conn).WriteTo(payload, &ipv4.ControlMessage{IfIndex: iface.Index}, remoteAddr)
+		_, err = ipv4.NewPacketConn(sock.conn).WriteTo(payload, cm, remoteAddr)
 	}
 	if err != nil {
 		return "", fmt.Errorf("netUDPSend: %w", err)
@@ -378,6 +444,50 @@ func interfaceForIPv4(address string) (*net.Interface, error) {
 	return nil, fmt.Errorf("interface address %q is not assigned to a local interface", address)
 }
 
+// netInterfaces 只读枚举本机网卡，供插件选择绑定 / 组播接口。
+//
+// 入站监听禁止绑定 0.0.0.0，组播也需要指定网卡地址，插件没有这个能力就只能
+// 让用户手填 IP；手填错了宿主会报错，但用户无从发现该填哪个。
+func (h *BridgeHandler) netInterfaces() (string, error) {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return "", fmt.Errorf("netInterfaces: %w", err)
+	}
+	type ifaceInfo struct {
+		Name      string   `json:"name"`
+		Index     int      `json:"index"`
+		MTU       int      `json:"mtu"`
+		Up        bool     `json:"up"`
+		Loopback  bool     `json:"loopback"`
+		Multicast bool     `json:"multicast"`
+		Addresses []string `json:"addresses"`
+	}
+	result := make([]ifaceInfo, 0, len(interfaces))
+	for i := range interfaces {
+		iface := &interfaces[i]
+		info := ifaceInfo{
+			Name:      iface.Name,
+			Index:     iface.Index,
+			MTU:       iface.MTU,
+			Up:        iface.Flags&net.FlagUp != 0,
+			Loopback:  iface.Flags&net.FlagLoopback != 0,
+			Multicast: iface.Flags&net.FlagMulticast != 0,
+			Addresses: []string{},
+		}
+		if addrs, addrErr := iface.Addrs(); addrErr == nil {
+			for _, addr := range addrs {
+				info.Addresses = append(info.Addresses, addr.String())
+			}
+		}
+		result = append(result, info)
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		return "", fmt.Errorf("netInterfaces: marshal: %w", err)
+	}
+	return string(encoded), nil
+}
+
 func (h *BridgeHandler) netUDPClose(data string) (string, error) {
 	var params struct {
 		SocketID string `json:"socketId"`
@@ -398,8 +508,8 @@ func (h *BridgeHandler) netUDPClose(data string) (string, error) {
 
 	slog.Info("jsplugin: UDP socket closed",
 		"plugin", h.service.plugin.EntryPath,
-		"socketId", params.SocketID)
-
+		"socketId", params.SocketID,
+		"dropped", sock.dropped.Load())
 	return "", nil
 }
 
@@ -417,8 +527,9 @@ func (h *BridgeHandler) netUDPGetLocalAddr(data string) (string, error) {
 	}
 	sock := val.(*managedUDPSocket)
 
-	result, _ := json.Marshal(map[string]string{
+	result, _ := json.Marshal(map[string]any{
 		"localAddr": sock.conn.LocalAddr().String(),
+		"dropped":   sock.dropped.Load(),
 	})
 	return string(result), nil
 }

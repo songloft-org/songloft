@@ -1339,7 +1339,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "接受任意 HTTP 方法，分发到插件 static 兜底、入站 WebSocket upgrade（调用 onWebSocket），或转发到 QuickJS 沙盒中的插件代码。{entryPath} 和子路径均由运行时决定，OpenAPI 仅作占位。需要 BearerAuth。\n支持 UPnP 事件订阅的 SUBSCRIBE/UNSUBSCRIBE 扩展方法（OpenAPI 2 无对应方法，仅在此说明）。插件 publicPaths 中声明的路径免 JWT，由插件自行校验协议访问范围。",
+                "description": "接受任意 HTTP 方法，分发到插件 static 兜底、入站 WebSocket upgrade（调用 onWebSocket），或转发到 QuickJS 沙盒中的插件代码。{entryPath} 和子路径均由运行时决定，OpenAPI 仅作占位。需要 BearerAuth。\n支持 UPnP 事件订阅的 SUBSCRIBE/UNSUBSCRIBE 扩展方法（OpenAPI 2 无对应方法，仅在此说明）。插件 publicPaths 中声明的路径免 JWT，由插件自行校验协议访问范围。\n插件 handler 可通过 req.createStream() 返回流式响应句柄：宿主保留连接并以 chunked 传输，插件在 handler 返回之后继续写（长连接拉流 / 直播场景），此时响应体不由 OpenAPI schema 描述。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1367,7 +1367,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "插件自定义响应",
+                        "description": "插件自定义响应（或 chunked 流式响应）",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -1392,7 +1392,7 @@ const docTemplate = `{
                         }
                     },
                     "503": {
-                        "description": "插件不可用或运行异常（健康检查会自愈）",
+                        "description": "插件不可用、运行异常（健康检查会自愈），或流式响应并发配额已满",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1417,7 +1417,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "接受任意 HTTP 方法，分发到插件 static 兜底、入站 WebSocket upgrade（调用 onWebSocket），或转发到 QuickJS 沙盒中的插件代码。{entryPath} 和子路径均由运行时决定，OpenAPI 仅作占位。需要 BearerAuth。\n支持 UPnP 事件订阅的 SUBSCRIBE/UNSUBSCRIBE 扩展方法（OpenAPI 2 无对应方法，仅在此说明）。插件 publicPaths 中声明的路径免 JWT，由插件自行校验协议访问范围。",
+                "description": "接受任意 HTTP 方法，分发到插件 static 兜底、入站 WebSocket upgrade（调用 onWebSocket），或转发到 QuickJS 沙盒中的插件代码。{entryPath} 和子路径均由运行时决定，OpenAPI 仅作占位。需要 BearerAuth。\n支持 UPnP 事件订阅的 SUBSCRIBE/UNSUBSCRIBE 扩展方法（OpenAPI 2 无对应方法，仅在此说明）。插件 publicPaths 中声明的路径免 JWT，由插件自行校验协议访问范围。\n插件 handler 可通过 req.createStream() 返回流式响应句柄：宿主保留连接并以 chunked 传输，插件在 handler 返回之后继续写（长连接拉流 / 直播场景），此时响应体不由 OpenAPI schema 描述。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1445,7 +1445,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "插件自定义响应",
+                        "description": "插件自定义响应（或 chunked 流式响应）",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -1470,7 +1470,7 @@ const docTemplate = `{
                         }
                     },
                     "503": {
-                        "description": "插件不可用或运行异常（健康检查会自愈）",
+                        "description": "插件不可用、运行异常（健康检查会自愈），或流式响应并发配额已满",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1495,7 +1495,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "接受任意 HTTP 方法，分发到插件 static 兜底、入站 WebSocket upgrade（调用 onWebSocket），或转发到 QuickJS 沙盒中的插件代码。{entryPath} 和子路径均由运行时决定，OpenAPI 仅作占位。需要 BearerAuth。\n支持 UPnP 事件订阅的 SUBSCRIBE/UNSUBSCRIBE 扩展方法（OpenAPI 2 无对应方法，仅在此说明）。插件 publicPaths 中声明的路径免 JWT，由插件自行校验协议访问范围。",
+                "description": "接受任意 HTTP 方法，分发到插件 static 兜底、入站 WebSocket upgrade（调用 onWebSocket），或转发到 QuickJS 沙盒中的插件代码。{entryPath} 和子路径均由运行时决定，OpenAPI 仅作占位。需要 BearerAuth。\n支持 UPnP 事件订阅的 SUBSCRIBE/UNSUBSCRIBE 扩展方法（OpenAPI 2 无对应方法，仅在此说明）。插件 publicPaths 中声明的路径免 JWT，由插件自行校验协议访问范围。\n插件 handler 可通过 req.createStream() 返回流式响应句柄：宿主保留连接并以 chunked 传输，插件在 handler 返回之后继续写（长连接拉流 / 直播场景），此时响应体不由 OpenAPI schema 描述。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1523,7 +1523,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "插件自定义响应",
+                        "description": "插件自定义响应（或 chunked 流式响应）",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -1548,7 +1548,7 @@ const docTemplate = `{
                         }
                     },
                     "503": {
-                        "description": "插件不可用或运行异常（健康检查会自愈）",
+                        "description": "插件不可用、运行异常（健康检查会自愈），或流式响应并发配额已满",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1573,7 +1573,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "接受任意 HTTP 方法，分发到插件 static 兜底、入站 WebSocket upgrade（调用 onWebSocket），或转发到 QuickJS 沙盒中的插件代码。{entryPath} 和子路径均由运行时决定，OpenAPI 仅作占位。需要 BearerAuth。\n支持 UPnP 事件订阅的 SUBSCRIBE/UNSUBSCRIBE 扩展方法（OpenAPI 2 无对应方法，仅在此说明）。插件 publicPaths 中声明的路径免 JWT，由插件自行校验协议访问范围。",
+                "description": "接受任意 HTTP 方法，分发到插件 static 兜底、入站 WebSocket upgrade（调用 onWebSocket），或转发到 QuickJS 沙盒中的插件代码。{entryPath} 和子路径均由运行时决定，OpenAPI 仅作占位。需要 BearerAuth。\n支持 UPnP 事件订阅的 SUBSCRIBE/UNSUBSCRIBE 扩展方法（OpenAPI 2 无对应方法，仅在此说明）。插件 publicPaths 中声明的路径免 JWT，由插件自行校验协议访问范围。\n插件 handler 可通过 req.createStream() 返回流式响应句柄：宿主保留连接并以 chunked 传输，插件在 handler 返回之后继续写（长连接拉流 / 直播场景），此时响应体不由 OpenAPI schema 描述。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1601,7 +1601,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "插件自定义响应",
+                        "description": "插件自定义响应（或 chunked 流式响应）",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -1626,7 +1626,7 @@ const docTemplate = `{
                         }
                     },
                     "503": {
-                        "description": "插件不可用或运行异常（健康检查会自愈）",
+                        "description": "插件不可用、运行异常（健康检查会自愈），或流式响应并发配额已满",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {

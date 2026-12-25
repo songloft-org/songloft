@@ -20,6 +20,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -1121,6 +1122,12 @@ func (m *JSEnvManager) SetAllowInsecureTLS(envID string, allow bool) error {
 	return nil
 }
 
+// ErrHostEventQueueFull 表示宿主事件队列已满，本次投递被拒绝。
+//
+// 调用方必须区分它与其他投递失败：队列满意味着 JS 侧消费慢于宿主生产，
+// 数据流场景（如入站 TCP 音频）应当阻塞重试以对上游施加背压，而不是静默丢数据。
+var ErrHostEventQueueFull = errors.New("host event queue full")
+
 // PostHostEvent 将宿主侧事件非阻塞投递到指定 JS 环境。
 // 事件会在 ExecuteJS 的 await 循环或后台 ProcessTimers tick 中分发给 JS。
 func (m *JSEnvManager) PostHostEvent(envID, eventType, id, data string) error {
@@ -1132,7 +1139,7 @@ func (m *JSEnvManager) PostHostEvent(envID, eventType, id, data string) error {
 	select {
 	case env.hostEvents <- hostEvent{Type: eventType, ID: id, Data: data}:
 	default:
-		return fmt.Errorf("host event queue full: env=%s type=%s id=%s", envID, eventType, id)
+		return fmt.Errorf("%w: env=%s type=%s id=%s", ErrHostEventQueueFull, envID, eventType, id)
 	}
 
 	select {

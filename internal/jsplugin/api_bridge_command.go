@@ -18,8 +18,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"songloft/internal/httputil"
@@ -37,6 +39,13 @@ const (
 	maxStreamWriteBytes   = 64 << 10  // 单次 stdin 写入上限
 	streamChunkBytes      = 16 << 10  // stdout 分块上限
 	maxStreamStderrBytes  = 64 << 10  // 单个进程保留的 stderr 尾部
+	// maxStreamInflight 同时在飞的 streamRead / streamWait 调用上限。
+	//
+	// 这些调用会在 goroutine 里阻塞等数据，没有上限时插件并发发起几十个 read
+	// 就会挂住几十个 goroutine。超出直接报错，让插件回到「单 reader」模型。
+	maxStreamInflight = 8
+	// maxFinishedStreamProcesses 保留的已退出流式进程数（供迟到的 read / wait 取结果）。
+	maxFinishedStreamProcesses = 8
 )
 
 var binFilenameRegexp = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
@@ -64,7 +73,18 @@ type managedStreamProcess struct {
 	stdinClosed bool
 	stderrMu    sync.Mutex
 	stderr      []byte
+	exitMu      sync.Mutex
 	exitCode    int
+	exitErr     error
+	finishedAt  time.Time
+	// exited 为 true 后不再占用流式进程配额：插件忘记 close() 也不会把名额永久占住。
+	exited atomic.Bool
+}
+
+func (p *managedStreamProcess) finishedTime() time.Time {
+	p.exitMu.Lock()
+	defer p.exitMu.Unlock()
+	return p.finishedAt
 }
 
 func (p *managedStreamProcess) appendStderr(data []byte) {
@@ -139,7 +159,10 @@ func (h *BridgeHandler) Cleanup() {
 	})
 	h.cleanupUDPSockets()
 	h.cleanupTCPSockets()
+	h.cleanupHTTPServers()
+	h.cleanupTranscodeStreams()
 	h.cleanupHTTPStreams()
+	h.cleanupResponseStreams()
 	h.cleanupInboundWebSockets()
 }
 
@@ -189,7 +212,7 @@ func (h *BridgeHandler) commandSpawn(data string) (string, error) {
 	if err := json.Unmarshal([]byte(data), &req); err != nil {
 		return "", fmt.Errorf("commandSpawn: parse request: %w", err)
 	}
-	resolved, err := h.resolveProgram(req.Program)
+	resolved, err := h.resolveSpawnProgram(req.Program)
 	if err != nil {
 		return "", fmt.Errorf("commandSpawn: %w", err)
 	}
@@ -209,14 +232,10 @@ func (h *BridgeHandler) commandSpawn(data string) (string, error) {
 	if count >= maxProcessesPerPlugin {
 		return "", fmt.Errorf("commandSpawn: max %d command processes per plugin", maxProcessesPerPlugin)
 	}
-	streamCount := 0
-	h.streamProcesses.Range(func(_, _ any) bool {
-		streamCount++
-		return streamCount < maxStreamProcesses
-	})
-	if streamCount >= maxStreamProcesses {
+	if streamCount := h.countActiveStreamProcesses(); streamCount >= maxStreamProcesses {
 		return "", fmt.Errorf("commandSpawn: max %d stream processes per plugin", maxStreamProcesses)
 	}
+	h.pruneFinishedStreamProcesses()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, resolved, req.Args...)
@@ -303,13 +322,65 @@ func (p *managedStreamProcess) wait() {
 	<-p.stdoutDone
 	<-p.stderrDone
 	err := p.cmd.Wait()
+	p.exitMu.Lock()
+	p.exitErr = err
 	if p.cmd.ProcessState != nil {
 		p.exitCode = p.cmd.ProcessState.ExitCode()
 	} else if err != nil {
 		p.exitCode = -1
 	}
+	p.finishedAt = time.Now()
+	p.exitMu.Unlock()
+	p.exited.Store(true)
 	close(p.waitDone)
 }
+
+// countActiveStreamProcesses 统计仍在运行的流式进程数（已退出的不占配额）。
+func (h *BridgeHandler) countActiveStreamProcesses() int {
+	count := 0
+	h.streamProcesses.Range(func(_, value any) bool {
+		if !value.(*managedStreamProcess).exited.Load() {
+			count++
+		}
+		return count < maxStreamProcesses
+	})
+	return count
+}
+
+// pruneFinishedStreamProcesses 限制已退出条目的数量，避免插件从不 close() 时
+// map 无限增长（每个条目还带着 stderr 尾部与 channel）。
+func (h *BridgeHandler) pruneFinishedStreamProcesses() {
+	type finished struct {
+		id string
+		at time.Time
+	}
+	var list []finished
+	h.streamProcesses.Range(func(key, value any) bool {
+		process := value.(*managedStreamProcess)
+		if process.exited.Load() {
+			list = append(list, finished{id: key.(string), at: process.finishedTime()})
+		}
+		return true
+	})
+	if len(list) <= maxFinishedStreamProcesses {
+		return
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].at.Before(list[j].at) })
+	for _, entry := range list[:len(list)-maxFinishedStreamProcesses] {
+		h.streamProcesses.Delete(entry.id)
+	}
+}
+
+// acquireStreamInflight 限制同时在飞的流式读 / 等调用数。
+func (h *BridgeHandler) acquireStreamInflight() error {
+	if h.streamInflight.Add(1) > maxStreamInflight {
+		h.streamInflight.Add(-1)
+		return fmt.Errorf("command stream: too many concurrent read/wait calls (max %d)", maxStreamInflight)
+	}
+	return nil
+}
+
+func (h *BridgeHandler) releaseStreamInflight() { h.streamInflight.Add(-1) }
 
 func (h *BridgeHandler) streamProcess(data string) (*managedStreamProcess, error) {
 	var req struct {
@@ -375,6 +446,10 @@ func (h *BridgeHandler) commandStreamCloseStdin(data string) (string, error) {
 }
 
 func (h *BridgeHandler) commandStreamRead(data string) (string, error) {
+	if err := h.acquireStreamInflight(); err != nil {
+		return "", err
+	}
+	defer h.releaseStreamInflight()
 	process, err := h.streamProcess(data)
 	if err != nil {
 		return "", err
@@ -390,13 +465,32 @@ func (h *BridgeHandler) commandStreamRead(data string) (string, error) {
 }
 
 func (h *BridgeHandler) commandStreamWait(data string) (string, error) {
+	if err := h.acquireStreamInflight(); err != nil {
+		return "", err
+	}
+	defer h.releaseStreamInflight()
 	process, err := h.streamProcess(data)
 	if err != nil {
 		return "", err
 	}
 	<-process.waitDone
-	result, _ := json.Marshal(map[string]any{"exitCode": process.exitCode, "stderr": process.stderrText()})
+	process.exitMu.Lock()
+	exitCode, exitErr := process.exitCode, process.exitErr
+	process.exitMu.Unlock()
+	result, _ := json.Marshal(map[string]any{
+		"exitCode": exitCode,
+		"stderr":   process.stderrText(),
+		"error":    exitErrString(exitErr),
+	})
 	return string(result), nil
+}
+
+// exitErrString 把退出错误转成可 JSON 序列化的字符串（nil → 空串）。
+func exitErrString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 func (h *BridgeHandler) commandStreamStop(data string) (string, error) {
@@ -800,6 +894,29 @@ func (h *BridgeHandler) resolveProgram(program string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("program %q not found in plugin bin/ or system PATH", program)
+}
+
+// resolveSpawnProgram 解析流式子进程的程序路径。
+//
+// 与 command.exec / command.start 不同，spawn **只允许插件 bin/ 目录内的可执行文件**：
+// 长驻进程 + 双向管道等于给了插件一个可以绕过 net 权限的数据通道
+// （spawn("sh") / spawn("nc") 就能做任意网络操作），因此不开放 PATH 与绝对路径。
+// 需要 FFmpeg 转码的插件应使用 songloft.transcode.openStream()，由宿主管理
+// FFmpeg 路径、参数与并发预算。
+func (h *BridgeHandler) resolveSpawnProgram(program string) (string, error) {
+	if program == "" {
+		return "", fmt.Errorf("invalid program name: program cannot be empty")
+	}
+	if err := validateBinFilename(program); err != nil {
+		return "", fmt.Errorf("invalid program name: %w", err)
+	}
+	binPath := filepath.Join(h.binDir(), program)
+	if info, err := os.Stat(binPath); err == nil && !info.IsDir() {
+		return binPath, nil
+	}
+	return "", fmt.Errorf("program %q not found in plugin bin/ directory "+
+		"(songloft.command.spawn only runs executables shipped in the plugin bin/ directory; "+
+		"use songloft.transcode.openStream() for FFmpeg transcoding)", program)
 }
 
 func resolveAbsoluteProgram(program string) (string, error) {

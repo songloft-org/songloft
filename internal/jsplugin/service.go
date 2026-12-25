@@ -50,14 +50,22 @@ type HTTPRequestData struct {
 	Query        string            `json:"query"`
 	RemoteAddr   string            `json:"remoteAddr,omitempty"`   // TCP 对端，不采用代理请求头
 	BodyEncoding string            `json:"bodyEncoding,omitempty"` // "base64" 当 body 含非 UTF-8 二进制数据时
+	RequestID    string            `json:"requestId,omitempty"`    // 路由层预分配，供 req.createStream() 开流式响应
 }
 
 // HTTPResponseData 是 HTTP 请求响应的 Data 类型
 type HTTPResponseData struct {
-	StatusCode int                 `json:"statusCode"`
-	Headers    map[string]string   `json:"headers"`
-	Body       string              `json:"body"`
-	ServeFile  *ServeFileDirective `json:"serveFile,omitempty"`
+	StatusCode int                      `json:"statusCode"`
+	Headers    map[string]string        `json:"headers"`
+	Body       string                   `json:"body"`
+	ServeFile  *ServeFileDirective      `json:"serveFile,omitempty"`
+	Stream     *ResponseStreamDirective `json:"stream,omitempty"`
+}
+
+// ResponseStreamDirective 标记 handler 返回了流式响应句柄：宿主保留 ResponseWriter，
+// 插件在 handler 返回之后继续写，直到 end()/abort()/客户端断开。
+type ResponseStreamDirective struct {
+	StreamID string `json:"streamId"`
 }
 
 // PlayEventData 是 MsgPlayEvent 消息的 Data 类型
@@ -87,8 +95,11 @@ type ServeFileDirective struct {
 // NetDataEvent 是 UDP readLoop 推送给 JS 的数据事件。
 type NetDataEvent struct {
 	SocketID   string `json:"socketId"`
-	Data       string `json:"data"`       // base64 编码的原始数据
-	RemoteAddr string `json:"remoteAddr"` // "ip:port"
+	Data       string `json:"data"`                // base64 编码的原始数据
+	RemoteAddr string `json:"remoteAddr"`          // "ip:port"
+	LocalAddr  string `json:"localAddr,omitempty"` // 本机接收地址（组播时为组地址），用于判断报文从哪张网卡进来
+	IfIndex    int    `json:"ifIndex,omitempty"`   // 接收网卡的接口索引；平台不支持时为 0
+	Dropped    int64  `json:"dropped,omitempty"`   // 本 socket 累计因事件队列满而丢弃的数据报数
 }
 
 // TcpDataEvent 是 TCP readLoop 推送给 JS 的数据事件。
@@ -102,6 +113,9 @@ type TcpDataEvent struct {
 // TcpCloseEvent 是 TCP 连接被对端关闭 / 读错误时推送给 JS 的断连事件。
 type TcpCloseEvent struct {
 	SocketID string `json:"socketId"`
+	// Dropped 是因事件队列持续满而放弃投递的入站字节数。
+	// 正常情况下为 0；大于 0 说明插件消费慢于上游，连接已被宿主关闭。
+	Dropped int64 `json:"dropped,omitempty"`
 }
 
 // WebSocketRequestData 是入站 WebSocket 握手请求的轻量表示。
@@ -631,6 +645,18 @@ func (s *JSService) HasRunningProcesses() bool {
 		hasProc = true
 		return false
 	})
+	if hasProc {
+		return true
+	}
+	// 流式子进程（command.spawn）同样算活跃：只有 FFmpeg 在跑、没有 socket 的
+	// 插件不能被判定为空闲而驱逐。
+	s.bridgeHandler.streamProcesses.Range(func(_, value any) bool {
+		if !value.(*managedStreamProcess).exited.Load() {
+			hasProc = true
+			return false
+		}
+		return true
+	})
 	return hasProc
 }
 
@@ -642,6 +668,14 @@ func (s *JSService) HasActiveHTTPStreams() bool {
 	s.bridgeHandler.httpMu.Lock()
 	defer s.bridgeHandler.httpMu.Unlock()
 	return len(s.bridgeHandler.httpStreams) > 0
+}
+
+// HasActiveResponseStreams 防止正在写流的 router 流式响应被空闲休眠中断。
+func (s *JSService) HasActiveResponseStreams() bool {
+	if s.bridgeHandler == nil {
+		return false
+	}
+	return s.bridgeHandler.activeResponseStreams.Load() > 0
 }
 
 // HasActiveUDPSockets 检查插件是否有活跃的 UDP socket。

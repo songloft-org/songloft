@@ -61,7 +61,7 @@ npm install   # 或 pnpm install / yarn install
 脚手架会交互式引导你完成以下配置：
 
 1. **基本信息** — 目录名、插件显示名称、entryPath、简介、作者
-2. **权限选择**（多选） — `storage`、`persistent-storage`、`songs.read`、`songs.write`、`playlists.read`、`playlists.write`、`tags.read`、`tags.write`、`inter-plugin`、`command`、`jsenv`、`fs`、`fs:music`、`fs:external`、`websocket`、`net`、`net:insecure-tls`（通配符糖 `songs.*`、`playlists.*`、`tags.*`、`fs.*` 可在 manifest 中使用）
+2. **权限选择**（多选） — `storage`、`persistent-storage`、`songs.read`、`songs.write`、`playlists.read`、`playlists.write`、`tags.read`、`tags.write`、`inter-plugin`、`command`、`jsenv`、`fs`、`fs:music`、`fs:external`、`websocket`、`net`、`net:listen`、`transcode`、`net:insecure-tls`（通配符糖 `songs.*`、`playlists.*`、`tags.*`、`fs.*` 可在 manifest 中使用）
 3. **附加功能模板**（多选，可跳过） — 静态页面 (`static/`)、可执行文件管理 (`bin/`)、Lynx 原生渲染 (`renderEngine: "lynx"`，ReactLynx + 跨平台原生 UI)
 4. **包管理器** — npm / pnpm / yarn
 
@@ -389,16 +389,100 @@ function onDeinit() {
 
 宿主支持 UPnP 事件订阅的 `SUBSCRIBE` / `UNSUBSCRIBE` 扩展 HTTP 方法。插件可在 `onHTTPRequest` 中按 `req.method` 分发，并仅将协议端点列入 `publicPaths`；免 JWT 的端点仍须自行校验访问范围和事件回调地址。OpenAPI 2 不支持这两种方法，因此 Swagger 只在 catch-all 的描述中说明。
 
-需要监听 SSDP 多播时，可使用 `songloft.net.udpBind({address: "0.0.0.0:1900", reuseAddress: true})` 后调用 `udpJoinMulticast(socketId, "239.255.255.250", interfaceAddress)`。`reuseAddress` 默认关闭，只设置 `SO_REUSEADDR`；同端口其他 socket 也须允许复用，否则仍会失败。旧宿主会忽略该选项。`interfaceAddress` 是本机网卡的 IPv4 地址，可传给 `udpJoinMulticast`、`udpLeaveMulticast` 和 `udpSend`，固定组播成员及发送网卡；省略时沿用加入所有可用接口和系统路由的行为。声明 `net` 权限，停用时关闭 socket；活跃 UDP socket 会阻止插件被空闲驱逐。
+需要监听 SSDP / mDNS 多播时，可使用 `songloft.net.udpBind({address: "0.0.0.0:5353", reuseAddress: true, reusePort: true})` 后调用 `udpJoinMulticast(socketId, "224.0.0.251", interfaceAddress)`。`reuseAddress` 默认关闭，只设置 `SO_REUSEADDR`；`reusePort` 额外设置 `SO_REUSEPORT`（mDNS 需要与同机 avahi / Bonjour 共存 5353 端口，Windows 上忽略）。同端口其他 socket 也须允许复用，否则仍会失败。旧宿主会忽略这两个选项。`interfaceAddress` 是本机网卡的 IPv4 地址，可传给 `udpJoinMulticast`、`udpLeaveMulticast` 和 `udpSend`，固定组播成员及发送网卡；省略时沿用加入所有可用接口和系统路由的行为。`udpSend(socketId, data, addr, interfaceAddress?, options?)` 的 `options.ttl` 设置 IP TTL（0 或省略沿用系统默认；mDNS 建议 255，SSDP 建议 4）。
 
-出站 TCP 连接使用 `songloft.net.tcpConnect(host, port, options?)`，返回带 `send()/onData()/onClose()/close()` 的 socket 句柄。`send()` 可接收字节串或 `Uint8Array`，便于转发二进制流。入站连接可使用 `songloft.net.tcpListen("192.168.1.10:8899", onConnection)`，绑定地址必须是具体的本机私网、回环或链路本地 IPv4，不能绑定 `0.0.0.0` 或公网地址。`onConnection` 收到相同的 TCP socket 句柄。回调应在第一次 `await` 前同步注册 `onData` 和 `onClose`，宿主随后开始读取连接。两类 TCP 资源共用每插件 8 个名额，活跃 listener 或连接会阻止插件被空闲驱逐。入站 listener 需要 `net` 权限。
+`onData` 事件除 `data` / `remoteAddr` 外还带 `localAddr`（本机接收地址）、`ifIndex`（接收网卡索引，平台不支持时为 0）与 `dropped`（本 socket 因事件队列满而丢弃的数据报数）。多网卡下应答 mDNS / SSDP 查询必须知道报文从哪张网卡进来，否则应答可能从错误接口发出。`songloft.net.interfaces()` 只读枚举本机网卡（`name` / `index` / `mtu` / `up` / `loopback` / `multicast` / `addresses`）——入站监听与组播都应先枚举再选，不要让用户手填 IP。声明 `net` 权限，停用时关闭 socket；活跃 UDP socket 会阻止插件被空闲驱逐。
 
-TCP 数据接收使用 host event 推送；**`data` 是 base64 编码的原始字节**（send 侧 `btoa`、onData 侧 `atob`）。TCP 是字节流，一次读取可能截断在多字节 UTF-8 字符中间，直接解码单个 chunk 会损坏文本。插件应跨 chunk 累积字节后再解码。`tcpConnect` 与插件 HTTP 共用[出站限制](#plugin-network-restriction)。
+出站 TCP 连接使用 `songloft.net.tcpConnect(host, port, options?)`，返回带 `send()/onData()/onClose()/close()` 的 socket 句柄。`send(data, options?)` 可接收字节串或 `Uint8Array`（单次上限 1 MiB），`options.writeTimeoutMs` 给慢客户端设置写超时（0 = 不超时，上限 60 s）——多音箱 fanout 必须能放弃卡住的客户端，否则一个慢音箱会拖住整条流。`options.base64` 为 `true` 时 `data` 必须是已编码的 base64 字符串（跳过 btoa，同一份编码可复用于多个客户端）。入站连接可使用 `songloft.net.tcpListen("192.168.1.10:8899", onConnection)`，绑定地址必须是具体的本机私网、回环或链路本地 IPv4，不能绑定 `0.0.0.0` 或公网地址。`onConnection` 收到相同的 TCP socket 句柄。回调应在第一次 `await` 前同步注册 `onData` 和 `onClose`，宿主随后开始读取连接。
 
-需要实时处理二进制流时，可用 `songloft.command.spawn(program, args, options?)` 启动带管道的长期子进程。`write(Uint8Array)` 将最多 64 KiB 输入送入 stdin，`readStdout()` 每次最多读取 16 KiB，返回 `Uint8Array` 或 EOF 的 `null`。stdout 使用一个有界缓冲区，读端变慢时会向子进程施加背压。读取到 EOF 后再调用 `wait()` 获取退出码和最多 64 KiB 的 stderr 尾部。每插件最多运行 4 个此类进程，卸载插件时宿主会终止进程并关闭管道。该 API 需要 `command` 权限。
+配额：连接（出站 + 入站）每插件 8 个，listener 单独计每插件 4 个且**不占连接名额**（否则同时跑 DLNA 与其他入站服务的插件会被 listener 挤掉可用连接）。连接名额已满时宿主拒绝新连接并推送 `tcp_accept_rejected`，listener 句柄的 `onConnectionRejected(handler)` 可订阅（含 `remoteAddr` / `reason` / `limit`），否则插件只能看到音箱连不上。活跃 listener 或连接会阻止插件被空闲驱逐。**入站 listener 需要 `net:listen` 权限**（`net` 不覆盖它，必须单独声明）。
+
+TCP 数据接收使用 host event 推送；**`data` 是 base64 编码的原始字节**（send 侧 `btoa`、onData 侧 `atob`），单块最多 16 KiB。TCP 是字节流，一次读取可能截断在多字节 UTF-8 字符中间，直接解码单个 chunk 会损坏文本。插件应跨 chunk 累积字节后再解码。
+
+**入站数据带背压**：宿主事件队列满（JS 消费慢于上游）时宿主**停止读取 socket**，由 TCP 接收窗口反压上游，而不会丢字节——音频流丢一段就是不可恢复的爆音。连续 30 秒仍投递不进则关闭连接，`onClose` 收到 `{socketId, dropped}`（`dropped` 为被放弃的字节数，正常为 0）。`tcpConnect` 与插件 HTTP 共用[出站限制](#plugin-network-restriction)。
+
+需要向局域网提供 HTTP 服务（音箱拉流、接收端控制）时使用 `songloft.net.httpServe(address, onRequest?, options?)`。宿主用标准库解析 HTTP/1.1 请求，并负责 chunked 传输、HEAD（不写 body）、keep-alive 与超时；插件只需 `respond()` → `write()`* → `end()`，不必自己解析请求或手写 chunked：
 
 ```javascript
-const process = await songloft.command.spawn("ffmpeg", ["-i", "pipe:0", "-f", "mp3", "pipe:1"]);
+const server = await songloft.net.httpServe("192.168.1.10:58839", async (request) => {
+  await request.respond({ status: 200, headers: { "Content-Type": "audio/mpeg" } });
+  for (let chunk; (chunk = nextMp3Chunk()) !== null;) {
+    await request.write(chunk); // 慢客户端会阻塞这里（背压），写超时后抛错
+  }
+  await request.end();
+}, { maxConnections: 8, idleTimeoutMs: 30000, writeTimeoutMs: 10000, responseTimeoutMs: 30000 });
+```
+
+`options` 全部可选：`maxConnections`（默认 8，上限 16；超限连接被拒并推 `http_conn_rejected`，可用 `onConnectionRejected(handler)` 订阅）、`idleTimeoutMs`（默认 30 s）、`writeTimeoutMs`（默认 10 s，慢客户端写超时）、`responseTimeoutMs`（默认 30 s，插件迟迟不 `respond()` 时宿主返回 504）。`request` 提供 `method` / `path` / `query` / `headers` / `remoteAddr` / `body`（`Uint8Array`，上限 64 KiB）与 `respond()` / `write()` / `end()` / `abort()`；`respond()` 只能调用一次，`write()` 必须在 `respond()` 之后，结束后再写会报错。`write(data, { base64: true })` 直接写 base64 字符串（见下方 base64 透传）。绑定地址限制与 `tcpListen` 相同，每插件最多 2 个 HTTP 服务，需要 `net:listen` 权限。
+
+### 流式响应（复用宿主端口）
+
+音箱拉流、直播这类**长连接**响应不需要新端口：`onHTTPRequest` 里用 `req.createStream()` 拿到流式响应句柄并**立即返回**，宿主保留连接并以 chunked 传输，插件在 handler 返回之后继续写：
+
+```javascript
+const fans = new Set();
+
+globalThis.onHTTPRequest = (req) => {
+  if (req.path === "/live/stream.mp3") {
+    const stream = req.createStream({ writeTimeoutMs: 10000 });
+    stream.onClose(() => fans.delete(stream));       // 客户端断开 / 插件卸载
+    stream.respond({ status: 200, headers: { "Content-Type": "audio/mpeg" } });  // 不必 await
+    fans.add(stream);
+    return stream;                                    // handler 立即返回
+  }
+  return { statusCode: 404, body: "not found" };
+};
+
+// 转码读循环里写给所有订阅者
+for (let chunk; (chunk = await transcode.read({ base64: true })) !== null;) {
+  await Promise.all([...fans].map((s) => s.write(chunk, { base64: true })));
+}
+```
+
+要点：
+
+- **handler 必须立即返回句柄**。在 handler 里 await 整个写循环会占住插件唯一的 worker（其他请求全部排队），并被调用超时（默认 30 s、上限 300 s）掐断。
+- 句柄方法与 `httpServe` 的 request 完全一致：`respond()`（只能一次）/ `write(data, { base64 })`（需先 respond，单块 ≤ 1 MiB，慢客户端阻塞、写超时后抛错）/ `end()` / `abort()` / `onClose(handler)`。
+- `onClose` 的 `reason`：`client disconnected`（客户端断开——**响应头写出之后，写失败是感知断开的唯一途径**）、`response timeout`（open 后 30 s 内没 `respond()`）、`plugin unloaded`。
+- 预算：每插件最多 8 条并发流式响应（超限宿主返回 503），**无总时长上限**；`createStream` 之后 30 s 内不 `respond()` 宿主回 504。
+- 鉴权与普通插件路由一致：把路径前缀写进 manifest 的 `publicPaths` 即可免 JWT（音箱带不了 token）。**免 JWT 后该路径对整个局域网开放，路径里请放不可预测的随机 stream id**。
+- 插件拿可达 URL 用 `songloft.plugin.getNetworkAddresses()`（返回 `http://<局域网 IP>:<宿主端口><basePath>`，192.168 优先），拼上 `/api/v1/jsplugin/<entryPath>/...` 下发给音箱。
+- 与 `net.httpServe` 的分工：只有协议规定端口、宿主端口不可达等**必须独立端口**的场景才用 `httpServe`；其余一律用流式响应——零新增端口，复用宿主 basePath、反代与 access log。
+
+需要把音频字节流送入 FFmpeg 实时转码时使用 `songloft.transcode.openStream(options)`——**不要用 `command.spawn` 自己起 FFmpeg**：FFmpeg 路径、命令参数与并发预算都由宿主统一管理，插件拿不到任意参数。
+
+```javascript
+const stream = await songloft.transcode.openStream({
+  input: { format: "mpegts", codec: "aac" }, // format: auto | mpegts | adts | mp3 | wav | flac | ogg
+  output: { preset: "mp3-192k" },             // mp3-128k | mp3-192k | mp3-320k
+});
+await stream.write(phoneAudioChunk);   // 单块 ≤ 64 KiB；FFmpeg 消费不过来时阻塞（背压）
+const mp3Chunk = await stream.read();  // Uint8Array（≤ 16 KiB）；输出 flush 完返回 null
+await stream.closeInput();             // 输入 EOF，之后继续 read() 直到 null
+const result = await stream.result();  // {exitCode, stderr, error}，必须在 cancel() 之前调用
+await stream.cancel();                 // 立即终止并释放预算（幂等）
+```
+
+`input.format` / `input.codec` / `output.preset` 都在宿主白名单内，未知取值直接报错；未知字段被忽略，不会透传给 FFmpeg。输出固定为 libmp3lame CBR + 48 kHz 立体声 + 关闭 Xing/ID3 头 + 逐包 flush（pipe 不可 seek，音箱靠「首帧码率 × 字节数」估算时长，VBR 会让估算偏差 7%+）。声明具体输入容器时宿主启用实时流参数（`-flags low_delay -probesize 4096 -analyzeduration 0`）压低首帧延迟，`auto` 走 FFmpeg 默认探测。每插件最多 2 条并发转码流，并与宿主自身的 URL 转码 / seek / 均衡流共享全局 4 个槽位（满了直接报错，不排队）；FFmpeg 退出即归还槽位，插件卸载时宿主自动取消。该 API 需要 `transcode` 权限，且要求宿主配置了外部 FFmpeg 可执行文件（iOS Bundle 的原生 FFmpeg 没有 stdin 管道，不可用）。
+
+**base64 透传（fanout 必读）**：TCP `onData` 收到的就是 base64 字符串，而 `socket.send(data, { base64: true })`、`stream.write(data, { base64: true })`、`stream.read({ base64: true })` 与 `request.write(data, { base64: true })` 都能直接收发 base64 字符串，宿主不做二次编解码。手机推流 → 转码 → N 个音箱的整条链路因此可以零 atob/btoa 往返（ARMv7 NAS 上每 16 KiB 省两次全量重编码）：
+
+```javascript
+const stream = await songloft.transcode.openStream({ input: { format: "mpegts" } });
+sock.onData((b64) => { stream.write(b64, { base64: true }); });   // 不用 atob
+for (let chunk; (chunk = await stream.read({ base64: true })) !== null;) {
+  // 同一块编码结果复用于 N 个客户端
+  await Promise.all(clients.map((c) => c.write(chunk, { base64: true })));
+}
+```
+
+`base64: true` 时传入非字符串会立即报错，不会静默降级成 UTF-8 编码。
+
+`songloft.command.spawn(program, args, options?)` 启动带管道的长期子进程，**只接受插件 `bin/` 目录内的可执行文件**（不接受 PATH 与绝对路径：长驻进程 + 双向管道等于绕过 `net` 权限的数据通道）。`write(Uint8Array)` 将最多 64 KiB 输入送入 stdin，`readStdout()` 每次最多读取 16 KiB，返回 `Uint8Array` 或 EOF 的 `null`。stdout 使用一个有界缓冲区，读端变慢时会向子进程施加背压。读取到 EOF 后再调用 `wait()` 获取退出码和最多 64 KiB 的 stderr 尾部。运行中的流式进程每插件最多 4 个（已退出的不再占名额，但仍需 `close()` 释放记录）；`readStdout()` / `wait()` 同时在飞的调用每插件最多 8 个，超出立即报错而不是排队。卸载插件时宿主会终止进程并关闭管道。该 API 需要 `command` 权限。
+
+```javascript
+// 二进制需先用 command.download 放进插件 bin/ 目录
+const process = await songloft.command.spawn("miplay-receiver", ["launch", "{}"]);
 await process.write(new Uint8Array([0x00, 0x01]));
 await process.closeStdin();
 for (let chunk; (chunk = await process.readStdout()) !== null;) {
@@ -1083,7 +1167,9 @@ globalThis.onHTTPRequest = (req: HTTPRequest) => router.handle(req);
 | `fs:external` | 访问管理员配置的外部目录 |
 | `websocket` | 使用 `new WebSocket(...)` 主动连接外部服务，或处理入站 `onWebSocket` upgrade |
 | `persistent-storage` | 读写卸载插件后仍保留的持久化存储 |
-| `net` | 使用 UDP、受限地址的入站/出站 TCP 及可取消的分块 HTTP 请求 |
+| `net` | 使用 UDP、出站 TCP 及可取消的分块 HTTP 请求 |
+| `net:listen` | 在受限地址上开入站服务（`tcpListen` / `httpServe`）。**不被 `net` 覆盖，必须单独声明**：入站监听会把本机端口暴露给局域网 |
+| `transcode` | 使用宿主管理的流式音频转码（`songloft.transcode.*`），FFmpeg 路径、参数与预算均由宿主控制 |
 | `net:insecure-tls` | 允许 `fetch` 带 `X-Fetch-Insecure` 跳过 TLS 证书校验（自签 / 裸 IP 访问的自建设备）。**不被 `net` 覆盖，必须单独声明** |
 | `fs.*` | 文件系统通配符（覆盖 `fs`）；访问曲库或外部目录时，分别声明 `fs:music` 或 `fs:external` |
 

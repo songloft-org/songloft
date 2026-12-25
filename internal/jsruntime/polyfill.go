@@ -322,15 +322,20 @@ globalThis.__cleanupAwaitProbe = function() {
 // 避免以前每请求把大 JSON 内联进源码字符串再让引擎 parse/compile 的开销。
 
 // __dispatchHTTP 处理普通 HTTP 请求：解析请求 JSON → await onHTTPRequest → 序列化响应。
+// __songloftPrepareHTTPRequest 是可选的请求装饰钩子（由 jsplugin 注入，给 req 挂
+// createStream() 等方法）；未注入时行为与以前完全一致。
 globalThis.__dispatchHTTP = async function(reqStr) {
-    return JSON.stringify(await onHTTPRequest(JSON.parse(reqStr)));
+    var _req = JSON.parse(reqStr);
+    if (typeof globalThis.__songloftPrepareHTTPRequest === 'function') { globalThis.__songloftPrepareHTTPRequest(_req); }
+    return JSON.stringify(await onHTTPRequest(_req));
 };
 
-// __dispatchHTTPB64 处理 body 为 base64 编码的 HTTP 请求：先 atob 解码回二进制字符串。
+// __dispatchHTTPB64 处理 body 为 base64 编码的 HTTP 请求：先 atob 解码回二进制 字符串。
 globalThis.__dispatchHTTPB64 = async function(reqStr) {
     var _r = JSON.parse(reqStr);
     _r.body = atob(_r.body);
     delete _r.bodyEncoding;
+    if (typeof globalThis.__songloftPrepareHTTPRequest === 'function') { globalThis.__songloftPrepareHTTPRequest(_r); }
     return JSON.stringify(await onHTTPRequest(_r));
 };
 
