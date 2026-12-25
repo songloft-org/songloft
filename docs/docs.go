@@ -8501,7 +8501,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "搜索关键词",
+                        "description": "搜索关键词；按空白拆成多个词，每个词需在标题/歌手/专辑/标签/参与歌手中任一命中，词间取交集（最多取前 5 个词）",
                         "name": "keyword",
                         "in": "query"
                     },
@@ -9181,7 +9181,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "搜索关键词",
+                        "description": "搜索关键词；按空白拆成多个词，每个词需在标题/歌手/专辑/标签/参与歌手中任一命中，词间取交集（最多取前 5 个词）",
                         "name": "keyword",
                         "in": "query"
                     },
@@ -9595,7 +9595,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "搜索关键词",
+                        "description": "搜索关键词；按空白拆成多个词，每个词需在标题/歌手/专辑/标签/参与歌手中任一命中，词间取交集（最多取前 5 个词）",
                         "name": "keyword",
                         "in": "query"
                     },

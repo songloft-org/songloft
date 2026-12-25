@@ -408,7 +408,7 @@ func parseSongCursor(values []string) (*database.SongCursor, error) {
 // @Accept json
 // @Produce json
 // @Param type query string false "歌曲类型，支持 local、remote、radio 的逗号分隔组合；不传表示全部类型"
-// @Param keyword query string false "搜索关键词"
+// @Param keyword query string false "搜索关键词；按空白拆成多个词，每个词需在标题/歌手/专辑/标签/参与歌手中任一命中，词间取交集（最多取前 5 个词）"
 // @Param path_prefix query string false "按 file_path 前缀过滤（如 music/Pop）"
 // @Param genre query string false "按流派精确过滤"
 // @Param artist query string false "按歌手精确过滤"
@@ -525,7 +525,7 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 // @Accept json
 // @Produce json
 // @Param type query string false "歌曲类型，支持 local、remote、radio 的逗号分隔组合；不传表示全部类型"
-// @Param keyword query string false "搜索关键词"
+// @Param keyword query string false "搜索关键词；按空白拆成多个词，每个词需在标题/歌手/专辑/标签/参与歌手中任一命中，词间取交集（最多取前 5 个词）"
 // @Param path_prefix query string false "按 file_path 前缀过滤"
 // @Param genre query string false "按流派精确过滤"
 // @Param artist query string false "按歌手精确过滤"
@@ -579,7 +579,7 @@ func (h *SongHandler) ListRandomSongs(w http.ResponseWriter, r *http.Request) {
 // @Accept json
 // @Produce json
 // @Param type query string false "歌曲类型，支持 local、remote、radio 的逗号分隔组合；不传表示全部类型"
-// @Param keyword query string false "搜索关键词"
+// @Param keyword query string false "搜索关键词；按空白拆成多个词，每个词需在标题/歌手/专辑/标签/参与歌手中任一命中，词间取交集（最多取前 5 个词）"
 // @Param path_prefix query string false "按 file_path 前缀过滤"
 // @Param genre query string false "按流派精确过滤"
 // @Param artist query string false "按歌手精确过滤"

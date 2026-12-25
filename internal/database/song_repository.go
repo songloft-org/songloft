@@ -852,20 +852,50 @@ func songSelectBuilder() sq.SelectBuilder {
 	).From("songs")
 }
 
+// maxKeywordTerms 限制参与检索的词数。每个词要评估 5 个 LIKE 条件（其中两个是关联子查询），
+// 词数继续增加对召回几乎没有收益，只会让查询计划膨胀；超出的词直接忽略。
+const maxKeywordTerms = 5
+
+// keywordCondition 把关键词按空白拆成多个词，要求每个词都在 title/artist/album/标签/参与歌手
+// 任一字段命中，词与词之间取交集（AND）。
+//
+// 相比「整串 LIKE」，这让「晴天 流行」这类跨字段组合词（标题含晴天、标签含流行）能被搜到。
+// 整串在某字段连续出现时，每个词必然也在该字段命中，所以结果集是旧行为的超集，不会丢旧结果。
+// 纯空白关键词拆不出词，退回整串条件，保持旧行为不变。
+func keywordCondition(keyword string) sq.Sqlizer {
+	terms := strings.Fields(keyword)
+	if len(terms) == 0 {
+		return keywordTermCondition(keyword)
+	}
+	if len(terms) > maxKeywordTerms {
+		terms = terms[:maxKeywordTerms]
+	}
+	conds := make([]sq.Sqlizer, 0, len(terms))
+	for _, term := range terms {
+		conds = append(conds, keywordTermCondition(term))
+	}
+	return sq.And(conds)
+}
+
+// keywordTermCondition 单个词在五个搜索字段任一命中即成立。
+func keywordTermCondition(term string) sq.Sqlizer {
+	kw := "%" + term + "%"
+	return sq.Or{
+		sq.Like{"title": kw},
+		sq.Like{"artist": kw},
+		sq.Like{"album": kw},
+		sq.Expr("id IN (SELECT l.song_id FROM song_tag_links l JOIN song_tags t ON l.tag_id = t.id WHERE t.name LIKE ?)", kw),
+		// 多值歌手：关键词命中任一参与歌手名（song_artists 关联表），使对唱歌曲也能搜到。
+		sq.Expr("id IN (SELECT sa.song_id FROM song_artists sa JOIN artists a ON a.id = sa.artist_id WHERE a.name LIKE ?)", kw),
+	}
+}
+
 func applySongFilter(sb sq.SelectBuilder, filter *SongFilter) sq.SelectBuilder {
 	if filter.Type != "" {
 		sb = applySongTypeFilter(sb, "type", filter.Type)
 	}
 	if filter.Keyword != "" {
-		kw := "%" + filter.Keyword + "%"
-		sb = sb.Where(sq.Or{
-			sq.Like{"title": kw},
-			sq.Like{"artist": kw},
-			sq.Like{"album": kw},
-			sq.Expr("id IN (SELECT l.song_id FROM song_tag_links l JOIN song_tags t ON l.tag_id = t.id WHERE t.name LIKE ?)", kw),
-			// 多值歌手：关键词命中任一参与歌手名（song_artists 关联表），使对唱歌曲也能搜到。
-			sq.Expr("id IN (SELECT sa.song_id FROM song_artists sa JOIN artists a ON a.id = sa.artist_id WHERE a.name LIKE ?)", kw),
-		})
+		sb = sb.Where(keywordCondition(filter.Keyword))
 	}
 	if filter.PathPrefix != "" {
 		sb = sb.Where(sq.Expr(`file_path LIKE ? ESCAPE '\'`, escapeLikeLiteral(filter.PathPrefix)+"%"))
