@@ -755,3 +755,11 @@ Status: lesson / promotion candidate / promoted (authoritative destination)
 - Done right: `song_downloader_test.go` covers first backfill, transcode timeout, plugins omitting `convert_rules`, and mp4→m4a audio-only output with real ffmpeg/ffprobe and `:memory:` SQLite. The backfill and mp4 cases produced `.mov` / `.mp4` on the old implementation and pass with the fix.
 - Follow-up on #605 and #606 that day showed that an active refresh can skip backfill. Use the acquired cache extension when the source format is still missing. The native probe must report frame count and frame rates to distinguish continuous MJPEG from artwork. Check the saved extension, audio tracks and database video flag for explicit M4A downloads. Claim concurrent downloads’ destination names exclusively before cleaning up a failed write.
 - Seen 1× (2026-12-02).
+
+### Long-lived HTTP responses must flush immediately and be sealed before the handler returns
+
+- Evidence (2026-12-25): the first version of plugin streaming responses (`req.createStream()`) only called `WriteHeader` without flushing, so clients never saw response headers; flushing right after `respond()` fixed it. Without sealing, `GOWORK=off go test -race -count=5 -run TestResponseStreamHEADHasNoBody ./internal/jsplugin/` reproduced bridge goroutines racing `net/http`'s `finishRequest` over a writer already returned to the `sync.Pool`.
+- Rule / fix: flush immediately after writing headers; seal the response under lock before the handler returns and never append an error response once headers are sent; route every quota release through one atomic take so concurrent close/finish cannot double-decrement.
+- Done right: `api_bridge_response_stream_test.go` covers late writes rejected after sealing and 200 iterations of `end()` racing a client disconnect with the quota staying at 0; integration tests cover no appended error body when the handler throws and `onClose` on client disconnect.
+- Once headers are sent Go stops the background read, so a failed write is the only way to notice a disconnected client; disconnect tests must keep writing until the send buffer fills (small writes only land in the kernel buffer).
+- Seen 1× (2026-12-25).

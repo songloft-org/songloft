@@ -567,3 +567,17 @@ The project has three kinds of configuration endpoints. **User-visible feature t
 Client conventions: `SettingsApi` (`clients/player-flutter/lib/features/settings/data/settings_api.dart`) wraps all `/settings/*` calls and business-feature Providers always go through it; `ConfigApi` is only used by `config_manager.dart` and admin UIs such as "list all configs".
 
 History: this convention was introduced in 2026-06 — `hls_proxy_enabled` was not preloaded, so PUT `/configs/{key}` returned 404, revealing three coexisting styles (`/configs`, `/settings/*`, `/cache-manage/config`). Business endpoints were chosen as the single source for user-visible entry points, with the generic KV degraded to an admin back door.
+
+<a id="plugin-streaming"></a>
+
+## Plugin streaming responses and host transcoding
+
+- Long-lived responses (speaker pull streams, live audio) use `req.createStream()` inside `onHTTPRequest` on the existing `/api/v1/jsplugin/{entry_path}/...` route — no extra port. Declare the prefix in `manifest.publicPaths` to skip JWT and **put an unguessable random id in the path** (a JWT-free path is open to the whole LAN)
+- **The handler must return the handle immediately**: awaiting the write loop inside the handler occupies the plugin's single worker (every other request queues behind it) and gets cut off by the call timeout (30 s by default, 300 s at most)
+- Budget: 8 concurrent streaming responses per plugin with no total lifetime cap; the host answers 504 when `respond()` is not called within 30 s of `createStream`, and 503 beyond the quota
+- **Flush immediately after writing headers**: while the handler keeps running, the standard library will not flush them on its own and the client never sees a response head
+- The router must **seal** the response under lock before the handler returns, otherwise bridge goroutines race `net/http`'s `finishRequest` over a writer already returned to the `sync.Pool` (reproducible with `-race`); never append an error response once headers are sent
+- Once headers are sent Go stops the background read, so **a failed write is the only way to notice a disconnected client**; the host ends the stream and pushes `onClose` (`client disconnected` / `write timeout` / `response timeout` / `plugin unloaded`)
+- Host transcoding `songloft.transcode.openStream()`: input and output come from an allowlist — unknown values are rejected and unknown fields are ignored rather than passed to FFmpeg; 2 streams per plugin, sharing the global pool of 4 slots with host transcode streams; plugins must not spawn FFmpeg with `command.spawn`
+- Use `net.httpServe` only when a dedicated port is mandatory (`net:listen`, 2 servers per plugin); it shares the same `managedHTTPResponse` implementation
+- Implementation: `internal/jsplugin/api_bridge_response_stream.go`, `api_bridge_transcode.go`, `api_bridge_http_serve.go`, `internal/services/plugin_transcode.go`

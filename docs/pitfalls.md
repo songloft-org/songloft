@@ -468,3 +468,17 @@ handler 无损降级为从头 `ServeFile`）。
 客户端约定：`SettingsApi`（`clients/player-flutter/lib/features/settings/data/settings_api.dart`）封装所有 `/settings/*` 调用，业务 Provider 一律走它；`ConfigApi` 只在 `config_manager.dart` 和「列出所有配置」这类 admin UI 中使用。
 
 历史背景：该规范在 2026-06 引入——`hls_proxy_enabled` 默认未预置导致 PUT `/configs/{key}` 返回 404，暴露出 `/configs`、`/settings/*`、`/cache-manage/config` 三种风格并存。最终确定业务端点是用户可见入口的唯一来源，通用 KV 退化为 admin 后门。
+
+<a id="plugin-streaming"></a>
+
+## 插件流式响应与宿主转码
+
+- 长连接响应（音箱拉流、直播）用 `onHTTPRequest` 里的 `req.createStream()`，走现有 `/api/v1/jsplugin/{entry_path}/...`，不开新端口；`manifest.publicPaths` 声明前缀即可免 JWT，**路径里放不可预测的随机 id**（免 JWT 后对整个局域网开放）
+- **handler 必须立即返回句柄**：在 handler 里 await 写循环会占住插件唯一 worker（其他请求全部排队），并被调用超时（默认 30s、上限 300s）掐断
+- 预算：每插件 8 条并发流式响应、无总时长上限；`createStream` 后 30s 内不 `respond()` 回 504；超限 503
+- 写响应头后必须**立即 Flush**：handler 长期不返回时，标准库不会主动刷出响应头，客户端会一直等不到头
+- 路由层必须在 handler 返回前持锁**封口**（`seal`），否则 bridge goroutine 会与 `net/http` `finishRequest` 竞争已归还 `sync.Pool` 的 writer（`-race` 可复现）；已发出响应头时不再叠加错误响应
+- 响应头写出后 Go 停止 background read，**写失败是感知客户端断开的唯一途径**；宿主结束流并推 `onClose`（`client disconnected` / `write timeout` / `response timeout` / `plugin unloaded`）
+- 宿主转码 `songloft.transcode.openStream()`：输入/输出走白名单，未知取值报错、未知字段忽略不透传 FFmpeg；每插件 2 条，与宿主转码流共享全局 4 槽位；插件不要自己 `command.spawn` FFmpeg
+- 必须独立端口才用 `net.httpServe`（需 `net:listen`，每插件 2 个服务），与流式响应共用同一套 `managedHTTPResponse`
+- 实现：`internal/jsplugin/api_bridge_response_stream.go`、`api_bridge_transcode.go`、`api_bridge_http_serve.go`、`internal/services/plugin_transcode.go`

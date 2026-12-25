@@ -169,13 +169,14 @@ cd clients/player-flutter && flutter run -d chrome --dart-define=DEPLOY_MODE=emb
 ## JS 插件
 
 - 源码 `plugins/src/<name>/`，产物在各插件仓库 GitHub Releases；新建插件用 `npx create-songloft-plugin@latest`（WebView / Lynx 模板）
-- 沙盒 QuickJS；桥接由 `internal/jsplugin/api_bridge.go` 的 `HandleBridgeCall` 分发，namespace：`storage`、`persistent-storage`、`songs`、`playlists`、`tags`、`comm`、`plugin`、`command`、`jsenv`、`fs`、`net`、`websocket`。`fetch`、`console`、定时器是宿主内置能力，不是桥接
+- 沙盒 QuickJS；桥接由 `internal/jsplugin/api_bridge.go` 的 `HandleBridgeCall` 分发，namespace：`storage`、`persistent-storage`、`songs`、`playlists`、`tags`、`comm`、`plugin`、`command`、`jsenv`、`fs`、`net`、`transcode`、`response`、`websocket`。`fetch`、`console`、定时器是宿主内置能力，不是桥接
 - 路由 `/api/v1/jsplugin/{entry_path}/...`；公共资源 `/api/v1/jsplugin-assets/*` 由 `injectHTMLHead` 按 theme.css → components.css → common.js 注入，新增资源必须登记 `assetVersions`
 - `window.SongloftPlugin` 的公开成员以 `common.js` 末尾对象字面量为唯一真实来源；插件用 `@songloft/client-sdk` 的类型，不要手写宿主 API 声明。宿主桥接 namespace：`host`、`player`、`cookies`、`favorite`（插件改收藏后必须 `favorite.refresh`）
 - Lynx 插件用 `@songloft/lynx-plugin-sdk` 与 `NativeModules.SongloftPluginBridge`，不使用 `window.SongloftPlugin`
-- 权限：manifest 的 `permissions` 由运行时校验；**新增权限必须同步宿主 `AllPermissions`、toolchain `VALID_PERMISSIONS`、脚手架 `AVAILABLE_PERMISSIONS` 三处**。`net` 不覆盖 `net:insecure-tls`
+- 权限：manifest 的 `permissions` 由运行时校验；**新增权限必须同步宿主 `AllPermissions`、toolchain `VALID_PERMISSIONS`、脚手架 `AVAILABLE_PERMISSIONS` 三处**。`net` 不覆盖 `net:insecure-tls` / `net:listen`（入站服务）
 - 后台 pump 必须事件驱动（`asyncSignal` + `GetNextTimerDeadline`），不要退回固定轮询；`executeInEnv` 返回时必须 `signalAsync`
-- UDP/TCP 各自独立计每插件 8 个 socket 配额，活跃 socket 阻止空闲驱逐；TCP 数据为 base64。插件 TCP、`fetch`、`httpStream` 共用默认关闭的出站限制及私网代理白名单。启用时直连使用已检验的地址，HTTP 重定向沿用同一策略
+- UDP 8 个、TCP 连接 8 个（出站 + 入站）、TCP listener 独立 4 个且不占连接名额；入站 listener / HTTP 服务需 `net:listen`。入站 TCP 队列满时停读 socket 做反压，30s 投递不进才放弃并计数。活跃 socket / listener / HTTP 服务 / 转码流 / 流式响应均阻止空闲驱逐；TCP 数据为 base64。插件 TCP、`fetch`、`httpStream` 共用默认关闭的出站限制及私网代理白名单。启用时直连使用已检验的地址，HTTP 重定向沿用同一策略
+- 长连接响应用 `req.createStream()`（复用宿主端口，**handler 必须立即返回句柄**，否则占住 worker 并被调用超时掐断；响应头写出后只能靠写失败感知客户端断开）；宿主转码用 `songloft.transcode`（参数走白名单，插件不自己 spawn FFmpeg）；必须独立端口才用 `net.httpServe`
 - 歌词/封面提供者（`songloft.lyrics` / `songloft.covers`）无需权限，first-match-wins，注册在空闲驱逐后不丢失
 - 完整 API、模板与宿主实现约束见[插件开发指南](docs/js-plugin-development-guide.md)；私有源认证见[插件源制作](docs/plugin_registry.md#私有源认证)
 
@@ -208,3 +209,4 @@ cd clients/player-flutter && flutter run -d chrome --dart-define=DEPLOY_MODE=emb
 | 服务端 seek | seek 与 Range 可组合；保留 CBR、尾部 3 秒护栏和未知时长超时。 | [详情](docs/pitfalls.md#seek-stream) |
 | 歌曲持久化 | 仅用于用户合法拥有的音乐；转码或歌词获取失败不阻塞持久化。 | [详情](docs/pitfalls.md#song-download) |
 | 跨设备文件搬移 | 使用 internal/fileutil.MoveFile；不要用裸 os.Rename 搬临时文件到其他挂载点。 | [详情](docs/pitfalls.md#file-move) |
+| 插件流式响应与宿主转码 | handler 必须立即返回流句柄；写失败即客户端断开；转码参数走白名单。 | [详情](docs/pitfalls.md#plugin-streaming) |

@@ -177,7 +177,12 @@ Holds the project's core business logic, organized by functional module:
 - `api_bridge.go`: Host API bridge entry point (dispatches storage, songs, playlists, tags, net, and other Bridge APIs; jsruntime provides fetch and console directly)
 - `api_bridge_http_stream.go`: Cancellable HTTP stream handles (net permission, pull reads, deadlines, unload cleanup)
 - `api_bridge_net.go`: `songloft.net` UDP Socket API (udpBind/multicast + reader goroutine pushing onData)
-- `api_bridge_tcp.go`: `songloft.net.tcpConnect` outbound TCP Socket API (private/loopback/link-local addresses only, SSRF protection)
+- `api_bridge_tcp.go`: `songloft.net.tcpConnect` outbound TCP Socket API (private/loopback/link-local addresses only, SSRF protection) and `tcpListen` inbound listeners (8 connections, 4 separate listeners, stop-reading backpressure, rejection events)
+- `api_bridge_response_stream.go`: Streaming responses on plugin routes (`req.createStream()`: chunked long-lived responses, 8 concurrent per plugin, respond fallback, disconnect/timeout/unload events)
+- `api_bridge_http_serve.go`: `songloft.net.httpServe` inbound HTTP servers (dedicated port, requires `net:listen`; shares `managedHTTPResponse` with streaming responses)
+- `api_bridge_transcode.go`: `songloft.transcode` host transcoding bridge (allowlisted presets, shared budget with host transcode streams)
+- `host_events.go`: Host event delivery with backpressure (retry with backoff on a full queue, stall budget, drops always counted)
+- `udp_reuseport_*.go`: Platform SO_REUSEPORT (mDNS coexisting with avahi / Bonjour on 5353)
 - `api_bridge_websocket.go`: WebSocket client API (connect/send/receive/event push)
 - `api_bridge_fs.go`: Filesystem bridge (restricted read/write under permissions such as `fs:music`)
 - `api_bridge_command.go`: External command invocation bridge

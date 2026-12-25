@@ -177,7 +177,12 @@ HTTP Server (main.go)
 - `api_bridge.go`: 宿主 API 桥接总入口（分发 storage、songs、playlists、tags、net 等 Bridge API；fetch 与 console 由 jsruntime 直接提供）
 - `api_bridge_http_stream.go`: 可取消 HTTP 流句柄（net 权限、分块拉取、超时与卸载清理）
 - `api_bridge_net.go`: `songloft.net` UDP Socket API（udpBind/多播 + reader goroutine 推送 onData）
-- `api_bridge_tcp.go`: `songloft.net.tcpConnect` 出站 TCP Socket API（仅私有/回环/链路本地地址，防 SSRF）
+- `api_bridge_tcp.go`: `songloft.net.tcpConnect` 出站 TCP Socket API（仅私有/回环/链路本地地址，防 SSRF）与 `tcpListen` 入站监听（连接 8 / listener 独立 4、队列满停读反压、被拒事件）
+- `api_bridge_response_stream.go`: 路由流式响应（`req.createStream()`：chunked 长连接、每插件 8 并发、respond 兜底、断开/超时/卸载事件）
+- `api_bridge_http_serve.go`: `songloft.net.httpServe` 入站 HTTP 服务（独立端口，需 `net:listen`；与流式响应共用 `managedHTTPResponse`）
+- `api_bridge_transcode.go`: `songloft.transcode` 宿主转码桥接（白名单预设、与宿主转码流共享预算）
+- `host_events.go`: 宿主事件背压投递（队列满退避重试 / stall 预算，丢弃必计数）
+- `udp_reuseport_*.go`: 平台 SO_REUSEPORT（mDNS 与 avahi / Bonjour 共存 5353）
 - `api_bridge_websocket.go`: WebSocket 客户端 API（连接/收发/事件推送）
 - `api_bridge_fs.go`: 文件系统桥接（`fs:music` 等权限下的受限读写）
 - `api_bridge_command.go`: 外部命令调用桥接

@@ -754,3 +754,11 @@ Seen N× (YYYY-MM-DD, YYYY-MM-DD)
 - Done right：`song_downloader_test.go` 用真实 ffmpeg/ffprobe + `:memory:` SQLite 覆盖首次回填、转码超时、旧插件省略 `convert_rules`、mp4→m4a 纯音频；首次回填与 mp4 用例在旧实现下分别落成 `.mov` / `.mp4`，修复后通过。
 - 同日复核 #605 / #606：已有刷新任务时回填可以提前返回，规则应以缓存文件扩展名兜底。原生探测桥需输出帧数和帧率，以区分连续 MJPEG 与封面。显式 M4A 下载同时核对落盘扩展名、音频流和数据库视频标记，并发同名下载须独占创建目标后才能在失败时删除。
 - Seen 1× (2026-12-02)。
+
+### 长连接 HTTP 响应必须立即 Flush 并在 handler 返回前封口
+
+- 证据：2026-12-25 插件流式响应（`req.createStream()`）首版只调 `WriteHeader` 不 Flush，客户端一直等不到响应头，`respond()` 后立即 Flush 后恢复。路由层未封口时，`GOWORK=off go test -race -count=5 -run TestResponseStreamHEADHasNoBody ./internal/jsplugin/` 复现 bridge goroutine 与 `net/http` `finishRequest` 竞争已归还 `sync.Pool` 的 writer。
+- 修复：写响应头后立即 `Flush()`；路由层在 handler 返回前持锁封口（`seal`），已发出响应头时不再叠加错误响应；配额释放统一走原子摘除，避免 close/finish 并发双重扣减。
+- Done right：`api_bridge_response_stream_test.go` 覆盖封口后拒绝晚到写入、`end()` 与断连并发 200 次配额恒为 0；集成测试覆盖 handler 抛错后不叠加错误体、客户端断开推 `onClose`。
+- 响应头写出后 Go 停止 background read，客户端断开只能靠写失败感知；断开测试要持续写满发送缓冲（小数据量只会进内核缓冲区）。
+- Seen 1× (2026-12-25)。
