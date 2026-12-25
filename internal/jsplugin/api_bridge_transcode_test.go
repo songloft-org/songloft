@@ -3,6 +3,7 @@ package jsplugin
 import (
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,27 +83,34 @@ func writeTranscode(t *testing.T, h *BridgeHandler, streamID string, payload []b
 	}
 }
 
+func readTranscodeChunk(h *BridgeHandler, streamID string) ([]byte, error) {
+	result, err := h.transcodeRead(`{"streamId":"` + streamID + `"}`)
+	if err != nil {
+		return nil, err
+	}
+	var chunk struct {
+		Done bool   `json:"done"`
+		Data string `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(result), &chunk); err != nil {
+		return nil, err
+	}
+	if chunk.Done {
+		return nil, io.EOF
+	}
+	return base64.StdEncoding.DecodeString(chunk.Data)
+}
+
 func readAllTranscode(t *testing.T, h *BridgeHandler, streamID string) []byte {
 	t.Helper()
 	var output []byte
 	for {
-		result, err := h.transcodeRead(`{"streamId":"` + streamID + `"}`)
-		if err != nil {
-			t.Fatalf("transcodeRead: %v", err)
-		}
-		var chunk struct {
-			Done bool   `json:"done"`
-			Data string `json:"data"`
-		}
-		if err := json.Unmarshal([]byte(result), &chunk); err != nil {
-			t.Fatalf("decode read result: %v", err)
-		}
-		if chunk.Done {
+		decoded, err := readTranscodeChunk(h, streamID)
+		if err == io.EOF {
 			return output
 		}
-		decoded, err := base64.StdEncoding.DecodeString(chunk.Data)
 		if err != nil {
-			t.Fatalf("decode chunk: %v", err)
+			t.Fatalf("transcodeRead: %v", err)
 		}
 		output = append(output, decoded...)
 	}
@@ -149,11 +157,11 @@ func TestTranscodeRoundTripWithRealFFmpeg(t *testing.T) {
 		t.Skip("ffmpeg lacks libmp3lame")
 	}
 
-	// 用真实 FFmpeg 生成 1 秒 AAC/MPEG-TS 输入（与妙播手机推流同形态）。
+	// 低码率的 AAC 静音流能暴露 FFmpeg 等待更多探测数据的问题。
 	source := filepath.Join(t.TempDir(), "input.ts")
 	generate := exec.Command(ffmpegPath, "-hide_banner", "-loglevel", "error",
-		"-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1",
-		"-c:a", "aac", "-f", "mpegts", source)
+		"-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "2",
+		"-c:a", "aac", "-muxdelay", "0", "-f", "mpegts", source)
 	if out, err := generate.CombinedOutput(); err != nil {
 		t.Skipf("generate mpegts input failed: %v (%s)", err, out)
 	}
@@ -170,13 +178,32 @@ func TestTranscodeRoundTripWithRealFFmpeg(t *testing.T) {
 		end := min(offset+services.PluginTranscodeMaxWriteBytes, len(input))
 		writeTranscode(t, h, streamID, input[offset:end])
 	}
+	// 直播不会先关闭输入。先等到首个 MP3 块，再发 EOF 并排空剩余输出。
+	var first []byte
+	var readErr error
+	received := make(chan struct{})
+	go func() {
+		first, readErr = readTranscodeChunk(h, streamID)
+		close(received)
+	}()
+	select {
+	case <-received:
+		if readErr != nil {
+			t.Fatalf("read before closing input: %v", readErr)
+		}
+		if len(first) == 0 {
+			t.Fatal("empty MP3 chunk before closing input")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no MP3 output while MPEG-TS/AAC input remained open")
+	}
 	if _, err := h.transcodeCloseInput(`{"streamId":"` + streamID + `"}`); err != nil {
 		t.Fatalf("transcodeCloseInput: %v", err)
 	}
 
-	output := readAllTranscode(t, h, streamID)
-	if len(output) == 0 {
-		t.Fatal("ffmpeg produced no output")
+	output := append(first, readAllTranscode(t, h, streamID)...)
+	if len(output) < 2 {
+		t.Fatalf("ffmpeg produced only %d bytes", len(output))
 	}
 	// MP3 帧同步字：0xFF 后跟高 3 位为 1 的字节。
 	if output[0] != 0xFF || output[1]&0xE0 != 0xE0 {

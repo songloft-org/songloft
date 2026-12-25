@@ -215,9 +215,7 @@ func (c *CacheService) OpenPluginTranscodeStream(ctx context.Context, opts Plugi
 
 // pluginTranscodeArgs 组装 FFmpeg 参数。
 //
-// 声明了具体容器时启用实时流参数（-flags low_delay / -probesize 4096 /
-// -analyzeduration 0），把首帧延迟压到最低；auto 走 FFmpeg 默认探测，避免探测窗口
-// 太短导致识别失败。其余参数与 miplay-receiver v0.2.0 实机验证配置一致。
+// 声明了具体容器时启用实时流参数。auto 保留 FFmpeg 默认探测窗口。
 func pluginTranscodeArgs(format, codec string, bitrate int) []string {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
 	if format != "auto" {
@@ -227,7 +225,13 @@ func pluginTranscodeArgs(format, codec string, bitrate int) []string {
 		args = append(args, "-c:a", codec)
 	}
 	if format != "auto" {
-		args = append(args, "-flags", "low_delay", "-probesize", "4096", "-analyzeduration", "0")
+		analyzeDuration := "0"
+		if format == "mpegts" && codec == "aac" {
+			// 0 让 FFmpeg 自选分析时长，低码率直播可能一直等到 EOF 才出首帧。
+			// 容器和编码都已明确，使用最短正值（微秒）以便尽早开始转码。
+			analyzeDuration = "1"
+		}
+		args = append(args, "-flags", "low_delay", "-probesize", "4096", "-analyzeduration", analyzeDuration)
 	}
 	return append(args,
 		"-i", "pipe:0",
