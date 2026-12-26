@@ -37,6 +37,9 @@ func (n *PluginNetwork) SetRestriction(enabled bool, allowlist []*net.IPNet) {
 	if enabled {
 		next = &pluginNetworkPolicy{allowlist: allowlist}
 		next.verified = next.restrictTransport(sharedTransport)
+		// Clone can retain h2 in ALPN. Opt the verified transport back into
+		// HTTP/2 after installing the address-checking DialContext.
+		next.verified.ForceAttemptHTTP2 = true
 		next.insecure = next.restrictTransport(insecureTransport)
 	}
 	if old := n.policy.Swap(next); old != nil {
