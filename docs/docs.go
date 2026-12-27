@@ -10983,7 +10983,7 @@ const docTemplate = `{
                         }
                     },
                     "502": {
-                        "description": "音源不可用或电台纯音频转码失败",
+                        "description": "音源不可用、网络歌曲指定格式转码失败或电台纯音频转码失败",
                         "schema": {
                             "type": "string"
                         }
@@ -11134,7 +11134,7 @@ const docTemplate = `{
                         }
                     },
                     "502": {
-                        "description": "音源不可用或电台纯音频转码失败",
+                        "description": "音源不可用、网络歌曲指定格式转码失败或电台纯音频转码失败",
                         "schema": {
                             "type": "string"
                         }
@@ -11285,7 +11285,7 @@ const docTemplate = `{
                         }
                     },
                     "502": {
-                        "description": "音源不可用或电台纯音频转码失败",
+                        "description": "音源不可用、网络歌曲指定格式转码失败或电台纯音频转码失败",
                         "schema": {
                             "type": "string"
                         }
@@ -11436,7 +11436,7 @@ const docTemplate = `{
                         }
                     },
                     "502": {
-                        "description": "音源不可用或电台纯音频转码失败",
+                        "description": "音源不可用、网络歌曲指定格式转码失败或电台纯音频转码失败",
                         "schema": {
                             "type": "string"
                         }

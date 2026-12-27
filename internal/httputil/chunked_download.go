@@ -38,6 +38,12 @@ func ChunkedDownload(
 	stallTimeout time.Duration,
 	dst io.Writer,
 ) (written int64, firstHeader http.Header, err error) {
+	return ChunkedDownloadWithSize(ctx, client, url, headers, stallTimeout, dst, nil)
+}
+
+// ChunkedDownloadWithSize reports the full source length before writing any
+// bytes. A non-positive size means the server didn't supply a usable length.
+func ChunkedDownloadWithSize(ctx context.Context, client *http.Client, url string, headers map[string]string, stallTimeout time.Duration, dst io.Writer, onSize func(int64)) (written int64, firstHeader http.Header, err error) {
 	var total int64
 	for {
 		start := written
@@ -46,7 +52,7 @@ func ChunkedDownload(
 			end = total - 1
 		}
 
-		n, hdr, chunkTotal, ranged, cerr := fetchChunk(ctx, client, url, headers, stallTimeout, dst, start, end)
+		n, hdr, chunkTotal, ranged, cerr := fetchChunk(ctx, client, url, headers, stallTimeout, dst, start, end, onSize)
 		if start == 0 {
 			firstHeader = hdr
 		}
@@ -98,6 +104,7 @@ func fetchChunk(
 	stallTimeout time.Duration,
 	dst io.Writer,
 	start, end int64,
+	onSize func(int64),
 ) (written int64, header http.Header, total int64, ranged bool, err error) {
 	// 可取消的子 ctx:StallReader 在停滞超时到达时 cancel,掐断阻塞中的 body Read。
 	dlCtx, cancel := context.WithCancel(ctx)
@@ -132,6 +139,13 @@ func fetchChunk(
 		return 0, resp.Header, 0, false, fmt.Errorf("http status %d", resp.StatusCode)
 	}
 
+	if start == 0 && onSize != nil {
+		if ranged {
+			onSize(total)
+		} else {
+			onSize(resp.ContentLength)
+		}
+	}
 	sr := NewStallReader(resp.Body, cancel, stallTimeout)
 	defer sr.Stop()
 	written, err = io.Copy(dst, sr)

@@ -58,7 +58,16 @@ func TestChunkedDownload_Ranged(t *testing.T) {
 	requests := 0
 	var buf bytes.Buffer
 
-	n, hdr, err := ChunkedDownload(context.Background(), rangeClient(full, &requests), "http://x/a", nil, 30*time.Second, &buf)
+	var reported int
+	n, hdr, err := ChunkedDownloadWithSize(context.Background(), rangeClient(full, &requests), "http://x/a", nil, 30*time.Second, &buf, func(size int64) {
+		reported++
+		if size != int64(len(full)) || buf.Len() != 0 {
+			t.Errorf("reported size %d after %d bytes, want %d before first write", size, buf.Len(), len(full))
+		}
+	})
+	if reported != 1 {
+		t.Errorf("size callback called %d times", reported)
+	}
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"bufio"
 	"context"
 	"crypto/md5"
 	"encoding/hex"
@@ -593,6 +594,19 @@ func (c *CacheService) requestUncachedMedia(ctx context.Context, song *models.So
 // 播放时 206 触发的后台全量缓存(AsyncDownloadAndCache),否则慢网下缓存一首歌要数分钟。
 // 核心逻辑见 httputil.ChunkedDownload。
 func (c *CacheService) downloadExternalToTemp(ctx context.Context, url string, headers map[string]string) (string, string, error) {
+	return c.downloadWithOutput(ctx, url, headers, nil, nil)
+}
+
+// CachePlaybackSource keeps the original bytes while optionally feeding a live encoder.
+func (c *CacheService) CachePlaybackSource(ctx context.Context, song *models.Song, url string, headers map[string]string, out io.Writer, onSize func(int64)) error {
+	path, ext, err := c.downloadWithOutput(ctx, url, headers, out, onSize)
+	if err != nil {
+		return err
+	}
+	return c.FinalizeCache(context.WithoutCancel(ctx), song, path, ext)
+}
+
+func (c *CacheService) downloadWithOutput(ctx context.Context, url string, headers map[string]string, out io.Writer, onSize func(int64)) (string, string, error) {
 	// 先建临时文件(扩展名待首个响应头确定后由 rename 语义无关,直接用无扩展名临时文件承载)。
 	tmp, err := os.CreateTemp("", "songloft-extdl-*")
 	if err != nil {
@@ -600,7 +614,11 @@ func (c *CacheService) downloadExternalToTemp(ctx context.Context, url string, h
 	}
 	tmpPath := tmp.Name()
 
-	written, firstHeader, dlErr := httputil.ChunkedDownload(ctx, c.downloadClient, url, headers, externalDownloadStallTimeout, tmp)
+	var dst io.Writer = tmp
+	if out != nil {
+		dst = io.MultiWriter(tmp, out)
+	}
+	written, firstHeader, dlErr := httputil.ChunkedDownloadWithSize(ctx, c.downloadClient, url, headers, externalDownloadStallTimeout, dst, onSize)
 	closeErr := tmp.Close()
 	if dlErr != nil {
 		_ = os.Remove(tmpPath)
@@ -638,20 +656,52 @@ func songInfoOf(s *models.Song) *source.SongInfo {
 	}
 }
 
-// extensionFromFormat 把 AudioInfoCopy 的格式字段映射回扩展名。
-// 留空时由调用方根据 Content-Type 兜底。
+// ProbeMP3 checks the first Layer III frame without consuming the stream.
+// ID3 can precede other codecs, so the tag alone is insufficient. Large tags
+// are left to the seekable file probe instead of buffering unbounded artwork.
+func ProbeMP3(r *bufio.Reader) (bool, error) {
+	b, err := r.Peek(10)
+	if err != nil {
+		return false, err
+	}
+	if string(b[:3]) == "ID3" {
+		size := 0
+		for _, v := range b[6:10] {
+			if v >= 128 {
+				return false, nil
+			}
+			size = size*128 + int(v)
+		}
+		offset := 10 + size
+		if b[3] == 4 && b[5]&0x10 != 0 {
+			offset += 10
+		}
+		b, err = r.Peek(offset + 4)
+		if err != nil {
+			return false, err
+		}
+		b = b[offset:]
+	}
+	// MPEG sync, valid version, Layer III, bitrate and sample rate.
+	return b[0] == 0xff && b[1]&0xe6 == 0xe2 && b[1]&0x18 != 0x08 && b[2]&0xf0 != 0xf0 && b[2]&0x0c != 0x0c, nil
+}
 
 // matchesFormatMagic 检查文件实际格式是否与声称的扩展名一致。
-// 仅用于 EnsureCachedFormat 的"跳过转码"守卫：若扩展名与目标格式相同但文件内容实际不匹配
-// （如 WebM 被错误地存为 .mp3），返回 false 触发重转码修正。
-// 使用 pkg/tag 库探测文件头，比手写 magic bytes 更可靠且自动覆盖所有已支持格式。
+// MP3 与首播共用帧头判断，其他格式和超长 ID3 标签交给 pkg/tag。
 func matchesFormatMagic(path, format string) bool {
 	f, err := os.Open(path)
 	if err != nil {
 		return true
 	}
 	defer f.Close()
-
+	if NormalizeFormat(format) == "mp3" {
+		if ok, err := ProbeMP3(bufio.NewReaderSize(f, 64<<10)); err == nil {
+			return ok
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return false
+		}
+	}
 	m, err := tag.ReadFrom(f)
 	if err != nil {
 		// tag 库无法识别 → 文件不是任何已知音频格式，与声称的格式不符
@@ -661,6 +711,8 @@ func matchesFormatMagic(path, format string) bool {
 	return detected == NormalizeFormat(format)
 }
 
+// extensionFromFormat 把 AudioInfoCopy 的格式字段映射回扩展名。
+// 留空时由调用方根据 Content-Type 兜底。
 func extensionFromFormat(info *source.AudioInfoCopy) string {
 	if info != nil && info.Format != "" {
 		return "." + info.Format

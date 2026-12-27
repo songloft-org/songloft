@@ -774,3 +774,10 @@ Seen N× (YYYY-MM-DD, YYYY-MM-DD)
 - Done right：`api_bridge_response_stream_test.go` 覆盖封口后拒绝晚到写入、`end()` 与断连并发 200 次配额恒为 0；集成测试覆盖 handler 抛错后不叠加错误体、客户端断开推 `onClose`。
 - 响应头写出后 Go 停止 background read，客户端断开只能靠写失败感知；断开测试要持续写满发送缓冲（小数据量只会进内核缓冲区）。
 - Seen 1× (2026-12-25)。
+
+### 网络歌曲指定格式时同时验证首播和缓存回放
+
+- [songloft-org/songloft#657](https://github.com/songloft-org/songloft/issues/657) 在 `7a58a96` 上复现。指定 MP3 首播返回了完整的 480,044 字节 WAV，单测只覆盖缓存命中会漏掉这条代理路径。
+- 同一请求先用空缓存播放，再关闭上游重播并对比原音质字节。`TestColdRemoteMP3BeforeUpstreamEOF` 让上游等到首段 MP3 写出才发送最后 4096 字节，验证转码可以在下载完成前开始。`TestColdRemoteMP3Range` 用超出源文件长度的偏移验证 Range 针对输出流。
+- 同一问题还要验证源文件已经是目标格式的情况。60 秒真实 MP3 在格式字段为空时，首播重编码为 2,400,000 字节，缓存回放只有 960,932 字节，续播偏移可能越界。修复后，`TestColdRemoteMP3Passthrough` 验证首播、缓存和 Range 的字节一致性，`TestColdRemoteMislabeledMP3Head` 验证伪 MP3 的 HEAD 与 GET。
+- Seen 1× (2026-12-27)。

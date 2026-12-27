@@ -22,6 +22,7 @@ import (
 
 	"songloft/internal/database"
 	"songloft/internal/httputil"
+	"songloft/internal/mediaexec"
 	"songloft/internal/models"
 	"songloft/internal/services"
 	"songloft/internal/services/playactivity"
@@ -1660,7 +1661,7 @@ func (h *SongHandler) UpdateSongLyrics(w http.ResponseWriter, r *http.Request) {
 // @Success 302 {string} string "电台流重定向"
 // @Failure 404 {string} string "歌曲不存在或不适用播放路径"
 // @Failure 403 {object} map[string]string "纯音频转码的源或其子资源不在允许范围内"
-// @Failure 502 {string} string "音源不可用或电台纯音频转码失败"
+// @Failure 502 {string} string "音源不可用、网络歌曲指定格式转码失败或电台纯音频转码失败"
 // @Failure 503 {object} map[string]string "纯音频转码工具不可用或并发已满"
 // @Failure 504 {object} map[string]string "纯音频转码启动超时"
 // @Security BearerAuth
@@ -1716,6 +1717,7 @@ func (h *SongHandler) GetSongPlay(w http.ResponseWriter, r *http.Request) {
 	}
 
 	targetFormat := r.URL.Query().Get("format")
+	explicitFormat := targetFormat != ""
 	bitrate := services.ParseBitrate(r.URL.Query().Get("quality"))
 	if bitrate > 0 && targetFormat == "" {
 		targetFormat = "mp3"
@@ -1811,13 +1813,14 @@ func (h *SongHandler) GetSongPlay(w http.ResponseWriter, r *http.Request) {
 	}
 
 	opts := servePlayOptions{
-		targetFormat: targetFormat,
-		bitrate:      bitrate,
-		videoIntent:  videoIntent,
-		trackIndex:   trackIndex,
-		normalize:    normalize,
-		seekSeconds:  seekSeconds,
-		speed:        speed,
+		explicitFormat: explicitFormat && !videoIntent,
+		targetFormat:   targetFormat,
+		bitrate:        bitrate,
+		videoIntent:    videoIntent,
+		trackIndex:     trackIndex,
+		normalize:      normalize,
+		seekSeconds:    seekSeconds,
+		speed:          speed,
 	}
 
 	switch song.Type {
@@ -1854,13 +1857,14 @@ func (h *SongHandler) GetVersionedSongPlay(w http.ResponseWriter, r *http.Reques
 // servePlayOptions 是 serveLocal / serveRemote / serveCachedFile 共用的播放参数。
 // 收成结构体而非位置参数：这些字段里相邻的 int/bool/float64 用位置传参极易调错且编译器不报。
 type servePlayOptions struct {
-	targetFormat string  // 目标转码格式（format 参数，已含 quality/normalize 推导出的默认值）
-	bitrate      int     // 目标码率 kbps，0=原始音质
-	videoIntent  bool    // media=video：直出原容器保留画面
-	trackIndex   int     // 抽轨（audio-relative 0-based），< 0 = 不抽轨
-	normalize    bool    // EBU R128 音量均衡
-	seekSeconds  float64 // 从第 N 秒起播，0 = 从头
-	speed        float64 // 播放倍速 [0.5, 2.0]，1.0 = 不变速
+	explicitFormat bool    // 客户端明确要求格式时，网络歌曲不能降级为原始流。
+	targetFormat   string  // 目标转码格式（format 参数，已含 quality/normalize 推导出的默认值）
+	bitrate        int     // 目标码率 kbps，0=原始音质
+	videoIntent    bool    // media=video：直出原容器保留画面
+	trackIndex     int     // 抽轨（audio-relative 0-based），< 0 = 不抽轨
+	normalize      bool    // EBU R128 音量均衡
+	seekSeconds    float64 // 从第 N 秒起播，0 = 从头
+	speed          float64 // 播放倍速 [0.5, 2.0]，1.0 = 不变速
 }
 
 // parseSeekSeconds 解析 seek 查询参数。
@@ -2933,7 +2937,7 @@ func radioTranscodeContentType(format string) string {
 // - 已缓存歌曲:校验后提供本地文件，无效缓存淘汰后重新解析 URL。
 // - 未缓存歌曲:解析 URL 后流式代理，完整文件异步校验落盘。
 // 失败时:返回 502,后台异步切源(若注入了 reassigner),客户端下次播放该 song 会用新源。
-// targetFormat 非空且与原格式不同时,对已缓存文件走 ffmpeg 转码。
+// 显式格式请求在缓存未命中时也必须返回目标格式。
 func (h *SongHandler) serveRemote(w http.ResponseWriter, r *http.Request, song *models.Song, opts servePlayOptions) {
 	if song.BypassCache {
 		h.serveUncachedRemote(w, r, song, opts)
@@ -3008,6 +3012,12 @@ func (h *SongHandler) serveRemote(w http.ResponseWriter, r *http.Request, song *
 		}()
 	}
 
+	// Never forward source headers or byte offsets as those of a converted file.
+	if opts.explicitFormat {
+		h.serveColdRemoteFormat(w, r, song, opts, playURL, upstreamHeaders)
+		return
+	}
+
 	// 4. 流式代理 + 后台缓存
 	songCopy := *song
 	ServeRemoteResourceWithCache(w, r, playURL, upstreamHeaders,
@@ -3019,6 +3029,104 @@ func (h *SongHandler) serveRemote(w http.ResponseWriter, r *http.Request, song *
 			h.cacheService.AsyncDownloadAndCache(context.Background(), &songCopy, playURL, upstreamHeaders)
 		},
 	)
+}
+
+func (h *SongHandler) serveColdRemoteFormat(w http.ResponseWriter, r *http.Request, song *models.Song, opts servePlayOptions, url string, headers map[string]string) {
+	// Input seeking requires a complete file. A pipe can start encoding at byte zero.
+	opts.seekSeconds, opts.speed = 0, 1
+	plan := planCBRRange(r, song, opts)
+	fullRequest := plan == nil || (!plan.unsatisfiable && !plan.partial)
+	if services.NormalizeFormat(opts.targetFormat) == "mp3" && r.Method == http.MethodGet && fullRequest {
+		if h.streamColdMP3(w, r, song, opts, url, headers, plan) {
+			return
+		}
+	}
+	// Some containers require seeking. Retry from the validated file before committing headers.
+	path, ok := h.cacheService.FindCachedFileBySong(song)
+	if !ok {
+		copySong := *song
+		if err := h.cacheService.CachePlaybackSource(r.Context(), &copySong, url, headers, nil, nil); err != nil {
+			respondError(w, http.StatusBadGateway, "source unavailable", nil)
+			return
+		}
+		path, ok = h.cacheService.FindCachedFileBySong(&copySong)
+		if !ok {
+			respondError(w, http.StatusBadGateway, "cache unavailable", nil)
+			return
+		}
+	}
+	h.serveCachedFile(w, r, song, path, opts)
+}
+
+// Probe and play from one download. Closing the reader unblocks a pending
+// cache write when the client or encoder stops consuming the source.
+func (h *SongHandler) streamColdMP3(w http.ResponseWriter, r *http.Request, song *models.Song, opts servePlayOptions, url string, headers map[string]string, plan *cbrRangePlan) bool {
+	tracked, release := h.trackActivity(r.Context(), playactivity.SessionFromContext(r.Context()), song.ID, playactivity.CatTranscode)
+	defer release()
+	ctx, cancel := context.WithCancel(tracked)
+	pr, pw := io.Pipe()
+	done := make(chan struct{})
+	var size int64
+	copySong := *song
+	go func() {
+		defer close(done)
+		err := h.cacheService.CachePlaybackSource(ctx, &copySong, url, headers, pw, func(n int64) { size = n })
+		pw.CloseWithError(err)
+	}()
+	defer func() {
+		cancel()
+		pr.Close()
+		<-done
+	}()
+	src := bufio.NewReaderSize(pr, 64<<10)
+	if !opts.normalize && opts.bitrate == 0 {
+		mp3, err := services.ProbeMP3(src)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			// A complete file allows seeking past large embedded pictures.
+			_, _ = io.Copy(io.Discard, src)
+			return tracked.Err() != nil
+		}
+		if err != nil {
+			if tracked.Err() == nil {
+				respondError(w, http.StatusBadGateway, "source unavailable", nil)
+			}
+			return true
+		}
+		if mp3 {
+			// The size callback precedes the first pipe write consumed by ProbeMP3.
+			w.Header().Set("Content-Type", "audio/mpeg")
+			w.Header().Set("Accept-Ranges", "bytes")
+			if size > 0 {
+				w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+			}
+			if _, err := io.Copy(w, src); err != nil && r.Context().Err() == nil {
+				panic(http.ErrAbortHandler)
+			}
+			return true
+		}
+	}
+	if mediaexec.Native {
+		_, _ = io.Copy(io.Discard, src)
+		return tracked.Err() != nil
+	}
+	handled := h.streamPipedMP3(ctx, r.Context(), w, song, services.SeekStreamOptions{
+		Feed: func(feedCtx context.Context, dst io.Writer) error {
+			stop := context.AfterFunc(feedCtx, func() { pr.Close() })
+			defer stop()
+			_, err := io.Copy(dst, src)
+			return err
+		},
+		ForceTranscode:  true,
+		RemainingSecond: song.Duration,
+		Bitrate:         opts.bitrate,
+		Normalize:       opts.normalize,
+		Speed:           1,
+	}, plan, "remote MP3 stream")
+	if !handled && tracked.Err() == nil {
+		// No encoder slot or executable: finish this download for file playback.
+		_, _ = io.Copy(io.Discard, src)
+	}
+	return handled || tracked.Err() != nil
 }
 
 func (h *SongHandler) serveUncachedRemote(w http.ResponseWriter, r *http.Request, song *models.Song, opts servePlayOptions) {
@@ -3100,6 +3208,10 @@ func (h *SongHandler) serveCachedFile(w http.ResponseWriter, r *http.Request, so
 		trackedCtx, releaseTc := h.trackActivity(tcCtx, sk, song.ID, playactivity.CatTranscode)
 		defer releaseTc()
 		path, err := h.cacheService.GetOrTranscode(trackedCtx, cachedPath, song, services.NormalizeFormat(targetFormat), bitrate, -1, normalize)
+		if opts.explicitFormat && (err != nil || path == cachedPath) {
+			respondError(w, http.StatusBadGateway, "transcode failed", nil)
+			return
+		}
 		if err != nil {
 			slog.Warn("transcode failed, serving original", "songId", song.ID, "format", targetFormat, "bitrate", bitrate, "error", err)
 		} else {

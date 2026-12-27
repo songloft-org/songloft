@@ -79,6 +79,8 @@ type SeekStreamOptions struct {
 	// 必须是「曲内偏移 0 对应该文件开头」的文件——CUE 轨要先提取再 seek，
 	// 否则两个 -ss 叠加会跳到整轨镜像的绝对位置。
 	SourcePath string
+	// Feed writes a non-seekable remote source to FFmpeg instead of opening a file.
+	Feed func(context.Context, io.Writer) error
 	// StartSecond 起播秒数。必须 > 0，除非 Normalize 为 true（见下）。
 	StartSecond float64
 	// RemainingSecond 预计剩余音频时长（秒），用于设置 ffmpeg 硬超时；<= 0 表示未知（用固定兜底）。
@@ -238,7 +240,11 @@ func (c *CacheService) StreamSeekedMP3(ctx, connCtx context.Context, w io.Writer
 	if opts.StartSecond > 0 {
 		args = append(args, "-ss", fmt.Sprintf("%.3f", opts.StartSecond))
 	}
-	args = append(args, "-i", opts.SourcePath)
+	if opts.Feed != nil {
+		args = append(args, "-protocol_whitelist", "pipe", "-i", "pipe:0")
+	} else {
+		args = append(args, "-i", opts.SourcePath)
+	}
 	// -map 0:a:0 必需：mp3 muxer 只接受单条音频流，双音轨源（.mka，songloft-org/songloft#298）
 	// 不显式选轨会让 ffmpeg 直接报错退出，静默降级回「从头播」。
 	args = append(args, "-map", "0:a:0", "-vn", "-codec:a", encoder)
@@ -272,17 +278,42 @@ func (c *CacheService) StreamSeekedMP3(ctx, connCtx context.Context, w io.Writer
 	var stderr bytes.Buffer
 	cmd.Stderr = &capWriter{w: &stderr, remaining: 4096}
 
+	var stdin io.WriteCloser
+	if opts.Feed != nil {
+		stdin, err = cmd.StdinPipe()
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrSeekStreamUnavailable, err)
+		}
+		defer stdin.Close()
+	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("%w: start: %v", ErrSeekStreamUnavailable, err)
 	}
 
+	// FFmpeg can exit before consuming the entire source. Cancel the pending
+	// upstream read and join the feeder before retrying from disk.
+	wait := cmd.Wait
+	if stdin != nil {
+		feedCtx, stopFeed := context.WithCancel(runCtx)
+		done := make(chan error, 1)
+		go func() {
+			err := opts.Feed(feedCtx, stdin)
+			stdin.Close()
+			done <- err
+		}()
+		wait = func() error {
+			err := cmd.Wait()
+			stopFeed()
+			return errors.Join(err, <-done)
+		}
+	}
 	reader := bufio.NewReaderSize(stdout, 64*1024)
 	// 预读第一字节：只有确认 ffmpeg 真的产出了音频才提交响应。若在任何字节之前就 EOF/失败
 	// （seek 越过文件尾、源不可解码、选轨失败等），返回 ErrSeekStreamUnavailable 让调用方
 	// 降级为从头提供文件——此时尚未写出任何字节。
 	first, _ := reader.Peek(1)
 	if len(first) == 0 {
-		_ = cmd.Wait()
+		_ = wait()
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = "no output"
@@ -338,7 +369,7 @@ func (c *CacheService) StreamSeekedMP3(ctx, connCtx context.Context, w io.Writer
 	if copyErr != nil {
 		cancel()
 	}
-	waitErr := cmd.Wait()
+	waitErr := wait()
 
 	if cacheFile != nil {
 		closeErr := cacheFile.Close()
@@ -373,6 +404,12 @@ func (c *CacheService) StreamSeekedMP3(ctx, connCtx context.Context, w io.Writer
 	}
 	// 硬超时到点：音频被截断了，但字节已经写出去、响应也正常闭合，客户端会以为播完了。
 	// 唯一能做的是留下可归因的日志——正常结束与被杀掉在 waitErr 里长得一样。
+	if opts.Feed != nil {
+		if waitErr != nil || runCtx.Err() != nil {
+			return ErrSeekStreamAborted
+		}
+		return nil
+	}
 	if runCtx.Err() != nil {
 		slog.Error("seek stream truncated by hard timeout",
 			"src", opts.SourcePath, "seek", opts.StartSecond, "normalize", opts.Normalize,

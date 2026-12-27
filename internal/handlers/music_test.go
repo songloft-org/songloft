@@ -2121,3 +2121,175 @@ func TestListRandomSongs(t *testing.T) {
 		t.Errorf("status = %d, want 200", rr.Code)
 	}
 }
+
+func TestColdRemoteRequestedFormat(t *testing.T) {
+	ff, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg required")
+	}
+	src := cacheTestWAV(60)
+	for _, format := range []string{"mp3", "flac", "missing-ffmpeg"} {
+		t.Run(format, func(t *testing.T) {
+			path := ff
+			if format == "missing-ffmpeg" {
+				t.Setenv("PATH", t.TempDir())
+				path = ""
+			}
+			h, repo, _ := newSeekTestHandler(t, path)
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "audio/wav")
+				_, _ = w.Write(src)
+			}))
+			defer up.Close()
+			id := seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "cold", URL: up.URL + "/cold.wav", Format: "wav", Duration: 60})
+			if format == "missing-ffmpeg" {
+				rr := playSeekRequest(t, h, id, "format=mp3")
+				if rr.Code != 502 || bytes.Equal(rr.Body.Bytes(), src) {
+					t.Fatalf("expected transcode error, got %d", rr.Code)
+				}
+				return
+			}
+			for i := 0; i < 2; i++ {
+				rr := playSeekRequest(t, h, id, "format="+format)
+				b := rr.Body.Bytes()
+				valid := bytes.HasPrefix(b, []byte("fLaC"))
+				if format == "mp3" {
+					valid = bytes.HasPrefix(b, []byte("ID3")) || len(b) > 1 && b[0] == 0xff && b[1]&0xe0 == 0xe0
+				}
+				if rr.Code != 200 || !valid || format == "mp3" && (rr.Header().Get("Content-Type") != "audio/mpeg" || len(b) != 2400000) {
+					t.Fatalf("attempt %d: %d %s (%d bytes)", i, rr.Code, rr.Header().Get("Content-Type"), len(b))
+				}
+				up.Close()
+			}
+			if rr := playSeekRequest(t, h, id, ""); rr.Code != 200 || !bytes.Equal(rr.Body.Bytes(), src) {
+				t.Fatal("original WAV unavailable")
+			}
+		})
+	}
+}
+
+func TestColdRemoteMP3BeforeUpstreamEOF(t *testing.T) {
+	ff, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg required")
+	}
+	h, repo, _ := newSeekTestHandler(t, ff)
+	src := cacheTestWAV(60)
+	w := newBlockingResponseWriter()
+	close(w.release)
+	up := httptest.NewServer(http.HandlerFunc(func(resp http.ResponseWriter, r *http.Request) {
+		resp.Header().Set("Content-Type", "audio/wav")
+		resp.Header().Set("Content-Length", strconv.Itoa(len(src)))
+		_, _ = resp.Write(src[:len(src)-4096])
+		resp.(http.Flusher).Flush()
+		select {
+		case <-w.started:
+		case <-r.Context().Done():
+			return
+		case <-time.After(5 * time.Second):
+			t.Error("no MP3 output before upstream EOF")
+		}
+		_, _ = resp.Write(src[len(src)-4096:])
+	}))
+	defer up.Close()
+	id := seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "stream", URL: up.URL + "/stream.wav", Format: "wav", Duration: 60})
+	router := chi.NewRouter()
+	router.Get("/songs/{id}/play", h.GetSongPlay)
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/songs/%d/play?format=mp3&quality=128", id), nil)
+	req.Header.Set("Range", "bytes=0-")
+	router.ServeHTTP(w, req)
+	if w.header.Get("Content-Type") != "audio/mpeg" || w.body.Len() != 960000 {
+		t.Fatalf("unexpected MP3 response: %v, %d bytes", w.header, w.body.Len())
+	}
+}
+
+func TestColdRemoteMP3Range(t *testing.T) {
+	ff, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg required")
+	}
+	h, repo, _ := newSeekTestHandler(t, ff)
+	src := cacheTestWAV(60)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/wav")
+		http.ServeContent(w, r, "source.wav", time.Time{}, bytes.NewReader(src))
+	}))
+	defer up.Close()
+	id := seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "range", URL: up.URL + "/range.wav", Format: "wav", Duration: 60})
+	router := chi.NewRouter()
+	router.Get("/songs/{id}/play", h.GetSongPlay)
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/songs/%d/play?format=mp3", id), nil)
+	req.Header.Set("Range", "bytes=800000-801023")
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	if rr.Code != 206 || rr.Header().Get("Content-Range") != "bytes 800000-801023/2400000" || rr.Body.Len() != 1024 {
+		t.Fatalf("unexpected range: %d %v %d bytes", rr.Code, rr.Header(), rr.Body.Len())
+	}
+}
+
+func TestColdRemoteMP3Passthrough(t *testing.T) {
+	src := cacheTestMP3(t, "60")
+	ff, _ := exec.LookPath("ffmpeg")
+	for _, format := range []string{"", "mp3"} {
+		t.Run("declared_"+format, func(t *testing.T) {
+			h, repo, _ := newSeekTestHandler(t, ff)
+			w := newBlockingResponseWriter()
+			close(w.release)
+			up := httptest.NewServer(http.HandlerFunc(func(resp http.ResponseWriter, r *http.Request) {
+				resp.Header().Set("Content-Type", "audio/mpeg")
+				resp.Header().Set("Content-Length", strconv.Itoa(len(src)))
+				_, _ = resp.Write(src[:len(src)-4096])
+				resp.(http.Flusher).Flush()
+				select {
+				case <-w.started:
+				case <-r.Context().Done():
+					return
+				case <-time.After(3 * time.Second):
+					t.Error("no MP3 bytes before upstream EOF")
+				}
+				_, _ = resp.Write(src[len(src)-4096:])
+			}))
+			defer up.Close()
+			id := seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "passthrough", URL: up.URL + "/audio", Format: format, Duration: 60})
+			router := chi.NewRouter()
+			router.Get("/songs/{id}/play", h.GetSongPlay)
+			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/songs/%d/play?format=mp3", id), nil)
+			req.Header.Set("Range", "bytes=0-")
+			router.ServeHTTP(w, req)
+			up.Close()
+			if !bytes.Equal(w.body.Bytes(), src) || w.header.Get("Content-Type") != "audio/mpeg" || w.header.Get("Content-Length") != strconv.Itoa(len(src)) {
+				t.Errorf("first response %d bytes %v, want original %d", w.body.Len(), w.header, len(src))
+			}
+			if rr := playSeekRequest(t, h, id, "format=mp3"); rr.Code != 200 || !bytes.Equal(rr.Body.Bytes(), src) {
+				t.Errorf("cached response %d bytes, HTTP %d", rr.Body.Len(), rr.Code)
+			}
+			req.Header.Set("Range", "bytes=500000-500999")
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			if rr.Code != 206 || !bytes.Equal(rr.Body.Bytes(), src[500000:501000]) {
+				t.Errorf("resume returned HTTP %d or wrong bytes", rr.Code)
+			}
+		})
+	}
+}
+
+func TestColdRemoteMislabeledMP3Head(t *testing.T) {
+	ff, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg required")
+	}
+	h, repo, _ := newSeekTestHandler(t, ff)
+	src := cacheTestWAV(60)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write(src)
+	}))
+	defer up.Close()
+	id := seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "mislabeled", URL: up.URL + "/fake.mp3", Format: "mp3", Duration: 60})
+	head := playSeekRequestMethod(t, h, id, "format=mp3", http.MethodHead)
+	up.Close()
+	get := playSeekRequest(t, h, id, "format=mp3")
+	if head.Code != 200 || head.Header().Get("Content-Type") != "audio/mpeg" || head.Body.Len() != 0 || get.Code != 200 || get.Body.Len() == 0 || bytes.Equal(get.Body.Bytes(), src) || head.Header().Get("Content-Length") != strconv.Itoa(get.Body.Len()) {
+		t.Fatalf("HEAD %d %v GET %d %d bytes", head.Code, head.Header(), get.Code, get.Body.Len())
+	}
+}

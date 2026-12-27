@@ -1,6 +1,8 @@
 package services
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -401,5 +403,31 @@ func TestGetOrTranscodeSurvivesCallerCancel(t *testing.T) {
 			t.Fatal("调用者取消后后台转码未继续写缓存")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestProbeMP3(t *testing.T) {
+	frame := []byte{0xff, 0xfb, 0x90, 0x64}
+	for _, tc := range []struct {
+		name   string
+		header []byte
+		want   bool
+	}{
+		{"raw", frame, true},
+		{"tagged", append([]byte("ID3\x04\x00\x00\x00\x00\x00\x03abc"), frame...), true},
+		{"tagged AAC", append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), 0xff, 0xf1, 0x50, 0x80), false},
+		{"WAV", []byte("RIFF"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := append(tc.header, make([]byte, 16)...)
+			r := bufio.NewReader(bytes.NewReader(data))
+			ok, err := ProbeMP3(r)
+			if err != nil || ok != tc.want {
+				t.Fatalf("probe=%v, err=%v", ok, err)
+			}
+			if got, _ := r.Peek(len(data)); !bytes.Equal(got, data) {
+				t.Fatal("probe consumed bytes")
+			}
+		})
 	}
 }

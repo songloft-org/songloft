@@ -775,3 +775,10 @@ Status: lesson / promotion candidate / promoted (authoritative destination)
 - Done right: `api_bridge_response_stream_test.go` covers late writes rejected after sealing and 200 iterations of `end()` racing a client disconnect with the quota staying at 0; integration tests cover no appended error body when the handler throws and `onClose` on client disconnect.
 - Once headers are sent Go stops the background read, so a failed write is the only way to notice a disconnected client; disconnect tests must keep writing until the send buffer fills (small writes only land in the kernel buffer).
 - Seen 1× (2026-12-25).
+
+### Test explicit remote formats on both first play and cache hits
+
+- Reproduced [songloft-org/songloft#657](https://github.com/songloft-org/songloft/issues/657) on `7a58a96`. The first MP3 request returned all 480,044 bytes of the WAV source. Cache-hit tests alone missed the proxy path.
+- Start with an empty cache, shut down the upstream server, replay the same request and compare the original-quality bytes. In `TestColdRemoteMP3BeforeUpstreamEOF`, the server withholds the last 4096 bytes until the first MP3 write, demonstrating that encoding starts during download. `TestColdRemoteMP3Range` checks output offsets beyond the source file length.
+- Also cover a source already in the requested format. With an empty format field, the first request re-encoded a 60-second MP3 to 2,400,000 bytes. The cached response had only 960,932 bytes, invalidating resume offsets. After the fix, `TestColdRemoteMP3Passthrough` verifies identical bytes on first play, replay and range reads. `TestColdRemoteMislabeledMP3Head` checks HEAD and GET for a mislabeled MP3.
+- Seen 1× (2026-12-27).

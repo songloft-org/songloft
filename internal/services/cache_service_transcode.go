@@ -156,7 +156,11 @@ func (c *CacheService) GetOrTranscode(ctx context.Context, srcPath string, song 
 	isCue := song.CueSourcePath != ""
 	// 抽轨（trackIndex >= 0）必须走 ffmpeg：即使容器/编码相同也要 -map 出单条音轨。
 	// CUE track 必须走 ffmpeg 提取对应时间段。
-	needsTranscode := NeedsTranscode(srcFmt, targetFormat) || bitrate > 0 || trackIndex >= 0 || isCue || normalize
+	needsTranscode := bitrate > 0 || trackIndex >= 0 || isCue || normalize || NeedsTranscode(srcFmt, targetFormat)
+	// Remote HEAD and the file fallback must honor the same content check as GET.
+	if !needsTranscode && song.Type == models.TypeRemote && NormalizeFormat(targetFormat) == "mp3" {
+		needsTranscode = NeedsTranscodeForServe(song, srcPath, targetFormat)
+	}
 	// 显式音频转换（如 songs.download format=m4a）遇到带视频轨的 mp4 不能按“同格式”短路：
 	// NormalizeFormat 把 mp4 与 m4a 视为同一音频族，但保留视频轨的 mp4 并非纯音频容器。
 	// 仅在目标为纯音频格式且源路径属于可能含画面的容器时才探测，避免额外 ffprobe。
