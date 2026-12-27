@@ -1838,6 +1838,144 @@ func TestGetSongPlayTranscodeStreamsLiveRealFFmpeg(t *testing.T) {
 	})
 }
 
+// newFlacPlaybackHandler 生成真实 FLAC 夹具并注册一条本地歌曲，返回 handler、歌曲记录和 ID。
+func newFlacPlaybackHandler(t *testing.T, seconds int) (*SongHandler, *models.Song, int64) {
+	t.Helper()
+	ffmpegPath, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not available")
+	}
+	handler, repo, _ := newSeekTestHandler(t, ffmpegPath)
+	src := filepath.Join(t.TempDir(), "source.flac")
+	gen := exec.Command(ffmpegPath, "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", fmt.Sprintf("sine=frequency=440:duration=%d:sample_rate=48000", seconds),
+		"-ac", "2", "-c:a", "flac", "-y", src)
+	if out, err := gen.CombinedOutput(); err != nil {
+		t.Skipf("生成 FLAC 夹具失败: %v (%s)", err, out)
+	}
+	song := &models.Song{Type: models.TypeLocal, Title: "本地无损歌", FilePath: src, Format: "flac", Duration: float64(seconds)}
+	id := seedSong(t, repo, song)
+	return handler, song, id
+}
+
+// TestGetSongPlayLiveTranscodePersistsCache 验证普通 GET 的实时转码流会把完整输出写入
+// 转码缓存：第一次请求边转边发，ffmpeg 正常结束后缓存文件原子出现；第二次同请求直接命中
+// 缓存走 ServeFile，不再起 ffmpeg（songloft 本地 FLAC→MP3 每次播放都重转的根因回归）。
+func TestGetSongPlayLiveTranscodePersistsCache(t *testing.T) {
+	handler, song, id := newFlacPlaybackHandler(t, 8)
+
+	first := playSeekRequest(t, handler, id, "format=mp3&quality=320&normalize=1")
+	if first.Code != http.StatusOK {
+		t.Fatalf("首次播放 status=%d, 期望 200", first.Code)
+	}
+	if len(first.Body.Bytes()) == 0 {
+		t.Fatal("首次播放响应为空")
+	}
+	cachedPath, ok := handler.cacheService.FindTranscodedFile(song, "mp3", 320, -1, true)
+	if !ok {
+		t.Fatal("实时转码完成后未生成缓存")
+	}
+	cached, err := os.ReadFile(cachedPath)
+	if err != nil {
+		t.Fatalf("读取缓存文件失败: %v", err)
+	}
+	if len(cached) < 10*1024 {
+		t.Fatalf("缓存文件只有 %d 字节，疑似不完整", len(cached))
+	}
+
+	second := playSeekRequest(t, handler, id, "format=mp3&quality=320&normalize=1")
+	if second.Code != http.StatusOK {
+		t.Fatalf("第二次播放 status=%d, 期望 200", second.Code)
+	}
+	if cc := second.Header().Get("Cache-Control"); !strings.Contains(cc, "public") {
+		t.Errorf("第二次播放 Cache-Control=%q, 期望命中缓存走 public 长缓存（不能再是实时流 no-store）", cc)
+	}
+	if !bytes.Equal(second.Body.Bytes(), cached) {
+		t.Errorf("第二次响应 %d 字节与缓存文件 %d 字节不一致", len(second.Body.Bytes()), len(cached))
+	}
+}
+
+// failingAfterFirstWrite 在第一次 Write 时触发断开回调并返回错误，模拟客户端超时/断线。
+type failingAfterFirstWrite struct {
+	header http.Header
+	status int
+	onFail func()
+	failed bool
+}
+
+func (w *failingAfterFirstWrite) Header() http.Header {
+	if w.header == nil {
+		w.header = make(http.Header)
+	}
+	return w.header
+}
+
+func (w *failingAfterFirstWrite) WriteHeader(status int) { w.status = status }
+
+func (w *failingAfterFirstWrite) Write(p []byte) (int, error) {
+	if w.failed {
+		return 0, errors.New("client disconnected")
+	}
+	w.failed = true
+	if w.onFail != nil {
+		w.onFail()
+	}
+	return 0, errors.New("client disconnected")
+}
+
+// TestGetSongPlayLiveTranscodePersistsCacheAfterDisconnect 验证客户端在首块响应后断开
+// （取消请求 ctx + 写响应失败）时，实时流转码仍继续读完并把完整输出写成缓存，而不是
+// 像旧实现那样取消 ffmpeg 丢掉整首转码结果。
+func TestGetSongPlayLiveTranscodePersistsCacheAfterDisconnect(t *testing.T) {
+	handler, song, id := newFlacPlaybackHandler(t, 8)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/songs/"+strconv.FormatInt(id, 10)+"/play?format=mp3&quality=320", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", strconv.FormatInt(id, 10))
+	baseCtx, cancel := context.WithCancel(req.Context())
+	baseCtx = context.WithValue(baseCtx, chi.RouteCtxKey, rctx)
+	req = req.WithContext(baseCtx)
+
+	w := &failingAfterFirstWrite{onFail: cancel}
+	handler.GetSongPlay(w, req)
+
+	if !w.failed {
+		t.Fatal("测试夹具未触发客户端断开")
+	}
+	path, ok := handler.cacheService.FindTranscodedFile(song, "mp3", 320, -1, false)
+	if !ok {
+		t.Fatal("客户端断开后未生成转码缓存")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat cache: %v", err)
+	}
+	if info.Size() < 10*1024 {
+		t.Fatalf("缓存文件只有 %d 字节，疑似在断开时被截断", info.Size())
+	}
+}
+
+// TestGetSongPlayLiveTranscodeDoesNotCachePartialRange 验证部分 Range 区间（只取一小段）
+// 绝不把截断输出写成完整转码缓存。
+func TestGetSongPlayLiveTranscodeDoesNotCachePartialRange(t *testing.T) {
+	handler, song, id := newFlacPlaybackHandler(t, 8)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/songs/"+strconv.FormatInt(id, 10)+"/play?format=mp3&quality=320", nil)
+	req.Header.Set("Range", "bytes=100-199")
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", strconv.FormatInt(id, 10))
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+	rr := httptest.NewRecorder()
+	handler.GetSongPlay(rr, req)
+
+	if rr.Code != http.StatusPartialContent {
+		t.Fatalf("Range 播放 status=%d, 期望 206", rr.Code)
+	}
+	if _, ok := handler.cacheService.FindTranscodedFile(song, "mp3", 320, -1, false); ok {
+		t.Fatal("部分 Range 请求不应写出转码缓存")
+	}
+}
+
 // TestGetSongPlayPrefetchWarmsNormalized 验证 ?prefetch=1&normalize=1 预热出来的确实是
 // **均衡产物**（文件名带 norm. 标记）。
 //

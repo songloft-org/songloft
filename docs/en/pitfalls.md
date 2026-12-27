@@ -461,7 +461,9 @@ Clients request normalization with the `normalize=1` parameter in the playback U
   the shortfall with zeros. **On overflow it must return an error to break `io.Copy`**
   (`errExactLengthReached`) rather than silently discarding: a closed range (`bytes=N-M`) wants only a
   slice while ffmpeg runs to the end of the source, so discarding silently lets a `bytes=0-100`
-  request burn a full-track transcode
+  request burn a full-track transcode. Exception: full-stream cache filling (`CacheSong` and not a
+  partial Range) enables `discardOverflow`, draining trailing bytes after the promised length so
+  ffmpeg can finish writing the cache
 - **A 206's `WriteHeader` must be deferred until the first byte is actually written**
   (`deferredStatusWriter`): once WriteHeader is called the response is committed and can no longer be
   downgraded, while `StreamSeekedMP3`'s contract is "only write after `Peek(1)` confirms ffmpeg really
@@ -472,10 +474,18 @@ Clients request normalization with the `normalize=1` parameter in the playback U
   and `flushingWriter` decides whether to flush via the **type assertion** `w.(http.Flusher)`. Without
   that method on `exactLengthWriter` / `deferredStatusWriter` the assertion is blocked, bytes pile up
   in the buffer instead of going out — and **the time-to-first-byte win evaporates**
-- **The live stream deliberately does not kick off a background transcode** to fill the cache:
-  running two ffmpeg processes over the same track doubles CPU on a weak NAS while the user is
-  waiting for sound right now. Cache artifacts are produced by `?prefetch=1` (carrying the same
-  format/quality/normalize)
+- **The live stream itself fills the transcode cache and survives client disconnects**: a full
+  from-start, non-speed-changed, non-partial-Range mp3 live stream passes `SeekStreamOptions.CacheSong`,
+  Tees ffmpeg's raw output into a temp file in the cache dir, and atomically renames it to the
+  `transcodedFileName` artifact (plus LRU touch) when ffmpeg exits normally — no second ffmpeg. The
+  caller derives the playback-activity parent from `context.WithoutCancel(r.Context())`, and
+  `StreamSeekedMP3` wraps the response end in a detachable client writer: after the client times out or
+  disconnects it keeps draining stdout into the cache file before committing, instead of canceling and
+  discarding the whole transcode. Partial Range / seek / speed-changed streams do not persist.
+  Blocking `GetOrTranscode` jobs likewise run in a goroutine under a context derived from
+  `CacheService.shutdownCtx`; caller cancellation only stops the wait, not ffmpeg (the cache still
+  completes). `exactLengthWriter` enables `discardOverflow` for full cached streams so trailing bytes
+  beyond the estimated length are drained rather than aborting the cache mid-track.
 - **`seekStreamMaxConcurrent` was *not* raised (still 4) when #442 was wired in**: plain transcoded
   playback happens an order of magnitude more often than seek/normalize so the slots fill up more
   easily, but #442's reported environment is exactly a weak CPU — widening concurrency hurts it,

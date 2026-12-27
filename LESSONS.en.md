@@ -10,6 +10,13 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Live transcode streams must persist cache and survive client disconnects
+
+- Scope: local/cached `/songs/{id}/play?format=mp3&quality=...` and blocking transcodes. In a worktree based on songloft-org/songloft `7a58a96`, a plain GET hitting `tryLiveTranscodeStream` only piped audio and never wrote cache, so each play re-ran ffmpeg; production `GET /songs/{id}/play?format=mp3&quality=320` repeatedly took 17–30s and never produced `.tc.*.mp3`, while HEAD/prefetch through blocking `GetOrTranscode` did persist. Blocking jobs were also killed by caller ctx/song-switch cancellation (logs `ffmpeg exit: signal: killed` / `context canceled`).
+- Fix: full from-start, non-speed-changed, non-partial-Range mp3 live streams Tee raw output into a cache temp file, then atomically rename and update LRU when ffmpeg exits normally. A detachable client writer keeps draining stdout after disconnect, and the playback-activity parent uses `context.WithoutCancel`, so an 18s timeout no longer discards the whole transcode. `GetOrTranscode` jobs run in a goroutine detached from caller ctx (bound to `CacheService.shutdownCtx`). Partial Range/seek/speed streams are not persisted.
+- Local verification: macOS arm64, Go 1.27.4 (`-tags dev,lite`), FFmpeg 9.0.2. Real 4-minute 48kHz FLAC and MP3 fixtures requested twice each: after the fix the first live stream took about 2.94s and produced `2.tc.norm-16.320k.mp3`; the second request hit cache in 0.01s with `Cache-Control: public`. Disconnecting at 0.15s still completed and wrote the cache in about 2.9s. Three of four new regressions failed as expected against an overlay of the old implementation (no cache after stream/disconnect, canceled job killed); the partial-Range-no-cache guard passed on both.
+- Seen 1× (2026-12-27). Status: local implementation and verification complete, PR pending; production deployment script to be run by the user.
+
 ### Keep transcode input open when testing the first live frame
 
 - During [songloft-org/songloft-plugin-miot#173](https://github.com/songloft-org/songloft-plugin-miot/issues/173) integration, songloft-org/songloft `856f258` used `-analyzeduration 0` for explicit MPEG-TS/AAC. FFmpeg chooses its own analysis duration at zero. Two seconds of low-bitrate silence produced no MP3 within five seconds with input open, although the round trip passed when input was closed first. Seen 1× (2026-12-25).

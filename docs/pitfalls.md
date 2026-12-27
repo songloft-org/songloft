@@ -384,7 +384,8 @@ EBU R128 响度均衡（songloft-org/songloft#315），消除不同音源之间�
   累计误差在几帧内。写少了客户端当作连接提前断开，写多了违反 HTTP/1.1 长度契约，所以超出截断、
   不足补零。**超出时必须返回 error 中断 io.Copy**（`errExactLengthReached`）而非静默丢弃：
   闭区间 Range（`bytes=N-M`）只要一小段而 ffmpeg 会转到源结尾，静默丢弃等于让一个 `bytes=0-100`
-  请求白转整首
+  请求白转整首。例外：完整流的缓存写入（`CacheSong` 且非部分 Range）开启 `discardOverflow`，
+  写满承诺长度后静默丢弃尾部以便继续排空 ffmpeg 写完缓存
 - **206 的 `WriteHeader` 必须推迟到首次真的写字节时**（`deferredStatusWriter`）：一旦 WriteHeader
   响应就提交了、再也无法降级，而 `StreamSeekedMP3` 的契约是「`Peek(1)` 确认 ffmpeg 真有输出后才写」
   ——「首次 Write」正是那个安全时刻。同理**降级时要 Del 掉 `Content-Length`/`Content-Range`/
@@ -392,8 +393,14 @@ EBU R128 响度均衡（songloft-org/songloft#315），消除不同音源之间�
 - **包装 writer 必须转发 `Flush()`**：services 侧是 `io.Copy(&flushingWriter{w: w}, ...)`，而
   `flushingWriter` 靠**类型断言** `w.(http.Flusher)` 决定要不要 flush。`exactLengthWriter` /
   `deferredStatusWriter` 少了这个方法就会把断言挡掉，字节攒在缓冲里不下发——**首字节延迟原地回归**
-- **实时流刻意不顺手起后台转码补缓存**：同一首歌并跑两个 ffmpeg 会在弱 NAS 上把 CPU 翻倍，
-  而用户正等着这一秒出声。缓存产物交给 `?prefetch=1`（带同样的 format/quality/normalize）生成
+- **实时流本身沉淀转码缓存，并脱离客户端断开**：完整从头、不变速、非部分 Range 的 mp3 实时流
+  通过 `SeekStreamOptions.CacheSong` 把 ffmpeg 原始输出 Tee 到目标目录临时文件，ffmpeg 正常结束时
+  原子 rename 为 `transcodedFileName` 产物并登记 LRU；不额外起第二个 ffmpeg。调用方用
+  `context.WithoutCancel(r.Context())` 作为播放活动父 ctx，`StreamSeekedMP3` 用可断开的 client writer：
+  客户端超时/断开后继续排空 stdout 到缓存文件再提交，不会被半途取消丢弃整首转码结果。部分 Range /
+  seek / 变速流不落缓存。`GetOrTranscode` 的阻塞转码任务同样跑在 `CacheService.shutdownCtx` 派生的
+  独立 goroutine 里，调用者取消只结束等待，不杀 ffmpeg（缓存仍会写完）；`exactLengthWriter` 在完整
+  缓存流上开启 `discardOverflow` 吞掉超出估算长度的尾部，避免提前中止导致缓存缺帧
 - **接入 #442 后没有提高 `seekStreamMaxConcurrent`（仍是 4）**：普通转码播放的频率比 seek/均衡高一个
   数量级，槽位更容易占满，但 #442 的报告环境正是弱 CPU——放大并发对它是伤害，而占满时降级回
   阻塞路径本身无损（只是回到修复前的行为）

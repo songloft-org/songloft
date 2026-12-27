@@ -3,11 +3,14 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"songloft/internal/database/testutil"
 	"songloft/internal/models"
 )
 
@@ -347,5 +350,56 @@ func TestFindTranscodedFile(t *testing.T) {
 	// 不同 bitrate 应 miss
 	if _, ok := cs.FindTranscodedFile(song, "mp3", 320, -1, false); ok {
 		t.Error("FindTranscodedFile should miss for different bitrate")
+	}
+}
+
+// TestGetOrTranscodeSurvivesCallerCancel 验证阻塞转码任务与调用者 ctx 解耦：调用者取消
+// （客户端断开/切歌等待者超时）时它立即拿到 ctx 错误，但后台转码仍继续跑完并写入缓存，
+// 不被半途杀掉导致缓存永远生成不了。
+func TestGetOrTranscodeSurvivesCallerCancel(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "slow-ffmpeg.sh")
+	content := "#!/bin/sh\nsleep 0.25\nlast=\"\"\nfor a in \"$@\"; do last=\"$a\"; done\nprintf 'complete-mp3-bytes' > \"$last\"\n"
+	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
+		t.Fatalf("write fake ffmpeg: %v", err)
+	}
+	src := filepath.Join(dir, "source.flac")
+	if err := os.WriteFile(src, []byte("flac-bytes"), 0o644); err != nil {
+		t.Fatalf("write src: %v", err)
+	}
+	db := testutil.OpenMemoryDB(t)
+	cs := NewCacheService(filepath.Join(dir, "cache"), NewConfigService(db.ConfigRepository()))
+	t.Cleanup(cs.Shutdown)
+	cs.SetFFmpegPath(script)
+	song := &models.Song{ID: 9201, Type: models.TypeLocal, Format: "flac"}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := cs.GetOrTranscode(ctx, src, song, "mp3", 320, -1, false)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("GetOrTranscode err = %v, want context.DeadlineExceeded", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("调用者取消后等待了 %v 才返回", elapsed)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		path, ok := cs.FindTranscodedFile(song, "mp3", 320, -1, false)
+		if ok {
+			data, readErr := os.ReadFile(path)
+			if readErr != nil {
+				t.Fatalf("read cache: %v", readErr)
+			}
+			if string(data) != "complete-mp3-bytes" {
+				t.Fatalf("cache content = %q, want complete output", data)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("调用者取消后后台转码未继续写缓存")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

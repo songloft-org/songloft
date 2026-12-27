@@ -10,6 +10,13 @@
 
 ## 条目
 
+### 实时转码流也要写缓存且不能被客户端断开取消
+
+- 范围：本地/已缓存歌曲的 `/songs/{id}/play?format=mp3&quality=...` 与阻塞转码。基线 songloft-org/songloft `7a58a96` 的工作树：普通 GET 命中 `tryLiveTranscodeStream` 时只 pipe 不落盘，每次播放都重新 ffmpeg；生产 `GET /songs/{id}/play?format=mp3&quality=320` 反复 17–30 秒且缓存目录永远不生成 `.tc.*.mp3`，而 HEAD/prefetch 走阻塞 `GetOrTranscode` 才能落盘；阻塞任务又随调用者 ctx/切歌取消而被杀（日志 `ffmpeg exit: signal: killed` / `context canceled`）。
+- 修复：完整从头、不变速、非部分 Range 的 mp3 实时流通过 Tee 写缓存临时文件，ffmpeg 正常结束后原子 rename 并登记 LRU；客户端断开用可断开 writer 继续排空 stdout，播放活动父 ctx 用 `context.WithoutCancel`，不再因 18s 超时丢掉整首转码。`GetOrTranscode` 转码任务放到脱离调用者 ctx 的 goroutine（绑定 `CacheService.shutdownCtx`）。部分 Range/seek/变速不落缓存。
+- 本地验证：macOS arm64、Go 1.27.4（`-tags dev,lite`）、FFmpeg 9.0.2。真实 4 分钟 48kHz FLAC 与 MP3 夹具各请求两次：修复后首次实时流约 2.94s 并生成 `2.tc.norm-16.320k.mp3`，第二次 0.01s 命中且 `Cache-Control: public`；首个请求 0.15s 断开后后台约 2.9s 仍完成落盘。新增 4 项回归中 3 项在旧实现 overlay 下按预期失败（缓存未生成、断线无缓存、取消后任务被杀），部分 Range 不落缓存的保护用例新旧均通过。
+- Seen 1× (2026-12-27)。状态：本地实现与验证完成，PR 待推送；生产部署脚本由用户执行。
+
 ### 验证直播首帧时保持转码输入打开
 
 - [songloft-org/songloft-plugin-miot#173](https://github.com/songloft-org/songloft-plugin-miot/issues/173) 联调中，songloft-org/songloft `856f258` 对明确声明的 MPEG-TS/AAC 使用 `-analyzeduration 0`。FFmpeg 会自行选择分析时长。两秒低码率静音输入保持打开时，五秒内没有 MP3，先关闭输入的往返测试却能通过。Seen 1× (2026-12-25)。
