@@ -1953,11 +1953,13 @@ func (h *SongHandler) trySeekStream(w http.ResponseWriter, r *http.Request, song
 // 转码产物已存在时返回 false 走 http.ServeFile——那条路支持 Range 且更快；产物由
 // `?prefetch=1`（带同样的 format/quality/normalize）提前热好，客户端在播上一首时就会预热下一首。
 //
-// 刻意不顺手起一个后台转码去补缓存文件：同一首歌同时跑两个 ffmpeg 会在弱 NAS 上把 CPU 翻倍，
-// 而用户正等着这一秒出声。缓存产物交给预热生成。
+// 完整从头（无 seek/Range 偏移、不变速）的实时流转码输出会同时写入转码缓存（
+// SeekStreamOptions.CacheSong）：普通 GET 播放因此也能沉淀缓存，不必依赖 `?prefetch=1`，
+// 且客户端断线/超时时继续读完剩余输出再原子提交，不会被半途取消丢掉整首转码结果。
+// 不额外起第二个 ffmpeg：直播流本身写缓存，避免弱 NAS 上 CPU 翻倍。
 //
 // 这条流**支持 Range**（`cbrRangePlan`）：拖动进度条会被真正满足，而不是像最初那样静默卡死。
-// 剩余差异只有「Content-Length 是按 CBR 估算的、`Cache-Control: no-store`」，见 exactLengthWriter。
+// 剩余差异只有「`Content-Length` 是按 CBR 估算的、`Cache-Control: no-store`」，见 exactLengthWriter。
 func (h *SongHandler) tryLiveTranscodeStream(w http.ResponseWriter, r *http.Request, song *models.Song, path string, opts servePlayOptions) bool {
 	if h.cacheService == nil {
 		return false
@@ -1989,16 +1991,6 @@ func (h *SongHandler) tryLiveTranscodeStream(w http.ResponseWriter, r *http.Requ
 	if _, ok := h.cacheService.FindTranscodedFile(song, "mp3", opts.bitrate, -1, opts.normalize); ok {
 		return false
 	}
-	// 注册进 playActivity（与被它替代的阻塞转码分支同一 Category），让 ActivateSong 能在用户切歌时
-	// 掐掉这条流的 ffmpeg，不再白烧 CPU 去编码一首已经不放了的歌。
-	//
-	// 注意它**不能**提前归还 seekStreamSem 槽位：槽位由 StreamSeekedMP3 的 io.Copy 持有，
-	// 而 io.Copy 只在「读端 EOF」或「写响应失败」时返回，不看 ctx。客户端断开属于后者（自动归还），
-	// 但「客户端还在慢慢读 + 用户已切歌」这种组合下槽位仍要等它读完。实测音箱是贪婪缓冲、
-	// 4 分钟的歌 10 秒就流完，占不满 4 个槽；真占满也只是降级回阻塞转码，不会更坏。
-	sk := playactivity.SessionFromContext(r.Context())
-	trackedCtx, release := h.trackActivity(r.Context(), sk, song.ID, playactivity.CatTranscode)
-	defer release()
 
 	// Range 应答计划：让客户端能真正拖动这条实时流。不满足前提时为 nil，退回 chunked 无长度。
 	plan := planCBRRange(r, song, opts)
@@ -2015,7 +2007,27 @@ func (h *SongHandler) tryLiveTranscodeStream(w http.ResponseWriter, r *http.Requ
 		startSecond += plan.startSecond
 	}
 
-	return h.streamPipedMP3(trackedCtx, r.Context(), w, song, services.SeekStreamOptions{
+	// 只有从头、不变速、非部分 Range 的完整流与缓存键等价；逐段 seek/Range 片段不能落缓存。
+	cacheEligible := startSecond == 0 && !speedRequested(opts.speed) && (plan == nil || !plan.partial)
+
+	// 注册进 playActivity（与被它替代的阻塞转码分支同一 Category），让 ActivateSong 能在用户切歌时
+	// 掐掉这条流的 ffmpeg，不再白烧 CPU 去编码一首已经不放了的歌。
+	// 需要写缓存的完整流不跟随 HTTP 请求取消：客户端 18s 超时/断线时 StreamSeekedMP3 仍会继续
+	// 读完 ffmpeg 输出并落盘缓存；否则生产环境每次播放都在超时点被杀、缓存永远写不出来。
+	parentCtx := r.Context()
+	if cacheEligible {
+		parentCtx = context.WithoutCancel(r.Context())
+	}
+	sk := playactivity.SessionFromContext(r.Context())
+	trackedCtx, release := h.trackActivity(parentCtx, sk, song.ID, playactivity.CatTranscode)
+	defer release()
+
+	// 注意它**不能**提前归还 seekStreamSem 槽位：槽位由 StreamSeekedMP3 的 io.Copy 持有，
+	// 而 io.Copy 只在「读端 EOF」或「写响应失败」时返回，不看 ctx。写缓存路径在客户端断开后
+	// 继续排空输出到 EOF 才归还，保证缓存完整；非缓存流仍按写失败归还。
+	// 「客户端还在慢慢读 + 用户已切歌」这种组合下槽位仍要等它读完。实测音箱是贪婪缓冲、
+	// 4 分钟的歌 10 秒就流完，占不满 4 个槽；真占满也只是降级回阻塞转码，不会更坏。
+	sopts := services.SeekStreamOptions{
 		SourcePath:      path,
 		StartSecond:     startSecond, // 可为 0（纯转码/纯均衡）；> 0 时与转码由同一条 ffmpeg 一起做
 		RemainingSecond: remainingAfter(song, startSecond),
@@ -2026,7 +2038,12 @@ func (h *SongHandler) tryLiveTranscodeStream(w http.ResponseWriter, r *http.Requ
 		// songloft-org/songloft#300）还会被 copy 快路径吃掉。见 SeekStreamOptions.ForceTranscode。
 		ForceTranscode: true,
 		Speed:          opts.speed, // 转码/均衡与变速可与同一条 ffmpeg 一起做，见 StreamSeekedMP3 的滤镜拼接
-	}, plan, "live transcode stream")
+	}
+	if cacheEligible {
+		sopts.CacheSong = song
+		sopts.CacheFormat = "mp3"
+	}
+	return h.streamPipedMP3(trackedCtx, r.Context(), w, song, sopts, plan, "live transcode stream")
 }
 
 // cbrRangePlan 是一次 CBR pipe 流的 Range 应答计划（songloft-org/songloft#442）。
@@ -2180,6 +2197,9 @@ type exactLengthWriter struct {
 	w       io.Writer
 	want    int64
 	written int64
+	// discardOverflow 为 true 时，写满 want 后静默丢弃多余字节而不返回 errExactLengthReached，
+	// 让上游继续排空 ffmpeg（完整收尾的转码流缓存需要读到 EOF；返回值告知已经写够）。
+	discardOverflow bool
 }
 
 // errExactLengthReached 表示已按承诺的 Content-Length 写满，ffmpeg 可以停了。
@@ -2193,8 +2213,12 @@ type exactLengthWriter struct {
 var errExactLengthReached = errors.New("exact length reached")
 
 func (ew *exactLengthWriter) Write(p []byte) (int, error) {
+	original := len(p)
 	remaining := ew.want - ew.written
 	if remaining <= 0 {
+		if ew.discardOverflow {
+			return original, nil
+		}
 		return 0, errExactLengthReached
 	}
 	truncated := int64(len(p)) > remaining
@@ -2207,6 +2231,10 @@ func (ew *exactLengthWriter) Write(p []byte) (int, error) {
 		return n, err
 	}
 	if truncated {
+		if ew.discardOverflow {
+			// 已写满承诺长度，多余字节属于完整流的收尾；吞掉而不是让 io.Copy 提前中断。
+			return original, nil
+		}
 		// 本次写入成功但已触到上限。必须连同 n 一起返回 error：只返回 (n, nil) 且 n < len(p)
 		// 会让 io.Copy 报 ErrShortWrite，那是个会被记成「中途失败」的假错误。
 		return n, errExactLengthReached
@@ -2312,6 +2340,9 @@ func (h *SongHandler) streamPipedMP3(ctx, connCtx context.Context, w http.Respon
 			status = http.StatusPartialContent
 		}
 		exact = &exactLengthWriter{w: &deferredStatusWriter{w: w, status: status}, want: plan.contentLength()}
+		// 完整流还会把同一份输出写入转码缓存（见 SeekStreamOptions.CacheSong），需要继续读到
+		// ffmpeg EOF 而不是在估算的 Content-Length 处截断取消，否则缓存尾部会缺帧。
+		exact.discardOverflow = sopts.CacheSong != nil && !plan.partial
 		dst = exact
 	}
 

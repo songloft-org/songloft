@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"songloft/internal/mediaexec"
 	"songloft/internal/models"
@@ -207,22 +208,48 @@ func (c *CacheService) GetOrTranscode(ctx context.Context, srcPath string, song 
 	dl := &inflightDownload{done: make(chan struct{})}
 	state.transcodeInflight[inflightKey] = dl
 	state.transcodeInflightMu.Unlock()
-	defer func() {
+
+	// 3. 转码任务与调用者 ctx 解耦，在 CacheService 生命周期内（shutdownCtx）跑完：
+	// 调用者断开/切歌/超时只结束本次等待，不能杀掉 ffmpeg，否则完整转码会被半途丢弃、
+	// 缓存永远写不出来（尤其是客户端 18s 超时反复重试或直播流回退阻塞转码时）。
+	go func() {
+		jobCtx, cancel := c.transcodeJobContext()
+		defer cancel()
+		_, err := c.doTranscode(jobCtx, srcPath, song, targetFormat, bitrate, trackIndex, normalize)
+		dl.err = err
+		if err == nil {
+			go c.EvictLRU()
+		}
 		state.transcodeInflightMu.Lock()
 		delete(state.transcodeInflight, inflightKey)
 		state.transcodeInflightMu.Unlock()
 		close(dl.done)
 	}()
 
-	// 3. 转码
-	finalPath, err := c.doTranscode(ctx, srcPath, song, targetFormat, bitrate, trackIndex, normalize)
-	if err != nil {
-		dl.err = err
-		return "", err
+	select {
+	case <-dl.done:
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
+	if dl.err != nil {
+		return "", dl.err
+	}
+	if p, ok := c.FindTranscodedFile(song, targetFormat, bitrate, trackIndex, normalize); ok {
+		return p, nil
+	}
+	return "", fmt.Errorf("transcoded file not found after wait")
+}
 
-	go c.EvictLRU()
-	return finalPath, nil
+// transcodeJobTimeout 是后台转码任务的兜底超时，防止坏源卡死占用 transcodeSem；
+// 独立于调用者 ctx，App 关闭时随 shutdownCtx 一起取消。
+const transcodeJobTimeout = 10 * time.Minute
+
+func (c *CacheService) transcodeJobContext() (context.Context, context.CancelFunc) {
+	base := c.shutdownCtx
+	if base == nil {
+		base = context.Background()
+	}
+	return context.WithTimeout(base, transcodeJobTimeout)
 }
 
 // FindTranscodedFile 查找已转码的缓存文件。

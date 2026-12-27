@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"os"
 	"path/filepath"
 	"songloft/internal/mediaexec"
+	"songloft/internal/models"
 	"strings"
 	"time"
 )
@@ -114,6 +117,13 @@ type SeekStreamOptions struct {
 	// ffmpeg 零输出 → Peek(1) 触发降级 → 白起一个 ffmpeg 且延迟一点没改善（功能上安全，但
 	// 修复的目的就落空了）。
 	ForceTranscode bool
+	// CacheSong / CacheFormat 非空时，本次「从头、不变速、完整」的 MP3 转码流在 ffmpeg
+	// 正常结束后会把原始输出写入转码缓存（`transcodedFileName` 与 GetOrTranscode 共用键）。
+	// 这样普通 GET 播放也能生成缓存，不必依赖 `?prefetch=1` 或阻塞转码路径；客户端中途
+	// 断开时继续把剩余输出读完再落盘，不再因断开而丢弃整首转码结果。
+	// 调用方必须保证不是部分 Range 区间或逐段 seek，否则缓存会被截成片段。
+	CacheSong   *models.Song
+	CacheFormat string
 }
 
 // speedActive 判断 speed 是否需要实际生效（区分「未指定」与「显式传 1.0」，两者效果一致）。
@@ -280,8 +290,48 @@ func (c *CacheService) StreamSeekedMP3(ctx, connCtx context.Context, w io.Writer
 		return fmt.Errorf("%w: %s", ErrSeekStreamUnavailable, msg)
 	}
 
+	// 完整从头流的转码输出同时写入缓存；只有 ffmpeg 正常结束且未被取消时才原子提交。
+	persist := opts.CacheSong != nil && opts.CacheFormat != "" &&
+		opts.StartSecond <= 0 && !speedActive(opts.Speed) &&
+		NormalizeFormat(opts.CacheFormat) == "mp3"
+	var cacheFile *os.File
+	var cacheTmp, cacheFinal string
+	cacheCommitted := false
+	defer func() {
+		if cacheFile != nil {
+			_ = cacheFile.Close()
+		}
+		if cacheTmp != "" && !cacheCommitted {
+			_ = os.Remove(cacheTmp)
+		}
+	}()
+	if persist {
+		dir, _ := c.getCachePath(opts.CacheSong.ID, "")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			slog.Warn("live transcode cache dir failed", "songId", opts.CacheSong.ID, "error", err)
+			persist = false
+		} else if tmp, err := os.CreateTemp(dir, "tc-live-*.tmp"); err != nil {
+			slog.Warn("live transcode cache temp failed", "songId", opts.CacheSong.ID, "error", err)
+			persist = false
+		} else {
+			cacheFile = tmp
+			cacheTmp = tmp.Name()
+			cacheFinal = filepath.Join(dir, c.transcodedFileName(opts.CacheSong, NormalizeFormat(opts.CacheFormat), opts.Bitrate, -1, opts.Normalize))
+		}
+	}
+
 	// 已确认有音频输出：从此刻起本函数拥有响应，流式转发直到结束或断开。
-	_, copyErr := io.Copy(&flushingWriter{w: w}, reader)
+	// 写缓存时用 TeeReader 在读取端复制完整输出，再用可断开的 client writer 包住响应端：
+	// 客户端断开（Write 出错）只停止写响应，io.Copy 继续排空 ffmpeg 把剩余输出写完，缓存
+	// 仍可完整提交；非缓存流保持原有「写失败即取消 ffmpeg」的行为。
+	var copyErr error
+	var client *detachableWriter
+	if cacheFile != nil {
+		client = &detachableWriter{w: w}
+		_, copyErr = io.Copy(client, io.TeeReader(reader, cacheFile))
+	} else {
+		_, copyErr = io.Copy(&flushingWriter{w: w}, reader)
+	}
 	// copyErr 时必须先 cancel 再 Wait：ffmpeg 此刻正阻塞在写满的 stdout 管道上，而 cmd.Wait()
 	// 要等进程退出才关管道 —— 两边互等，只能靠 runCtx 到点解开，把本 goroutine 连同一个
 	// seekStreamSem 槽位挂到硬超时。ctx 已取消的场景由 CommandContext 自己解决。
@@ -289,6 +339,19 @@ func (c *CacheService) StreamSeekedMP3(ctx, connCtx context.Context, w io.Writer
 		cancel()
 	}
 	waitErr := cmd.Wait()
+
+	if cacheFile != nil {
+		closeErr := cacheFile.Close()
+		cacheFile = nil
+		complete := closeErr == nil && copyErr == nil && waitErr == nil && ctx.Err() == nil && runCtx.Err() == nil
+		if complete {
+			if err := c.commitLiveTranscodeCache(opts.CacheSong, cacheTmp, cacheFinal, opts.Bitrate, opts.Normalize); err != nil {
+				slog.Warn("live transcode cache commit failed", "songId", opts.CacheSong.ID, "error", err)
+			} else {
+				cacheCommitted = true
+			}
+		}
+	}
 
 	if ctx.Err() != nil {
 		if connCtx == nil || connCtx.Err() != nil {
@@ -301,6 +364,12 @@ func (c *CacheService) StreamSeekedMP3(ctx, connCtx context.Context, w io.Writer
 	}
 	if copyErr != nil {
 		return copyErr
+	}
+	if client != nil && client.dead {
+		if connCtx == nil || connCtx.Err() != nil {
+			return nil
+		}
+		return client.err
 	}
 	// 硬超时到点：音频被截断了，但字节已经写出去、响应也正常闭合，客户端会以为播完了。
 	// 唯一能做的是留下可归因的日志——正常结束与被杀掉在 waitErr 里长得一样。
@@ -315,5 +384,47 @@ func (c *CacheService) StreamSeekedMP3(ctx, connCtx context.Context, w io.Writer
 			"src", opts.SourcePath, "seek", opts.StartSecond,
 			"stderr", strings.TrimSpace(stderr.String()), "error", waitErr)
 	}
+	return nil
+}
+
+// detachableWriter 包装响应端：客户端断开（Write 返回错误或写不全）后不再写底层，但向上
+// 返回写成功，让 io.Copy 继续从 TeeReader 读取 ffmpeg 输出写满缓存文件。Flush 语义与原
+// flushingWriter 一致（类型断言直通 http.Flusher）。
+type detachableWriter struct {
+	w    io.Writer
+	dead bool
+	err  error
+}
+
+func (dw *detachableWriter) Write(p []byte) (int, error) {
+	if dw.dead {
+		return len(p), nil
+	}
+	n, err := dw.w.Write(p)
+	if f, ok := dw.w.(http.Flusher); ok {
+		f.Flush()
+	}
+	if err != nil {
+		dw.dead = true
+		dw.err = err
+		return len(p), nil
+	}
+	if n < len(p) {
+		dw.dead = true
+		dw.err = io.ErrShortWrite
+	}
+	return len(p), nil
+}
+
+// commitLiveTranscodeCache 将完整转码流临时文件原子替换为正式转码缓存，并登记 LRU。
+func (c *CacheService) commitLiveTranscodeCache(song *models.Song, tmpPath, finalPath string, bitrate int, normalize bool) error {
+	if _, err := os.Stat(finalPath); err == nil {
+		_ = os.Remove(finalPath)
+	}
+	if err := os.Rename(tmpPath, finalPath); err != nil {
+		return fmt.Errorf("rename transcoded file: %w", err)
+	}
+	c.touchLRUCache(finalPath)
+	slog.Info("transcode completed", "songId", song.ID, "format", "mp3", "bitrate", bitrate, "trackIndex", -1, "normalize", normalize, "path", finalPath)
 	return nil
 }
