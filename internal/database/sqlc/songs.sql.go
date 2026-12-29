@@ -964,6 +964,29 @@ func (q *Queries) MarkFingerprintAttempted(ctx context.Context, arg MarkFingerpr
 	return err
 }
 
+const replaceMissingRemoteCover = `-- name: ReplaceMissingRemoteCover :exec
+UPDATE songs SET cover_url = ?1, updated_at = CURRENT_TIMESTAMP
+WHERE id = ?2 AND type = 'remote' AND cover_url = ?3
+  AND cover_path = '' AND (metadata_override_mask & CAST(?4 AS INTEGER)) = 0
+`
+
+type ReplaceMissingRemoteCoverParams struct {
+	NewUrl      string
+	ID          int64
+	OldUrl      string
+	PictureMask int64
+}
+
+func (q *Queries) ReplaceMissingRemoteCover(ctx context.Context, arg ReplaceMissingRemoteCoverParams) error {
+	_, err := q.db.ExecContext(ctx, replaceMissingRemoteCover,
+		arg.NewUrl,
+		arg.ID,
+		arg.OldUrl,
+		arg.PictureMask,
+	)
+	return err
+}
+
 const resetFailedFingerprintAttempts = `-- name: ResetFailedFingerprintAttempts :exec
 UPDATE songs SET fingerprint_attempted_at = 0, fingerprint_error = '' WHERE type = 'local' AND fingerprint = '' AND fingerprint_attempted_at != 0
 `

@@ -367,11 +367,24 @@ func parseExcludePlaylistLabels(raw string) []string {
 
 // parseSongTypeQuery validates the comma-separated songs type filter while
 // preserving the raw value for the repository filter.
-func parseSongTypeQuery(r *http.Request) (string, error) {
-	values := r.URL.Query()["type"]
+func parseSongTypeQuery(params url.Values) (string, error) {
+	values := params["type"]
 	raw := strings.Join(values, ",")
 	_, err := database.ParseSongTypes(raw)
 	return raw, err
+}
+
+// URL.Query 会忽略编码错误，可能导致批量操作使用的 ID 列表丢失筛选条件。
+func parseSongListQuery(r *http.Request) (url.Values, string, error) {
+	params, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return nil, "", err
+	}
+	if paths, ok := params["plugin_entry_path"]; ok && (len(paths) != 1 || strings.TrimSpace(paths[0]) == "") {
+		return nil, "", errors.New("plugin_entry_path 只能传一次且不能为空")
+	}
+	songType, err := parseSongTypeQuery(params)
+	return params, songType, err
 }
 
 type songListResponse struct {
@@ -408,6 +421,7 @@ func parseSongCursor(values []string) (*database.SongCursor, error) {
 // @Tags 歌曲管理
 // @Accept json
 // @Produce json
+// @Param plugin_entry_path query string false "精确匹配歌曲记录中的插件入口路径（含已卸载插件），只能传一次且不能为空。清理前配合 type=remote 核对歌曲及 ID。"
 // @Param type query string false "歌曲类型，支持 local、remote、radio 的逗号分隔组合；不传表示全部类型"
 // @Param keyword query string false "搜索关键词；按空白拆成多个词，每个词需在标题/歌手/专辑/标签/参与歌手中任一命中，词间取交集（最多取前 5 个词）"
 // @Param path_prefix query string false "按 file_path 前缀过滤（如 music/Pop）"
@@ -428,7 +442,7 @@ func parseSongCursor(values []string) (*database.SongCursor, error) {
 // @Param sort query string false "排序字段；游标分页支持 added_at；偏移分页默认 added_at，指定 album 时默认 track（数字碟号、音轨号，未知轨号排在同碟末尾）" Enums(id, title, artist, album, duration, added_at, updated_at, file_modified_at, year, genre, file_size, track, rating)
 // @Param order query string false "排序方向，track/rating 缺省 asc，其他字段缺省 desc" Enums(asc, desc)
 // @Success 200 {object} songListResponse "成功返回歌曲列表"
-// @Failure 400 {object} map[string]string "歌曲类型、include_total、游标或游标排序无效，或同时传入 after 和 offset"
+// @Failure 400 {object} map[string]string "查询编码、歌曲类型、plugin_entry_path、include_total、游标或游标排序无效，或同时传入 after 和 offset"
 // @Failure 500 {object} map[string]string "服务器错误"
 // @Security BearerAuth
 // @Router /songs [get]
@@ -436,12 +450,12 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// 解析查询参数
-	songType, err := parseSongTypeQuery(r)
+	params, songType, err := parseSongListQuery(r)
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "歌曲类型参数无效", err)
+		respondError(w, http.StatusBadRequest, "歌曲筛选参数无效", err)
 		return
 	}
-	params := r.URL.Query()
+
 	orderBy, order := parseSongSort(params.Get("sort"), params.Get("order"))
 	var cursor *database.SongCursor
 	if after, ok := params["after"]; ok {
@@ -481,7 +495,7 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 		OrderBy:               orderBy,
 		Order:                 order,
 	}
-	applySongTagFilters(filter, params)
+	applySongListFilters(filter, params)
 	if cursor != nil || !includeTotal {
 		// Read one extra matching row to determine whether there is another page.
 		filter.Limit++
@@ -525,6 +539,7 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 // @Tags 歌曲管理
 // @Accept json
 // @Produce json
+// @Param plugin_entry_path query string false "精确匹配歌曲记录中的插件入口路径（含已卸载插件），只能传一次且不能为空。清理前配合 type=remote 核对歌曲及 ID。"
 // @Param type query string false "歌曲类型，支持 local、remote、radio 的逗号分隔组合；不传表示全部类型"
 // @Param keyword query string false "搜索关键词；按空白拆成多个词，每个词需在标题/歌手/专辑/标签/参与歌手中任一命中，词间取交集（最多取前 5 个词）"
 // @Param path_prefix query string false "按 file_path 前缀过滤"
@@ -538,15 +553,15 @@ func (h *SongHandler) ListSongs(w http.ResponseWriter, r *http.Request) {
 // @Param exclude_playlist_labels query string false "排除属于这些 label 歌单的歌曲(逗号分隔), 默认 hidden; 传 none 显示全部" default(hidden)
 // @Param limit query int false "随机返回数量，默认 50，上限 500" default(50)
 // @Success 200 {object} map[string]any "成功返回随机歌曲列表"
-// @Failure 400 {object} map[string]string "歌曲类型参数无效"
+// @Failure 400 {object} map[string]string "查询编码、歌曲类型或 plugin_entry_path 参数无效"
 // @Failure 500 {object} map[string]string "服务器错误"
 // @Security BearerAuth
 // @Router /songs/random [get]
 func (h *SongHandler) ListRandomSongs(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	songType, err := parseSongTypeQuery(r)
+	params, songType, err := parseSongListQuery(r)
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "歌曲类型参数无效", err)
+		respondError(w, http.StatusBadRequest, "歌曲筛选参数无效", err)
 		return
 	}
 
@@ -554,12 +569,12 @@ func (h *SongHandler) ListRandomSongs(w http.ResponseWriter, r *http.Request) {
 
 	filter := &database.SongFilter{
 		Type:                  songType,
-		Keyword:               r.URL.Query().Get("keyword"),
-		PathPrefix:            r.URL.Query().Get("path_prefix"),
-		ExcludePlaylistLabels: parseExcludePlaylistLabels(r.URL.Query().Get("exclude_playlist_labels")),
+		Keyword:               params.Get("keyword"),
+		PathPrefix:            params.Get("path_prefix"),
+		ExcludePlaylistLabels: parseExcludePlaylistLabels(params.Get("exclude_playlist_labels")),
 		Limit:                 limit,
 	}
-	applySongTagFilters(filter, r.URL.Query())
+	applySongListFilters(filter, params)
 
 	songs, err := h.songService.ListRandom(ctx, filter)
 	if err != nil {
@@ -575,10 +590,11 @@ func (h *SongHandler) ListRandomSongs(w http.ResponseWriter, r *http.Request) {
 
 // ListSongIDs 返回匹配 filter 的歌曲 ID 列表（不分页、不带 song 详情）
 // @Summary 获取匹配歌曲的 ID 列表
-// @Description 与 /songs 共享过滤条件，仅返回 ID。用于「全选当前筛选范围」场景。
+// @Description 与 /songs 共享过滤条件，仅返回 ID。用于「全选当前筛选范围」场景。清理已卸载插件的歌曲时，先用 /songs 核对，再以相同筛选条件获取 ID。默认排除隐藏歌单，传 exclude_playlist_labels=none 可包含全部。确认后可将选中的 ids 和 delete_files=false 提交到 POST /songs/batch-delete。
 // @Tags 歌曲管理
 // @Accept json
 // @Produce json
+// @Param plugin_entry_path query string false "精确匹配歌曲记录中的插件入口路径（含已卸载插件），只能传一次且不能为空。清理前配合 type=remote 核对歌曲及 ID。"
 // @Param type query string false "歌曲类型，支持 local、remote、radio 的逗号分隔组合；不传表示全部类型"
 // @Param keyword query string false "搜索关键词；按空白拆成多个词，每个词需在标题/歌手/专辑/标签/参与歌手中任一命中，词间取交集（最多取前 5 个词）"
 // @Param path_prefix query string false "按 file_path 前缀过滤"
@@ -593,28 +609,28 @@ func (h *SongHandler) ListRandomSongs(w http.ResponseWriter, r *http.Request) {
 // @Param sort query string false "排序字段；指定 album 时缺省 track（碟号、音轨号数字排序），其他情况缺省 added_at；未知轨号排在同碟末尾" Enums(id, title, artist, album, duration, added_at, updated_at, file_modified_at, year, genre, file_size, track)
 // @Param order query string false "排序方向，track 缺省 asc，其他字段缺省 desc" Enums(asc, desc)
 // @Success 200 {object} map[string]any "成功返回 ID 列表"
-// @Failure 400 {object} map[string]string "歌曲类型参数无效"
+// @Failure 400 {object} map[string]string "查询编码、歌曲类型或 plugin_entry_path 参数无效"
 // @Failure 500 {object} map[string]string "服务器错误"
 // @Security BearerAuth
 // @Router /songs/ids [get]
 func (h *SongHandler) ListSongIDs(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	songType, err := parseSongTypeQuery(r)
+	params, songType, err := parseSongListQuery(r)
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "歌曲类型参数无效", err)
+		respondError(w, http.StatusBadRequest, "歌曲筛选参数无效", err)
 		return
 	}
 
-	orderBy, order := parseSongSort(r.URL.Query().Get("sort"), r.URL.Query().Get("order"))
+	orderBy, order := parseSongSort(params.Get("sort"), params.Get("order"))
 	filter := &database.SongFilter{
 		Type:                  songType,
-		Keyword:               r.URL.Query().Get("keyword"),
-		PathPrefix:            r.URL.Query().Get("path_prefix"),
-		ExcludePlaylistLabels: parseExcludePlaylistLabels(r.URL.Query().Get("exclude_playlist_labels")),
+		Keyword:               params.Get("keyword"),
+		PathPrefix:            params.Get("path_prefix"),
+		ExcludePlaylistLabels: parseExcludePlaylistLabels(params.Get("exclude_playlist_labels")),
 		OrderBy:               orderBy,
 		Order:                 order,
 	}
-	applySongTagFilters(filter, r.URL.Query())
+	applySongListFilters(filter, params)
 
 	ids, err := h.songService.ListIDs(ctx, filter)
 	if err != nil {
@@ -628,8 +644,8 @@ func (h *SongHandler) ListSongIDs(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// applySongTagFilters 从 query 解析标签分类过滤参数（流派/歌手/专辑/语种/风格/年份/年代）并写入 filter。
-func applySongTagFilters(filter *database.SongFilter, q url.Values) {
+func applySongListFilters(filter *database.SongFilter, q url.Values) {
+	filter.PluginEntryPath = q.Get("plugin_entry_path")
 	filter.Genre = q.Get("genre")
 	filter.Artist = q.Get("artist")
 	filter.Album = q.Get("album")
@@ -698,7 +714,7 @@ var songFacetFields = map[string]struct{}{
 // @Router /songs/facets [get]
 func (h *SongHandler) ListSongFacets(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	songType, err := parseSongTypeQuery(r)
+	songType, err := parseSongTypeQuery(r.URL.Query())
 	if err != nil {
 		respondError(w, http.StatusBadRequest, "歌曲类型参数无效", err)
 		return
@@ -769,7 +785,7 @@ var songNameFields = map[string]struct{}{
 // @Router /songs/names [get]
 func (h *SongHandler) ListSongNames(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	songType, err := parseSongTypeQuery(r)
+	songType, err := parseSongTypeQuery(r.URL.Query())
 	if err != nil {
 		respondError(w, http.StatusBadRequest, "歌曲类型参数无效", err)
 		return
@@ -1474,7 +1490,7 @@ func (h *SongHandler) AddRadios(w http.ResponseWriter, r *http.Request) {
 
 // GetSongCover 获取歌曲封面图片
 // @Summary 获取歌曲封面图片
-// @Description 根据歌曲 ID 获取封面图片。优先使用本地封面文件（CoverPath），其次代理 CoverURL。CoverURL 支持以 "/" 开头的相对路径，服务端自动经 InternalURLResolver 解析为内部 URL（含 access_token），用于插件歌曲封面代理。可选 query 参数 w：把本地封面等比缩放到该宽度（物理像素，绝不放大、上限 1024）后以 JPEG 返回，用于 Web 端降低 GPU 纹理体积（songloft-org/songloft#309）；缺省或非法时返回原图。缩略仅作用于本地封面，远程代理封面忽略 w。
+// @Description 根据歌曲 ID 获取封面图片。优先使用本地封面文件（CoverPath），其次代理 CoverURL。远程封面不可用或返回非图片时，未手动覆盖封面的歌曲会尝试已注册的封面提供者。远程歌曲原地址明确返回 404 或 410 且替代图片成功传输时，若封面未被修改则保存新地址。CoverURL 支持以 "/" 开头的相对路径，服务端自动经 InternalURLResolver 解析为内部 URL（含 access_token），用于插件歌曲封面代理。可选 query 参数 w：把本地封面等比缩放到该宽度（物理像素，绝不放大、上限 1024）后以 JPEG 返回，用于 Web 端降低 GPU 纹理体积（songloft-org/songloft#309）；缺省或非法时返回原图。缩略仅作用于本地封面，远程代理封面忽略 w。
 // @Tags 歌曲管理
 // @Produce image/jpeg
 // @Param id path int true "歌曲 ID"
@@ -1509,16 +1525,37 @@ func (h *SongHandler) GetSongCover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	missing := false
+	canSearch := h.coverSearcher != nil && !song.MetadataOverrideMask.Has(models.MetadataOverridePicture)
 	if song.CoverURL != "" {
-		proxyRemoteCover(w, r, h.urlResolver, song.CoverURL, false)
-		return
+		if !canSearch {
+			proxyRemoteCover(w, r, h.urlResolver, song.CoverURL, false)
+			return
+		}
+		served, failure := tryRemoteCover(w, r, h.urlResolver, song.CoverURL, true)
+		if served {
+			return
+		}
+		missing = failure == coverMissing
+		if failure == coverBusy {
+			respondError(w, http.StatusServiceUnavailable, "封面请求繁忙", nil)
+			return
+		}
 	}
 
-	// 本地封面和远程 URL 都不存在时，尝试从已注册的封面提供者插件获取
-	if h.coverSearcher != nil && !song.MetadataOverrideMask.Has(models.MetadataOverridePicture) {
-		if coverURL, err := h.coverSearcher.SearchCover(ctx, song.Title, song.Artist, song.Album, song.Fingerprint, song.ISRC); err == nil && coverURL != "" && !referencesLocalCover(r, h.urlResolver, coverURL) {
-			go h.songService.UpdateCoverURL(context.Background(), song.ID, coverURL)
-			proxyRemoteCover(w, r, h.urlResolver, coverURL, false)
+	if canSearch && ctx.Err() == nil {
+		coverURL, err := h.coverSearcher.SearchCover(ctx, song.Title, song.Artist, song.Album, song.Fingerprint, song.ISRC)
+		if err == nil && coverURL != "" && coverURL != song.CoverURL {
+			if !proxyRemoteCover(w, r, h.urlResolver, coverURL, false) {
+				return
+			}
+			if song.CoverURL == "" {
+				go h.songService.UpdateCoverURL(context.Background(), song.ID, coverURL)
+			} else if missing && song.Type == models.TypeRemote {
+				if err := h.songService.ReplaceMissingRemoteCover(ctx, song.ID, song.CoverURL, coverURL); err != nil {
+					slog.Warn("保存替代封面失败", "songID", song.ID, "error", err)
+				}
+			}
 			return
 		}
 	}

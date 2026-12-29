@@ -106,6 +106,7 @@ func TestPlaylistCoverSkipsMissingAndFailedMembers(t *testing.T) {
 }
 
 func TestPlaylistCoverResolvesAuthenticatedPluginRelativeURL(t *testing.T) {
+	artwork := fixtureCoverPNG(t)
 	env := newPlaylistHandlerEnv(t)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/jsplugin/navidrome/cover" || r.URL.Query().Get("access_token") != "fixture" || r.URL.Query().Get("id") != "remote" {
@@ -113,7 +114,7 @@ func TestPlaylistCoverResolvesAuthenticatedPluginRelativeURL(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "image/png")
-		w.Write([]byte("plugin artwork"))
+		w.Write([]byte(artwork))
 	}))
 	defer upstream.Close()
 	port, err := strconv.Atoi(strings.TrimPrefix(upstream.URL, "http://127.0.0.1:"))
@@ -133,7 +134,7 @@ func TestPlaylistCoverResolvesAuthenticatedPluginRelativeURL(t *testing.T) {
 	h.SetURLResolver(services.NewInternalURLResolver(port, "fixture", ""))
 	w := httptest.NewRecorder()
 	h.GetPlaylistCover(w, newRouteRequest("GET", "/", nil, map[string]string{"id": strconv.FormatInt(p.ID, 10)}))
-	if w.Code != 200 || w.Body.String() != "plugin artwork" {
+	if w.Code != 200 || w.Body.String() != artwork {
 		t.Fatalf("plugin fallback: %d %s", w.Code, w.Body.String())
 	}
 }

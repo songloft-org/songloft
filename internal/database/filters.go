@@ -18,9 +18,10 @@ type ConfigFilter struct {
 
 // SongFilter 歌曲过滤条件
 type SongFilter struct {
-	Type       string
-	Keyword    string
-	PathPrefix string
+	PluginEntryPath string
+	Type            string
+	Keyword         string
+	PathPrefix      string
 	// 标签分类精确过滤（空字符串表示不过滤该维度）。
 	Genre    string
 	Artist   string

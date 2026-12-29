@@ -8495,6 +8495,12 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "精确匹配歌曲记录中的插件入口路径（含已卸载插件），只能传一次且不能为空。清理前配合 type=remote 核对歌曲及 ID。",
+                        "name": "plugin_entry_path",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "歌曲类型，支持 local、remote、radio 的逗号分隔组合；不传表示全部类型",
                         "name": "type",
                         "in": "query"
@@ -8637,7 +8643,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "歌曲类型、include_total、游标或游标排序无效，或同时传入 after 和 offset",
+                        "description": "查询编码、歌曲类型、plugin_entry_path、include_total、游标或游标排序无效，或同时传入 after 和 offset",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -9161,7 +9167,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "与 /songs 共享过滤条件，仅返回 ID。用于「全选当前筛选范围」场景。",
+                "description": "与 /songs 共享过滤条件，仅返回 ID。用于「全选当前筛选范围」场景。清理已卸载插件的歌曲时，先用 /songs 核对，再以相同筛选条件获取 ID。默认排除隐藏歌单，传 exclude_playlist_labels=none 可包含全部。确认后可将选中的 ids 和 delete_files=false 提交到 POST /songs/batch-delete。",
                 "consumes": [
                     "application/json"
                 ],
@@ -9173,6 +9179,12 @@ const docTemplate = `{
                 ],
                 "summary": "获取匹配歌曲的 ID 列表",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "精确匹配歌曲记录中的插件入口路径（含已卸载插件），只能传一次且不能为空。清理前配合 type=remote 核对歌曲及 ID。",
+                        "name": "plugin_entry_path",
+                        "in": "query"
+                    },
                     {
                         "type": "string",
                         "description": "歌曲类型，支持 local、remote、radio 的逗号分隔组合；不传表示全部类型",
@@ -9280,7 +9292,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "歌曲类型参数无效",
+                        "description": "查询编码、歌曲类型或 plugin_entry_path 参数无效",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -9589,6 +9601,12 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "精确匹配歌曲记录中的插件入口路径（含已卸载插件），只能传一次且不能为空。清理前配合 type=remote 核对歌曲及 ID。",
+                        "name": "plugin_entry_path",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "歌曲类型，支持 local、remote、radio 的逗号分隔组合；不传表示全部类型",
                         "name": "type",
                         "in": "query"
@@ -9671,7 +9689,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "歌曲类型参数无效",
+                        "description": "查询编码、歌曲类型或 plugin_entry_path 参数无效",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -10363,7 +10381,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "根据歌曲 ID 获取封面图片。优先使用本地封面文件（CoverPath），其次代理 CoverURL。CoverURL 支持以 \"/\" 开头的相对路径，服务端自动经 InternalURLResolver 解析为内部 URL（含 access_token），用于插件歌曲封面代理。可选 query 参数 w：把本地封面等比缩放到该宽度（物理像素，绝不放大、上限 1024）后以 JPEG 返回，用于 Web 端降低 GPU 纹理体积（songloft-org/songloft#309）；缺省或非法时返回原图。缩略仅作用于本地封面，远程代理封面忽略 w。",
+                "description": "根据歌曲 ID 获取封面图片。优先使用本地封面文件（CoverPath），其次代理 CoverURL。远程封面不可用或返回非图片时，未手动覆盖封面的歌曲会尝试已注册的封面提供者。远程歌曲原地址明确返回 404 或 410 且替代图片成功传输时，若封面未被修改则保存新地址。CoverURL 支持以 \"/\" 开头的相对路径，服务端自动经 InternalURLResolver 解析为内部 URL（含 access_token），用于插件歌曲封面代理。可选 query 参数 w：把本地封面等比缩放到该宽度（物理像素，绝不放大、上限 1024）后以 JPEG 返回，用于 Web 端降低 GPU 纹理体积（songloft-org/songloft#309）；缺省或非法时返回原图。缩略仅作用于本地封面，远程代理封面忽略 w。",
                 "produces": [
                     "image/jpeg"
                 ],

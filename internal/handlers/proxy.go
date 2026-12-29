@@ -21,12 +21,13 @@ import (
 // RemoteResourceOptions controls the behavior of ServeRemoteResourceWithOptions.
 type RemoteResourceOptions struct {
 	// AllowFallback leaves the response untouched when upstream cannot be used.
-	AllowFallback bool
-	Timeout       time.Duration
-	ErrorStatus   int
-	ErrorMessage  string
-	RejectURL     func(*url.URL) bool // Optional policy for the initial URL and every redirect.
-	OnFailure     func(int)           // Reports upstream missing responses and transport failures on an active request.
+	AllowFallback  bool
+	AcceptResponse func(*http.Response) bool // Runs before forwarding any headers or body.
+	Timeout        time.Duration
+	ErrorStatus    int
+	ErrorMessage   string
+	RejectURL      func(*url.URL) bool // Optional policy for the initial URL and every redirect.
+	OnFailure      func(int)           // Reports upstream missing responses and transport failures on an active request.
 }
 
 var errRemoteResourceURLRejected = errors.New("remote resource URL rejected")
@@ -428,6 +429,15 @@ func tryServeRemoteResource(w http.ResponseWriter, r *http.Request, resourceURL 
 	if opts.OnFailure != nil && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone) {
 		opts.OnFailure(resp.StatusCode)
 	}
+	if opts.AcceptResponse != nil && !opts.AcceptResponse(resp) {
+		if resp.StatusCode == http.StatusOK && opts.OnFailure != nil && r.Context().Err() == nil {
+			opts.OnFailure(errorStatus)
+		}
+		if !opts.AllowFallback {
+			respondError(w, errorStatus, errorMessage, nil)
+		}
+		return false
+	}
 	if opts.AllowFallback && resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusNotModified {
 		return false
 	}
@@ -443,8 +453,12 @@ func tryServeRemoteResource(w http.ResponseWriter, r *http.Request, resourceURL 
 	w.WriteHeader(resp.StatusCode)
 
 	// 流式转发响应体（w.WriteHeader 已调用，流式输出已开始）
-	if _, err := io.Copy(w, resp.Body); err != nil && !errors.Is(err, context.Canceled) {
-		slog.Debug("proxy stream copy failed", "error", err)
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		if !errors.Is(err, context.Canceled) {
+			slog.Debug("proxy stream copy failed", "error", err)
+		}
+		// 已写响应，不能再回退。仅在调用者需要确认写回时报告失败。
+		return opts.AllowFallback
 	}
 	return true
 }

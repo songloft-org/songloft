@@ -10,6 +10,14 @@
 
 ## 条目
 
+### COVER-003：远程封面回退前保留响应写入权
+
+- 范围：songloft-org/songloft#658，基线 `3c4e67b`。旧实现遇到连接拒绝或 404 时没有调用提供者，还会把 200 HTML 页面当成图片返回。
+- 复核时，空分块响应和伪装成图片的 HTML 仍能绕过类型检查。写响应头前检查状态和前 512 字节。只有原站明确返回 404 或 410 且替代图片传输成功时才替换远程歌曲的旧地址，写入时再次检查原地址和手动覆盖状态。
+- 回读数据库发现 sqlc 混用匿名参数和命名参数导致更新未命中。统一使用命名参数后，连续两次请求只搜索一次，并发修改的封面保持不变。
+- 同次复核中，`URL.Query()` 丢弃编码错误的插件筛选参数，返回了两个插件的 ID。三个歌曲列表接口改用 `url.ParseQuery`，`TestSongPluginEntryPathFilter` 验证错误编码返回 400。
+- Seen 1× (2026-12-29)。本地 `TestSongCoverProviderFallback` 已验证。
+
 ### 实时转码流也要写缓存且不能被客户端断开取消
 
 - 范围：本地/已缓存歌曲的 `/songs/{id}/play?format=mp3&quality=...` 与阻塞转码。基线 songloft-org/songloft `7a58a96` 的工作树：普通 GET 命中 `tryLiveTranscodeStream` 时只 pipe 不落盘，每次播放都重新 ffmpeg；生产 `GET /songs/{id}/play?format=mp3&quality=320` 反复 17–30 秒且缓存目录永远不生成 `.tc.*.mp3`，而 HEAD/prefetch 走阻塞 `GetOrTranscode` 才能落盘；阻塞任务又随调用者 ctx/切歌取消而被杀（日志 `ffmpeg exit: signal: killed` / `context canceled`）。

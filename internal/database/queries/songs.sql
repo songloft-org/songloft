@@ -55,6 +55,11 @@ UPDATE songs SET lyric = ?, lyric_source = ?, lyric_remote_url = ? WHERE id = ?;
 -- name: UpdateSongCoverURL :execrows
 UPDATE songs SET cover_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;
 
+-- name: ReplaceMissingRemoteCover :exec
+UPDATE songs SET cover_url = sqlc.arg(new_url), updated_at = CURRENT_TIMESTAMP
+WHERE id = sqlc.arg(id) AND type = 'remote' AND cover_url = sqlc.arg(old_url)
+  AND cover_path = '' AND (metadata_override_mask & CAST(sqlc.arg(picture_mask) AS INTEGER)) = 0;
+
 -- name: UpdateSongRating :execrows
 UPDATE songs SET rating = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;
 

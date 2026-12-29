@@ -10,6 +10,14 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### COVER-003 — Validate remote covers before committing the response
+
+- Scope covers songloft-org/songloft#658 at `3c4e67b`. Connection refusal and 404 responses skipped the provider, and HTTP 200 HTML reached clients as artwork.
+- Empty chunked bodies and HTML labeled as images passed the original media type check. Inspect the status and the first 512 bytes before forwarding headers. Replace a remote song’s existing URL only after an actual upstream 404 or 410 and successful transfer of the replacement. Check the old URL and manual override again at write time.
+- Reading the row back exposed a missed update when sqlc mixed anonymous and named parameters. With all parameters named, two requests trigger one search and concurrent edits survive.
+- During the same review, `URL.Query()` dropped a malformed plugin filter and returned IDs from both plugins. All three song list endpoints now use `url.ParseQuery`. `TestSongPluginEntryPathFilter` verifies HTTP 400 for malformed encoding.
+- Seen 1× (2026-12-29). Verified locally with `TestSongCoverProviderFallback`.
+
 ### Live transcode streams must persist cache and survive client disconnects
 
 - Scope: local/cached `/songs/{id}/play?format=mp3&quality=...` and blocking transcodes. In a worktree based on songloft-org/songloft `7a58a96`, a plain GET hitting `tryLiveTranscodeStream` only piped audio and never wrote cache, so each play re-ran ffmpeg; production `GET /songs/{id}/play?format=mp3&quality=320` repeatedly took 17–30s and never produced `.tc.*.mp3`, while HEAD/prefetch through blocking `GetOrTranscode` did persist. Blocking jobs were also killed by caller ctx/song-switch cancellation (logs `ffmpeg exit: signal: killed` / `context canceled`).

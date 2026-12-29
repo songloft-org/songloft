@@ -2293,3 +2293,56 @@ func TestColdRemoteMislabeledMP3Head(t *testing.T) {
 		t.Fatalf("HEAD %d %v GET %d %d bytes", head.Code, head.Header(), get.Code, get.Body.Len())
 	}
 }
+
+func TestSongPluginEntryPathFilter(t *testing.T) {
+	repo := newTestSongRepo(t)
+	h := NewSongHandler(services.NewSongService(repo, nil, nil, nil, nil, nil), nil, nil, nil, nil, nil)
+	want := seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "target", PluginEntryPath: "gone_a"})
+	seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "other", PluginEntryPath: "goneXa"})
+	seedSong(t, repo, &models.Song{Type: models.TypeRadio, Title: "radio", PluginEntryPath: "gone_a"})
+	for path, handler := range map[string]http.HandlerFunc{"/songs": h.ListSongs, "/songs/ids": h.ListSongIDs, "/songs/random": h.ListRandomSongs} {
+		t.Run(path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			handler(w, httptest.NewRequest("GET", path+"?type=remote&plugin_entry_path=gone_a", nil))
+			var result struct {
+				Total int
+				IDs   []int64
+				Songs []models.Song
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			for _, song := range result.Songs {
+				result.IDs = append(result.IDs, song.ID)
+			}
+			if w.Code != 200 || result.Total != 1 || !slices.Equal(result.IDs, []int64{want}) {
+				t.Fatalf("status=%d total=%d ids=%v", w.Code, result.Total, result.IDs)
+			}
+			for _, query := range []string{"plugin_entry_path=", "plugin_entry_path=a&plugin_entry_path=b", "type=remote&plugin_entry_path=one%ZZ", "type=remote&plugin_entry_path=one;", "type=remote%ZZ&plugin_entry_path=gone_a"} {
+				w = httptest.NewRecorder()
+				handler(w, httptest.NewRequest("GET", path+"?"+query, nil))
+				if w.Code != 400 {
+					t.Errorf("%s returned %d", query, w.Code)
+				}
+			}
+		})
+	}
+
+	// 模拟用户核对后将查询结果提交给已有批量删除接口。
+	ids := httptest.NewRecorder()
+	h.ListSongIDs(ids, httptest.NewRequest("GET", "/songs/ids?type=remote&plugin_entry_path=gone_a", nil))
+	var selected models.BatchDeleteSongsRequest
+	if err := json.Unmarshal(ids.Body.Bytes(), &selected); err != nil || !slices.Equal(selected.IDs, []int64{want}) {
+		t.Fatalf("selection=%v err=%v", selected, err)
+	}
+	body, err := json.Marshal(selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := httptest.NewRecorder()
+	h.BatchDeleteSongs(deleted, httptest.NewRequest("POST", "/songs/batch-delete", bytes.NewReader(body)))
+	remaining, err := repo.ListIDs(t.Context(), nil)
+	if err != nil || deleted.Code != 200 || len(remaining) != 2 || slices.Contains(remaining, want) {
+		t.Fatalf("status=%d remaining=%v err=%v", deleted.Code, remaining, err)
+	}
+}

@@ -96,6 +96,13 @@ func (r *SongRepository) UpdateLyrics(ctx context.Context, id int64, lyric, lyri
 	return nil
 }
 
+// ReplaceMissingRemoteCover 仅替换仍指向原地址且未经手动编辑的远程封面。
+func (r *SongRepository) ReplaceMissingRemoteCover(ctx context.Context, id int64, oldURL, newURL string) error {
+	return r.queries.ReplaceMissingRemoteCover(ctx, sqlc.ReplaceMissingRemoteCoverParams{
+		ID: id, OldUrl: oldURL, NewUrl: newURL, PictureMask: int64(models.MetadataOverridePicture),
+	})
+}
+
 // UpdateCoverURL 更新封面 URL，找不到返回 ErrNotFound。
 func (r *SongRepository) UpdateCoverURL(ctx context.Context, id int64, coverURL string) error {
 	rows, err := r.queries.UpdateSongCoverURL(ctx, sqlc.UpdateSongCoverURLParams{
@@ -891,6 +898,9 @@ func keywordTermCondition(term string) sq.Sqlizer {
 }
 
 func applySongFilter(sb sq.SelectBuilder, filter *SongFilter) sq.SelectBuilder {
+	if filter.PluginEntryPath != "" {
+		sb = sb.Where(sq.Eq{"plugin_entry_path": filter.PluginEntryPath})
+	}
 	if filter.Type != "" {
 		sb = applySongTypeFilter(sb, "type", filter.Type)
 	}

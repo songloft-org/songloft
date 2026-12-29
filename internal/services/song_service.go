@@ -49,6 +49,7 @@ type SongRepository interface {
 	UpsertRemote(ctx context.Context, song *models.Song) error
 	UpdateLyrics(ctx context.Context, id int64, lyric, lyricSource, lyricRemoteURL string) error
 	UpdateCoverURL(ctx context.Context, id int64, coverURL string) error
+	ReplaceMissingRemoteCover(ctx context.Context, id int64, oldURL, newURL string) error
 	UpdateDuration(ctx context.Context, id int64, duration float64) error
 	UpdateSource(ctx context.Context, id int64, pluginEntryPath, sourceData string) error
 	UpdateRating(ctx context.Context, id int64, rating int) error
@@ -1729,6 +1730,11 @@ func (s *SongService) SyncSidecarLyric(ctx context.Context, id int64, lyricPaylo
 // 由 SourceOrchestrator 在 Fetch 成功后内联调用。
 func (s *SongService) UpdateSongDuration(ctx context.Context, id int64, duration float64) error {
 	return s.songs.UpdateDuration(ctx, id, duration)
+}
+
+// ReplaceMissingRemoteCover 保存已验证的替代封面，不触发本地下载和标签写入。
+func (s *SongService) ReplaceMissingRemoteCover(ctx context.Context, id int64, oldURL, newURL string) error {
+	return s.songs.ReplaceMissingRemoteCover(ctx, id, oldURL, newURL)
 }
 
 // UpdateCoverURL 按 song ID 更新封面 URL。

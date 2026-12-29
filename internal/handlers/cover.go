@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -112,12 +113,57 @@ func isLocalCoverEndpoint(r *http.Request, resolver *services.InternalURLResolve
 	return strings.EqualFold(strings.TrimSuffix(target.Host, defaultPort), strings.TrimSuffix(r.Host, defaultPort))
 }
 
+func acceptCoverResponse(resp *http.Response) bool {
+	// 封面代理只发起无条件 GET，304 没有可用于验证或回写的图片。
+	if resp.StatusCode != http.StatusOK || resp.ContentLength == 0 {
+		return false
+	}
+	reader := bufio.NewReader(resp.Body)
+	prefix, err := reader.Peek(512)
+	if len(prefix) == 0 || (err != nil && err != io.EOF) {
+		return false
+	}
+	detected := http.DetectContentType(prefix)
+	if !strings.HasPrefix(detected, "image/") {
+		// net/http 尚未识别 AVIF、HEIF 的文件类型标记。
+		if len(prefix) < 12 || string(prefix[4:8]) != "ftyp" {
+			return false
+		}
+		switch string(prefix[8:12]) {
+		case "avif", "avis":
+			detected = "image/avif"
+		case "heic", "heix", "hevc", "hevx":
+			detected = "image/heic"
+		case "mif1", "msf1":
+			detected = "image/heif"
+		default:
+			return false
+		}
+	}
+	resp.Header.Set("Content-Type", detected)
+	resp.Body = io.NopCloser(reader) // tryServeRemoteResource 已 defer 关闭原始响应体。
+	return true
+}
+
 func proxyRemoteCover(w http.ResponseWriter, r *http.Request, resolver *services.InternalURLResolver, rawURL string, allowFallback bool) bool {
+	served, _ := tryRemoteCover(w, r, resolver, rawURL, allowFallback)
+	return served
+}
+
+type coverFetchFailure int
+
+const (
+	coverUnavailable coverFetchFailure = iota
+	coverBusy
+	coverMissing
+)
+
+func tryRemoteCover(w http.ResponseWriter, r *http.Request, resolver *services.InternalURLResolver, rawURL string, allowFallback bool) (served bool, failure coverFetchFailure) {
 	if referencesLocalCover(r, resolver, rawURL) {
 		if !allowFallback {
 			respondError(w, http.StatusNotFound, "封面不存在", nil)
 		}
-		return false
+		return false, coverUnavailable
 	}
 	resolvedURL := resolver.Resolve(rawURL)
 	key := sha256.Sum256([]byte(resolvedURL + "\x00" + r.Header.Get("Accept") + "\x00" + httputil.GetGlobalProxy()))
@@ -125,7 +171,7 @@ func proxyRemoteCover(w http.ResponseWriter, r *http.Request, resolver *services
 		if !allowFallback {
 			respondError(w, status, "cover fetch failed", nil)
 		}
-		return false
+		return false, coverUnavailable
 	}
 	// Do not queue a fetch while holding an outer cover request open. A proxy
 	// alias we cannot recognize can otherwise make requests wait on one another.
@@ -136,16 +182,24 @@ func proxyRemoteCover(w http.ResponseWriter, r *http.Request, resolver *services
 		if !allowFallback {
 			respondError(w, http.StatusServiceUnavailable, "封面请求繁忙", nil)
 		}
-		return false
+		return false, coverBusy
 	}
-	return tryServeRemoteResource(w, requestWithoutCoverRange(r), resolvedURL, RemoteResourceOptions{
+	served = tryServeRemoteResource(w, requestWithoutCoverRange(r), resolvedURL, RemoteResourceOptions{
 		AllowFallback: allowFallback,
-		Timeout:       songCoverProxyTimeout,
-		ErrorStatus:   http.StatusNotFound,
-		ErrorMessage:  "cover fetch failed",
-		RejectURL:     func(target *url.URL) bool { return isLocalCoverEndpoint(r, resolver, target) },
-		OnFailure:     func(status int) { remoteCoverFailures.remember(key, status, time.Now()) },
+		AcceptResponse: func(resp *http.Response) bool {
+			// 只将原站实际返回的缺失状态作为写回依据。缓存的 404 也可能来自连接失败。
+			if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+				failure = coverMissing
+			}
+			return acceptCoverResponse(resp)
+		},
+		Timeout:      songCoverProxyTimeout,
+		ErrorStatus:  http.StatusNotFound,
+		ErrorMessage: "cover fetch failed",
+		RejectURL:    func(target *url.URL) bool { return isLocalCoverEndpoint(r, resolver, target) },
+		OnFailure:    func(status int) { remoteCoverFailures.remember(key, status, time.Now()) },
 	})
+	return served, failure
 }
 
 func coverThumbWorkers() int {

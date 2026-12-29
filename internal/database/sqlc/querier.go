@@ -117,6 +117,7 @@ type Querier interface {
 	MaxPositionInPlaylist(ctx context.Context, playlistID int64) (int64, error)
 	RecordPlay(ctx context.Context, arg RecordPlayParams) error
 	RemoveSongFromPlaylist(ctx context.Context, arg RemoveSongFromPlaylistParams) (int64, error)
+	ReplaceMissingRemoteCover(ctx context.Context, arg ReplaceMissingRemoteCoverParams) error
 	ResetFailedFingerprintAttempts(ctx context.Context) error
 	RevokePersonalToken(ctx context.Context, arg RevokePersonalTokenParams) (int64, error)
 	RevokeToken(ctx context.Context, arg RevokeTokenParams) (int64, error)

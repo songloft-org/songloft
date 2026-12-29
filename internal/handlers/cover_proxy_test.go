@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"net"
@@ -18,7 +19,17 @@ import (
 	"songloft/internal/services"
 )
 
+func fixtureCoverPNG(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(writeTestPNG(t, 2, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func TestSongCoverRejectsLocalCoverTargets(t *testing.T) {
+	artwork := fixtureCoverPNG(t)
 	var coverCalls atomic.Int32
 	// This origin returns fixture data. It never calls a Songloft handler recursively.
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +39,7 @@ func TestSongCoverRejectsLocalCoverTargets(t *testing.T) {
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/v1/jsplugin/fixture/") && r.URL.Query().Get("access_token") == "fixture" {
 			w.Header().Set("Content-Type", "image/png")
-			fmt.Fprint(w, "plugin image")
+			fmt.Fprint(w, artwork)
 			return
 		}
 		coverCalls.Add(1)
@@ -65,7 +76,7 @@ func TestSongCoverRejectsLocalCoverTargets(t *testing.T) {
 			if w.Code != tc.status {
 				t.Errorf("status=%d, want %d: %s", w.Code, tc.status, w.Body.String())
 			}
-			if tc.status == http.StatusOK && w.Body.String() != "plugin image" {
+			if tc.status == http.StatusOK && w.Body.String() != artwork {
 				t.Errorf("plugin image body = %q", w.Body.String())
 			}
 		})
@@ -76,12 +87,13 @@ func TestSongCoverRejectsLocalCoverTargets(t *testing.T) {
 }
 
 func TestRemoteCoverCachesRepeatedFailureByURL(t *testing.T) {
+	artwork := fixtureCoverPNG(t)
 	var requests atomic.Int32
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		if r.URL.Query().Get("variant") == "good" {
 			w.Header().Set("Content-Type", "image/png")
-			fmt.Fprint(w, "cover image")
+			fmt.Fprint(w, artwork)
 			return
 		}
 		http.NotFound(w, r)
@@ -103,7 +115,7 @@ func TestRemoteCoverCachesRepeatedFailureByURL(t *testing.T) {
 		t.Fatalf("cached failure should leave the fallback response unwritten: %s", w.Body.String())
 	}
 	proxyRemoteCover(w, httptest.NewRequest(http.MethodGet, "/", nil), nil, origin.URL+"/image.png?variant=good", false)
-	if w.Code != http.StatusOK || w.Body.String() != "cover image" || requests.Load() != 2 {
+	if w.Code != http.StatusOK || w.Body.String() != artwork || requests.Load() != 2 {
 		t.Fatalf("other URL variant: %d %q, requests=%d", w.Code, w.Body.String(), requests.Load())
 	}
 }
@@ -193,5 +205,146 @@ func TestRemoteCoverDoesNotWaitForAFreeSlot(t *testing.T) {
 		} else if w.Code != http.StatusServiceUnavailable {
 			t.Fatalf("busy status = %d", w.Code)
 		}
+	}
+}
+
+type fixtureCoverSearcher struct {
+	onSearch func()
+	url      string
+	calls    int
+}
+
+func (s *fixtureCoverSearcher) SearchCover(_ context.Context, _, _, _, _, _ string) (string, error) {
+	s.calls++
+	if s.onSearch != nil {
+		s.onSearch()
+	}
+	return s.url, nil
+}
+
+func TestSongCoverProviderFallback(t *testing.T) {
+	artwork := fixtureCoverPNG(t)
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/image":
+			w.Header().Set("Content-Type", "image/png")
+			fmt.Fprint(w, artwork)
+		case "/binary":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			fmt.Fprint(w, artwork)
+		case "/empty":
+			w.Header().Set("Content-Type", "image/png")
+			w.(http.Flusher).Flush()
+		case "/wrong":
+			w.Header().Set("Content-Type", "image/png")
+			fmt.Fprint(w, "<html>frontend</html>")
+		case "/gone":
+			w.WriteHeader(http.StatusGone)
+		case "/html":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, "<html>frontend</html>")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer origin.Close()
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	for _, tc := range []struct {
+		name, stored, provider string
+		manual                 bool
+		status, calls          int
+	}{
+		{"empty", origin.URL + "/empty", "/image", false, 200, 1},
+		{"wrong", origin.URL + "/wrong", "/image", false, 200, 1},
+		{"gone", origin.URL + "/gone", "/image", false, 200, 1},
+		{"html", origin.URL + "/html", "/image", false, 200, 1},
+		{"offline", closed.URL, "/image", false, 200, 1},
+		{"missing", origin.URL + "/missing", "/image", false, 200, 1},
+		{"binary", origin.URL + "/binary", "/html", false, 200, 0},
+		{"working", origin.URL + "/image", "/html", false, 200, 0},
+		{"edited", origin.URL + "/missing-edited", "/image", false, 200, 1},
+		{"changed", origin.URL + "/missing-changed", "/image", false, 200, 1},
+		{"manual", origin.URL + "/missing-manual", "/image", true, 404, 0},
+		{"invalid provider", origin.URL + "/missing-invalid", "/html", false, 404, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newTestSongRepo(t)
+			h := NewSongHandler(services.NewSongService(repo, nil, nil, nil, nil, nil), nil, nil, nil, nil, nil)
+			search := &fixtureCoverSearcher{url: origin.URL + tc.provider}
+			h.SetCoverSearcher(search)
+			song := &models.Song{Type: models.TypeRemote, Title: tc.name, CoverURL: tc.stored, PluginEntryPath: "removed"}
+			id := seedSong(t, repo, song)
+			expected := tc.stored
+			switch tc.name {
+			case "edited":
+				search.onSearch = func() {
+					if err := repo.MarkMetadataOverrides(t.Context(), id, models.MetadataOverridePicture, 1); err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "changed":
+				expected = origin.URL + "/changed"
+				search.onSearch = func() {
+					if err := repo.UpdateCoverURL(t.Context(), id, expected); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if tc.manual {
+				if err := repo.MarkMetadataOverrides(t.Context(), id, models.MetadataOverridePicture, 1); err != nil {
+					t.Fatal(err)
+				}
+			}
+			w := httptest.NewRecorder()
+			h.GetSongCover(w, newRouteRequest(http.MethodGet, "/songs/cover", nil, map[string]string{"id": strconv.FormatInt(id, 10)}))
+			if w.Code != tc.status || search.calls != tc.calls || (tc.status == 200 && (w.Body.String() != artwork || w.Header().Get("Content-Type") != "image/png")) {
+				t.Fatalf("status=%d calls=%d body=%q", w.Code, search.calls, w.Body.String())
+			}
+
+			current, err := repo.GetByID(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "missing" || tc.name == "gone" {
+				expected = search.url
+				again := httptest.NewRecorder()
+				h.GetSongCover(again, newRouteRequest(http.MethodGet, "/songs/cover", nil, map[string]string{"id": strconv.FormatInt(id, 10)}))
+				if again.Body.String() != artwork || search.calls != 1 {
+					t.Errorf("repeat request calls=%d", search.calls)
+				}
+			}
+			if current.CoverURL != expected {
+				t.Errorf("stored=%q want=%q", current.CoverURL, expected)
+			}
+		})
+	}
+}
+
+func TestSongCoverIncompleteProviderDoesNotReplaceURL(t *testing.T) {
+	artwork := fixtureCoverPNG(t) + strings.Repeat("x", 1024)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/missing" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Length", strconv.Itoa(len(artwork)+100))
+		fmt.Fprint(w, artwork)
+	}))
+	defer up.Close()
+	repo := newTestSongRepo(t)
+	h := NewSongHandler(services.NewSongService(repo, nil, nil, nil, nil, nil), nil, nil, nil, nil, nil)
+	h.SetCoverSearcher(&fixtureCoverSearcher{url: up.URL + "/partial"})
+	original := up.URL + "/missing"
+	id := seedSong(t, repo, &models.Song{Type: models.TypeRemote, Title: "partial", CoverURL: original})
+	w := httptest.NewRecorder()
+	h.GetSongCover(w, newRouteRequest(http.MethodGet, "/songs/cover", nil, map[string]string{"id": strconv.FormatInt(id, 10)}))
+	current, err := repo.GetByID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Body.String() != artwork || current.CoverURL != original {
+		t.Fatalf("body length=%d stored=%q", w.Body.Len(), current.CoverURL)
 	}
 }
