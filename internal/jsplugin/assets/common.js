@@ -826,6 +826,16 @@
             return invokeHost('plugin', 'openUrl', { url: url }).then(function() {});
         },
         saveFile: savePluginFile,
+        setNowPlaying: function(info) { return invokeHost('plugin', 'setNowPlaying', info).then(function() {}); },
+        clearNowPlaying: function() { return invokeHost('plugin', 'clearNowPlaying').then(function() {}); },
+        onMediaAction: function(handler) {
+            function receive(e) {
+                if (e.source && e.source !== window && e.source !== window.parent) return;
+                if (e.data && e.data.type === 'songloft-media-action') handler(e.data.action);
+            }
+            window.addEventListener('message', receive);
+            return function() { window.removeEventListener('message', receive); };
+        },
         readClipboard: readPluginClipboard
     };
 

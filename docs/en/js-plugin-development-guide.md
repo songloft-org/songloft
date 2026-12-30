@@ -1385,6 +1385,35 @@ Native Lynx plugins import `host` from `@songloft/lynx-plugin-sdk` and check `da
 
 The file limit is 8 MiB. Pass a single filename of up to 80 UTF-16 code units as the proposed name. The system dialog lets the user choose the location, such as Downloads on Android or a folder in Files on iOS. The promise resolves to `true` after saving, resolves to `false` on cancellation, and rejects on download or save errors.
 
+#### System media controls
+
+HTML and Lynx plugins in the Lynx client can use `plugin.nowPlaying` for system media controls. HTML plugins use `SongloftPlugin.host` or `@songloft/client-sdk`. Lynx plugins import `host` from `@songloft/lynx-plugin-sdk`. Check capabilities first. Older hosts and browsers without Media Session may lack support.
+
+Send a full snapshot with `setNowPlaying`. Supply `title` and `playing`, plus optional `artist`, `album`, HTTPS `coverUrl`, `duration` and `position`. Times are in seconds and may be fractional. Omit duration for live streams. Artwork and buttons vary by system. The plugin controls playback and reports changes after switching tracks, pausing, resuming or seeking. Requests fail while the main player is playing or another plugin owns the session. Main playback reclaims control. Unsubscribe and clear the session on stop or exit.
+
+```js
+async function connectMedia(host, player) {
+  if (!(await host.getInfo()).capabilities.includes('plugin.nowPlaying')) return
+  const report = () => host.setNowPlaying({
+    title: player.title, artist: player.artist, playing: !player.paused,
+    duration: Number.isFinite(player.duration) ? player.duration : 0,
+    position: player.currentTime,
+  })
+  await report()
+  const off = host.onMediaAction(async event => {
+    switch (event.action) {
+      case 'play': await player.play(); break
+      case 'pause': player.pause(); break
+      case 'previous': await player.previous(); break
+      case 'next': await player.next(); break
+      case 'seek': player.currentTime = event.position; break
+    }
+    await report()
+  })
+  return { report, disconnect() { off(); return host.clearNowPlaying() } }
+}
+```
+
 #### Pasting clipboard text
 
 HTML plugins running in Flutter and Lynx on Android or iOS can fill an input with `host.readClipboard()`. Check for the `plugin.readClipboard` capability when the page loads, then call the method directly from the tap handler. The host asks the user to paste into the current plugin, and the operating system may also request permission. An empty clipboard, unavailable text, cancellation, or denied permission resolves to `null`. Older clients can use the input field's long-press paste menu, and browsers can use their own clipboard API.

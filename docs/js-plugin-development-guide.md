@@ -1383,6 +1383,35 @@ HTML 插件通过 `host.getInfo()` 检查能力。支持绝对或相对于当前
 
 文件上限为 8 MiB。传入单个文件名（最多 80 个 UTF-16 代码单元），作为系统保存对话框的建议名称。用户在对话框选择保存位置，例如 Android 的「下载」或 iOS「文件」中的目录。保存成功返回 `true`，取消返回 `false`，下载或保存失败时 Promise 拒绝。
 
+#### 系统媒体控制
+
+Lynx 客户端的 HTML 和 Lynx 插件可以通过 `plugin.nowPlaying` 接入系统媒体控制。HTML 插件使用 `SongloftPlugin.host` 或 `@songloft/client-sdk`，Lynx 插件从 `@songloft/lynx-plugin-sdk` 导入 `host`。先检查能力，旧宿主或缺少 Media Session 的浏览器可能无法使用。
+
+`setNowPlaying` 上报完整状态。必填 `title` 和 `playing`，可选 `artist`、`album`、HTTPS `coverUrl`、`duration` 和 `position`。时间单位为秒，可用小数。直播可省略时长。封面和可用按键取决于系统。插件负责播放，在切歌、暂停、恢复和跳转后重新上报。主播放器播放中或另一插件占用时请求会失败。主播放器开始播放时收回控制。停止或退出时取消订阅并清除会话。
+
+```js
+async function connectMedia(host, player) {
+  if (!(await host.getInfo()).capabilities.includes('plugin.nowPlaying')) return
+  const report = () => host.setNowPlaying({
+    title: player.title, artist: player.artist, playing: !player.paused,
+    duration: Number.isFinite(player.duration) ? player.duration : 0,
+    position: player.currentTime,
+  })
+  await report()
+  const off = host.onMediaAction(async event => {
+    switch (event.action) {
+      case 'play': await player.play(); break
+      case 'pause': player.pause(); break
+      case 'previous': await player.previous(); break
+      case 'next': await player.next(); break
+      case 'seek': player.currentTime = event.position; break
+    }
+    await report()
+  })
+  return { report, disconnect() { off(); return host.clearNowPlaying() } }
+}
+```
+
 #### 从剪贴板粘贴文本
 
 Flutter 和 Lynx 的 Android/iOS HTML 插件可以用 `host.readClipboard()` 将剪贴板文本填入输入框。页面初始化时检查 `plugin.readClipboard` 能力，在点击回调中直接请求读取。宿主会询问是否将文字粘贴到当前插件，系统也可能请求授权。剪贴板为空、没有可用文本、取消或权限被拒绝时，返回 `null`。旧客户端可继续使用输入框的长按粘贴，浏览器可使用自身的剪贴板 API。
