@@ -69,7 +69,7 @@ Songloft 支持通过 `.songloft-theme` 主题包自定义应用的配色、圆�
 
 #### seedColor 的工作原理
 
-Songloft 使用 Flutter 的 `ColorScheme.fromSeed()` 方法，从 seedColor 自动推导出约 30 个语义化颜色角色（primary、secondary、tertiary、error 等）。你只需选择一个你喜欢的主色调，Material 3 算法会确保所有派生颜色的对比度和和谐性。
+主题包使用 seedColor 指定种子色，由客户端生成主色、辅助色和错误色等语义颜色。
 
 ::: tip 亮色和暗色的 seedColor 可以不同
 亮色模式下通常使用更饱和、更深的种子色；暗色模式下使用更亮的种子色，以获得更好的视觉效果。参考 Neon Night 主题：亮色 `#6750A4`，暗色 `#D0BCFF`。

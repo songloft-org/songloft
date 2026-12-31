@@ -5,11 +5,11 @@ import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../../internal/jsplugin/assets/common.js', import.meta.url), 'utf8');
 
-function page(platform, fetchRequest = fetch, handleFlutter = () => ({ ok: true, data: 12 }), activation = {}) {
+function page(platform, fetchRequest = fetch, handleHost = () => ({ ok: true, data: 12 }), activation = {}) {
   const handlers = new Map(), timers = new Map(), sent = [];
   const element = { setAttribute() {}, getAttribute() { return 'light'; }, removeAttribute() {},
     classList: { add() {}, remove() {} }, style: { setProperty() {}, removeProperty() {} } };
-  const window = { location: { search: platform === 'iframe' || platform === 'flutter' ? '' : '?songloft_host=lynx', pathname: '/', origin: 'https://example.com', href: 'https://example.com/' },
+  const window = { location: { search: platform === 'iframe' ? '' : '?songloft_host=lynx', pathname: '/', origin: 'https://example.com', href: 'https://example.com/' },
     addEventListener: (name, fn) => handlers.set(name, fn) };
   window.parent = window;
   const send = json => sent.push(JSON.parse(json));
@@ -17,8 +17,12 @@ function page(platform, fetchRequest = fetch, handleFlutter = () => ({ ok: true,
   if (platform === 'harmony') window.LynxJSBridge = { onMessageReceived: send };
   if (platform === 'ios') window.webkit = { messageHandlers: { nativeApp: { postMessage: send } } };
   if (platform === 'iframe') window.parent = { postMessage: message => sent.push(message) };
-  if (platform === 'flutter') window.flutter_inappwebview = { callHandler: async (name, request) => {
-    assert.equal(name, 'songloftHost'); sent.push(request); return handleFlutter(request);
+  if (platform === "auto") window.LynxWebViewBridge = { onMessageReceived(json) {
+    const { id, type, ns, method, params } = JSON.parse(json);
+    if (type !== "songloft-host-call") return;
+    const request = { ns, method, params };
+    sent.push(request);
+    queueMicrotask(() => handlers.get("message")({ source: window, data: { type: "songloft-host-reply", id, ...handleHost(request) } }));
   } };
   runInNewContext(source, { window,
     document: { get baseURI() { return window.location.href; }, documentElement: element, readyState: 'complete', dispatchEvent() {}, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} },
@@ -86,21 +90,15 @@ for (const platform of ['android', 'ios', 'harmony', 'iframe']) {
   });
 }
 
-test('Flutter callHandler transport continues to unwrap the existing envelope', async () => {
-  const p = page('flutter');
-  assert.equal(await p.api.player.getState(), 12);
-  assert.equal(p.sent[0].ns, 'player');
-});
-
 test('clipboard reads require a page gesture and return only text from the native host', async () => {
   const activation = { isActive: false };
   let reply = { ok: true, data: ' https://example.com/share\n' };
-  const p = page('flutter', fetch, () => reply, activation);
+  const p = page('auto', fetch, () => reply, activation);
   assert.equal(await p.api.host.readClipboard(), null);
   assert.equal(p.sent.length, 0);
   activation.isActive = true;
   assert.equal(await p.api.host.readClipboard(), reply.data);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.sent[0])), { ns: 'plugin', method: 'readClipboard', params: null });
+  assert.equal(p.sent[0].params.documentToken, p.clipboardDocumentToken());
   for (reply of [{ ok: true, data: '' }, { ok: true, data: { text: 'clipboard' } }, { ok: false, error: 'unavailable' }]) {
     assert.equal(await p.api.host.readClipboard(), null);
   }
@@ -125,7 +123,7 @@ test('Lynx clipboard requests identify the sending document', async () => {
 });
 
 test('older WebViews accept only an in-progress trusted click for clipboard reads', async () => {
-  const p = page('flutter', fetch, () => ({ ok: true, data: 'fixture text' }), null);
+  const p = page('auto', fetch, () => ({ ok: true, data: 'fixture text' }), null);
   const click = { isTrusted: false, eventPhase: 2 };
   p.click(click);
   assert.equal(await p.api.host.readClipboard(), null);
@@ -144,7 +142,7 @@ test('plugin file saving fetches in the plugin page and reports the system picke
     ['https://images.example.com/cover', 'https://images.example.com', false, undefined],
     ['./api/cover?access_token=signed', 'https://example.com', true, undefined],
   ]) {
-    const p = page('flutter', async (url, options) => {
+    const p = page('auto', async (url, options) => {
       assert.equal(new URL(url).origin, origin);
       assert.equal(options.credentials, 'same-origin');
       assert.equal(options.headers?.Authorization, authorization);
@@ -164,7 +162,7 @@ test('plugin file saving fetches in the plugin page and reports the system picke
 
 test('plugin file saving stops before export on unsupported hosts, HTTP errors and oversized streams', async () => {
   let requests = 0;
-  const unsupported = page('flutter', () => { requests++; });
+  const unsupported = page('auto', () => { requests++; });
   await assert.rejects(unsupported.api.host.saveFile('./cover', 'cover.png'), /unavailable/);
   await assert.rejects(unsupported.api.host.saveFile('file:///cover.png', 'cover.png'), /invalid download URL/);
   await assert.rejects(unsupported.api.host.saveFile('./cover', '../cover.png'), /invalid download filename/);
@@ -177,24 +175,17 @@ test('plugin file saving stops before export on unsupported hosts, HTTP errors a
   } });
   for (const [response, error] of [[new Response('', { status: 403 }), /HTTP 403/],
     [new Response(oversized), /exceeds 8 MiB/]]) {
-    const p = page('flutter', async () => response,
+    const p = page('auto', async () => response,
       () => ({ ok: true, data: { capabilities: ['plugin.saveFile'] } }));
     await assert.rejects(p.api.host.saveFile('./cover', 'cover.png'), error);
     assert.equal(p.sent.length, 1);
   }
 });
 
-test('player UI wrappers send parameterless calls through Flutter and acknowledge Lynx replies', async () => {
-  const flutter = page('flutter');
+test('player UI wrappers send parameterless calls and acknowledge Lynx replies', async () => {
   const lynx = page('iframe');
 
   for (const method of ['openPlayer', 'openQueue']) {
-    assert.equal(await flutter.api.player[method](), undefined);
-    const request = flutter.sent.at(-1);
-    assert.equal(request.ns, 'player');
-    assert.equal(request.method, method);
-    assert.equal(request.params, null);
-
     const opened = lynx.api.player[method]();
     const pending = lynx.sent.at(-1);
     assert.equal(pending.ns, 'player');

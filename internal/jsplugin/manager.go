@@ -48,7 +48,7 @@ type Manager struct {
 	pluginsDir        string   // data/jsplugins/
 	pluginsDataDir    string   // data/jsplugins_data/
 	basePath          string   // URL 基础路径，用于反向代理子路径部署
-	webCoreFS         fs.FS    // 完整版内嵌的 Lynx Web 运行时，供 Flutter WebView 回退使用
+	webCoreFS         fs.FS    // 完整版内嵌的 Lynx Web 运行时，供 WebView 回退使用
 	router            chi.Router
 	db                database.DB                 // 数据库访问
 	authService       *services.AuthService       // 用于生成插件 JWT Token

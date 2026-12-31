@@ -133,7 +133,7 @@ docker compose ps
 
 ## 6. 下载 Bundle 本地版
 
-1. 告诉 AI 你用的是 Windows 还是 Mac、芯片架构是什么。让它从后端正式 Release 的 **Assets** 列出当前实际可用的 Flutter Bundle 或 Lynx Bundle，确认包名中有 `bundled`。存在发布方提供的校验值时，下载后先校验。 [Bundle 说明](./bundle-mode.md) · [后端正式 Release](https://github.com/songloft-org/songloft/releases/latest)
+1. 告诉 AI 你用的是 Windows 还是 Mac、芯片架构是什么。让它从后端正式 Release 的 **Assets** 列出当前实际可用的 Lynx Bundle，确认包名中有 `bundled`。存在发布方提供的校验值时，下载后先校验。 [Bundle 说明](./bundle-mode.md) · [后端正式 Release](https://github.com/songloft-org/songloft/releases/latest)
 2. 下载安装包，按它的格式打开安装器或解压。系统要求确认时自己处理，遇到拦截先请 AI 查核发布说明、签名和校验值。
 3. 打开 Songloft，在登录页或设置里切换「本地模式」，从目录选择器选自己的音乐文件夹。Bundle 自己启动内置服务并登录，跟着界面扫描，在应用里播放一首歌。已有 Songloft 服务器时，想用这个应用连接它，可切换到远程模式，再填服务地址。
 
@@ -161,7 +161,7 @@ docker compose ps
 
 先问自己需要什么。你可以对 AI 说「看看歌词插件」「我想听电台」「我手上有一个第三方插件源」或「先跳过」。
 
-1. **官方商店**：在 Lynx Web 进入「设置 → 导航与插件」，点右上角「⋯ → 商店」。在插件商店选官方源，搜索插件名，点击候选查看详情。Flutter 的对应入口通常叫「JS 插件管理」。
+1. **官方商店**：在 Lynx Web 进入「设置 → 导航与插件」，点右上角「⋯ → 商店」。在插件商店选官方源，搜索插件名，点击候选查看详情。
 2. **第三方商店**：由你提供或选定作者发布的订阅源 JSON 地址。打开插件商店的齿轮，进入「管理订阅源」，添加地址，返回切到该源。如果是私有源，在源设置界面亲自填它自己的 Token。 [插件源说明](./plugin_registry.md)
 3. **GitHub 发现**：在插件商店切到「GitHub 发现」，用名称搜索或浏览公开项目。实际主题标签是 `songloft-plugin`。点击详情查看作者和版本，有「安装」就用应用内入口；需要手动安装时，从正式 Release 的 **Assets** 下载对应的 `.jsplugin.zip`。确认发布包的插件入口标识（`entryPath`）和现有插件无冲突后，在「导航与插件 → ⋯ → 从文件安装」选择 ZIP。找不到正式插件包、无法核对入口或发现冲突时，先暂停上传，请用户选择怎么继续。 [GitHub 主题](https://github.com/topics/songloft-plugin)
 
@@ -177,8 +177,8 @@ docker compose ps
 
 | 设备 | 从哪里下载 |
 | --- | --- |
-| Android / iPhone / iPad | Flutter 或 Lynx 标准客户端。iOS 的无签名 IPA 需要签名及合适的安装方式，想尽快开始可用浏览器。 [Flutter 正式版](https://github.com/songloft-org/songloft-player-flutter/releases/latest) · [Lynx 正式版](https://github.com/songloft-org/songloft-player-lynx/releases/latest) |
-| Windows / Mac / Linux | 已有服务器可选平台对应的 Flutter、Lynx 或 Electron 桌面版。本机使用、没有单独服务器时参考 Bundle 路线。 [Flutter 正式版](https://github.com/songloft-org/songloft-player-flutter/releases/latest) · [Lynx 正式版](https://github.com/songloft-org/songloft-player-lynx/releases/latest) · [Electron 正式版](https://github.com/songloft-org/songloft-desktop/releases/latest) |
+| Android / iPhone / iPad | Lynx 标准客户端。iOS 的无签名 IPA 需要签名及合适的安装方式，想尽快开始可用浏览器。 [Lynx 正式版](https://github.com/songloft-org/songloft-player-lynx/releases/latest) |
+| Windows / Mac / Linux | 已有服务器可选平台对应的 Lynx 或 Electron 桌面版。本机使用、没有单独服务器时参考 Bundle 路线。 [Lynx 正式版](https://github.com/songloft-org/songloft-player-lynx/releases/latest) · [Electron 正式版](https://github.com/songloft-org/songloft-desktop/releases/latest) |
 | HarmonyOS NEXT | 核对 Lynx HAP 的设备与签名要求。 [Lynx 正式版](https://github.com/songloft-org/songloft-player-lynx/releases/latest) |
 | Android TV / 盒子 | 下载 Songloft TV APK，连接已经装好的服务器。 [电视版正式下载](https://github.com/songloft-org/songloft-tv/releases/latest) |
 

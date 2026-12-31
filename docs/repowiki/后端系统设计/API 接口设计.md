@@ -117,7 +117,7 @@ Chi v5 的 `r.Group()` 划分认证边界：同一 `/api/v1` 前缀下，公开�
 1. **Authorization Header**（优先）: `Authorization: Bearer <token>`
 2. **Query Parameter**（回退）: `?access_token=<token>`
 
-query parameter 回退主要服务于无法自定义 Header 的场景：`<img>` 标签加载封面、`<audio>` 标签加载音频、`CachedNetworkImage` 等。
+query parameter 回退主要服务于无法自定义 Header 的场景：`<img>` 标签加载封面、`<audio>` 标签加载音频 等。
 
 ### 4.3 公开端点
 

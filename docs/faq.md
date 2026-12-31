@@ -16,8 +16,7 @@ A: **不收费，也不接受任何赞助或捐款。** Songloft 是纯粹出于
 
 A:
 
-- **后端服务器、Flutter Bundle 和 Lynx Bundle** · [最新正式版](https://github.com/songloft-org/songloft/releases/latest) · [dev](https://github.com/songloft-org/songloft/releases/tag/dev)。后端支持 Linux、macOS 和 Windows，提供二进制文件和 Docker 镜像。
-- **Flutter 标准版** · [最新正式版](https://github.com/songloft-org/songloft-player-flutter/releases/latest) · [dev](https://github.com/songloft-org/songloft-player-flutter/releases/tag/dev)。
+- **后端服务器、Lynx Bundle** · [最新正式版](https://github.com/songloft-org/songloft/releases/latest) · [dev](https://github.com/songloft-org/songloft/releases/tag/dev)。后端支持 Linux、macOS 和 Windows，提供二进制文件和 Docker 镜像。
 - **Lynx 标准版** · [最新正式版](https://github.com/songloft-org/songloft-player-lynx/releases/latest) · [dev](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev)。HarmonyOS 和 Web 产物也在同一发布页。
 
 - **Electron 桌面客户端**：[Songloft Desktop Releases](https://github.com/songloft-org/songloft-desktop/releases/latest)，连接已有服务器。
@@ -26,16 +25,13 @@ A:
 
 ### Q: 支持哪些操作系统和架构？
 
-A: 
+A:
 
 **后端服务器**：
 - **Linux**: x86_64、ARM64、ARMv7
 - **macOS**: x86_64 (Intel)、ARM64 (Apple Silicon)
 - **Windows**: x86_64、ARM64
 - **Android（Termux）**：ARM64，Android 7.0 及以上。参见[发布包名清单](release-packages.md)。
-
-**Flutter 客户端**：
-- Android、iOS、macOS、Windows、Linux、Web（6 个平台）
 
 <span id="docker-armv7-seccomp"></span>
 
@@ -193,7 +189,7 @@ location /songloft/ {
 
 ### Q: 完整版和精简版有什么区别？
 
-A: 
+A:
 - **完整版**（默认）：将 Lynx Web 前端嵌入到 Go 二进制中，访问后端地址即可直接使用 Web 界面
 - **精简版**（`-tags lite`）：不包含前端，仅提供 API 服务，需要单独部署前端或使用客户端
 
@@ -308,7 +304,7 @@ DSF 默认可扫描入库，支持读取内嵌标签和封面。已有部署升�
 
 ### Q: 如何查看当前版本？
 
-A: 
+A:
 - 命令行：`./songloft -help`（会打印版本信息）
 - API: `curl http://localhost:58091/api/v1/version`
 
@@ -345,29 +341,13 @@ A: 编辑普通歌单并开启「有声书」，随后用「继续收听」恢�
 
 A: 添加或修改音乐文件后，需要扫描才能在歌曲库中看到。可手动触发，也可在 **设置 → 扫描管理** 启用自动扫描并设置间隔；默认未启用自动扫描。在客户端的 **设置 → 扫描管理** 中点击扫描按钮（注意该按钮是长条形的，不是提示框）。扫描是异步执行的，可以通过进度接口查看状态，也可以取消正在进行的扫描。
 
-### Q: Flutter 客户端如何连接后端？
-
-在 Flutter 原生客户端的远程模式或独立部署的 Flutter Web 登录页，填入服务器地址（如 `http://192.168.1.100:58091`）。显式构建为嵌入模式的 Flutter Web 会自动访问同源 API。Flutter Bundle 还可直接启用[本地模式](bundle-mode.md)。
-
-### Q: 在 Firefox 下 Flutter Web 的点击位置偏移怎么办？
-
-A: 这是 **Flutter Web（CanvasKit 渲染引擎）在 Firefox 系浏览器下已知的点击命中测试（hit-test）坐标偏移问题**（参见 [flutter/flutter#182764](https://github.com/flutter/flutter/issues/182764)、[flutter/flutter#117531](https://github.com/flutter/flutter/issues/117531)），属于渲染引擎/浏览器层行为，非 Songloft 分辨率适配问题。典型现象：设置大项能切换、细项小控件点不到；JS 插件页面（原生 HTML）不受影响。
-
-**解决与规避：**
-- 优先使用 **Chromium 系浏览器**（Chrome / Edge / Chromium）访问 Web 端，可完全规避。
-- 若必须用 Firefox，可尝试调整页面缩放比例（`Ctrl` + `+` / `-`）到能命中小控件的比例——偏移量随缩放变化，某些比例下坐标恰好对齐。
-
 ### Q: 如何安装和使用插件？
 
-A: 
+A:
 1. 在设置页面的 **插件管理** 中上传 `.jsplugin.zip` 格式的插件文件
 2. 上传后插件自动解析 `plugin.json`、校验权限
 3. 点击 **启用** 按钮激活插件（双层 SHA256 校验通过后注册子路由）
 4. 启用的插件会在首页显示入口
-
-### Q: macOS 上 Token 存储报错怎么办？
-
-当前 Flutter 客户端通过 `SharedPreferences` 保存会话令牌。旧版客户端若提示 Keychain 错误，可升级 Flutter 客户端并重新登录。
 
 ### Q: 如何添加网络歌曲或网络电台？
 
@@ -381,10 +361,9 @@ A: TV 端推荐使用专门的 [songloft-tv](https://github.com/songloft-org/son
 
 ### Q: 如何升级或更新 Songloft？
 
-A: 
+A:
 - **二进制部署**：下载最新版本替换旧文件，重启服务
 - **Docker 部署**：可通过设置页面的 **升级管理** 在线检查和执行升级
-- **Flutter 客户端**：设置页面会提示前端新版本，可跳转到 GitHub Releases 下载
 
 数据库会在启动时自动迁移。升级前备份数据目录；升级异常时保留数据库，查看日志定位迁移或权限问题，必要时恢复匹配版本的备份。删除数据库不是常规升级或修复步骤。
 
@@ -400,7 +379,7 @@ sha256sum -c checksums.txt
 
 ### Q: 如何通过 API 获取访问令牌？
 
-A: 
+A:
 ```bash
 curl -X POST http://localhost:58091/api/v1/auth/login \
   -H "Content-Type: application/json" \
@@ -438,10 +417,9 @@ A: **不是必须的**。Songloft 使用纯 Go 库（`hanxi/tag`）提取音频�
 
 ### Q: 开发环境需要什么？
 
-A: 
+A:
 - **后端开发**：Go 1.26+
 - **Lynx Web**：默认嵌入前端使用 Node.js 22 和 pnpm 11.15.1
-- **Flutter 客户端**：Flutter 3.41+ / Dart 3.7+
 - **Android 构建**：需要先接受 SDK 许可证 `sdkmanager --licenses`
 
 ---
@@ -461,4 +439,3 @@ A:
 
 - **GitHub Issues**: [https://github.com/songloft-org/songloft/issues](https://github.com/songloft-org/songloft/issues)
 - **项目主页**: [https://github.com/songloft-org/songloft](https://github.com/songloft-org/songloft)
-- **Flutter 客户端**: [https://github.com/songloft-org/songloft-player-flutter](https://github.com/songloft-org/songloft-player-flutter)

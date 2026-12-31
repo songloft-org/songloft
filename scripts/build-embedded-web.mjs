@@ -77,7 +77,7 @@ export function buildEmbeddedWeb({ root = repoRoot, outputRoot = "clients/player
   run("pnpm", ["exec", "rspeedy", "build", "--environment", "web"], buildEnv);
   verifyWebBundle(join(client, "dist/web/main.web.bundle"));
   const copyArgs = ["scripts/copy-bundle-web.mjs", "--embedded", "--go-embed"];
-  // The client's default path supports replacing legacy Flutter output. Custom
+  // The client's default path supports replacing legacy output. Custom
   // paths retain its marker-based protection against deleting unrelated files.
   if (destination !== join(root, "clients/player-build/web-embedded")) {
     copyArgs.push("--out-dir", destination);

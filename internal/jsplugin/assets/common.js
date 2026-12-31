@@ -50,8 +50,7 @@
     // theme.css 的 `--md-*` 只是**静态兜底**（由默认 seed 导出）。宿主在页面就绪后
     // 随 `songloft-theme` 消息把**真实的** ColorScheme 推来（含用户自定义 ThemePack），
     // 这里写成 documentElement 的**内联**自定义属性覆盖兜底值 —— 内联优先级最高，
-    // 连插件自己在 `:root` 里重定义的同名变量也压得住。Dart 侧见
-    // `clients/player-flutter/lib/features/home/presentation/render/plugin_color_scheme.dart`。
+    // 连插件自己在 `:root` 里重定义的同名变量也压得住。
     //
     // **为什么颜色挂在 `songloft-theme` 上而不单开一条消息**：亮暗标记（`data-theme`）
     // 与色值必须**同时**生效。分两条消息就会有一帧「`data-theme=dark` 但变量还是
@@ -160,7 +159,7 @@
 
     var lastThemeAppearance = readPersistedThemeAppearance();
 
-    // camelCase → `--md-kebab-case`。key 用 Flutter `ColorScheme` 的字段名，
+    // camelCase → `--md-kebab-case`。key 用 `ColorScheme` 的字段名，
     // 好让两个仓库的表能逐字段对照审计，不必另记一套映射。
     function cssVarName(key) {
         return '--md-' + key.replace(/[A-Z]/g, function (m) { return '-' + m.toLowerCase(); });
@@ -276,7 +275,7 @@
         if (e.data.type === 'songloft-theme' && (e.data.theme === 'light' || e.data.theme === 'dark')) {
             // ⚠️ 顺序不能反：色板必须先落地，再 applyTheme。插件是靠
             // `songloft-theme-change` 事件重算原生控件颜色的（如下载器插件的
-            // SlSwitch 要把主色算成字面 hex 喂给 <flutter-cupertino-switch>），
+            // SlSwitch 需要主色的十六进制值），
             // 先 applyTheme 会让那些监听器读到**上一轮**的旧色板。
             //
             // try/catch：本监听器里抛出会吞掉同一条消息的后续处理 —— 色板失败不该
@@ -314,7 +313,7 @@
      */
     function getAuthToken() {
         try {
-            // 优先从 localStorage 读取（Flutter/浏览器环境）
+            // 优先从 localStorage 读取（浏览器环境）
             var authData = localStorage.getItem('songloft-auth');
             if (authData) {
                 var auth = JSON.parse(authData);
@@ -508,7 +507,7 @@
     }
 
     /**
-     * 宿主真实色板。key 是 Flutter `ColorScheme` 的字段名（camelCase），
+     * 宿主真实色板。key 是 `ColorScheme` 的字段名（camelCase），
      * 值是 `#RRGGBB`，例如 `{primary: '#415F91', surfaceContainer: '#EDEDF4', ...}`。
      *
      * **这是插件用 JS 读色的唯一正确途径** —— `getComputedStyle` 对自定义属性的
@@ -586,26 +585,18 @@
         initAccessibility();
     }
 
-    // ── 宿主客户端桥接（Flutter / Lynx WebView 和 Web iframe）──
+    // ── 宿主客户端桥接（Lynx WebView 和 Web iframe）──
     //
-    // 让 webview 打开的插件页调用 Flutter 宿主能力（改写正在播放队列、播放控制、
-    // 状态订阅等）。请求走 flutter_inappwebview 的 callHandler（原生 Promise 返回值），
+    // 让 webview 打开的插件页调用宿主能力（改写正在播放队列、播放控制、
+    // 状态订阅等）。请求和响应通过消息 ID 关联。
     // 事件（播放状态变更）复用上面的 postMessage 通道。
     // 独立浏览器页面无宿主时 isHostAvailable() 返回 false，调用会 reject。
 
-    var HOST_HANDLER = 'songloftHost';
     var HOST_CALL_TIMEOUT_MS = 10000;
     var SAVE_FILE_TIMEOUT_MS = 5 * 60 * 1000;
     var CLIPBOARD_TIMEOUT_MS = 60000;
     var SAVE_FILE_MAX_BYTES = 8 * 1024 * 1024;
 
-    // native（Android/iOS/桌面）webview：flutter_inappwebview 提供请求/响应式 callHandler。
-    function isNativeHost() {
-        return !!(window.flutter_inappwebview &&
-            typeof window.flutter_inappwebview.callHandler === 'function');
-    }
-
-    // The Lynx XElement browser has a message bridge instead of Flutter's callHandler.
     // The host marks only its embedded URL; external browser URLs omit this flag.
     var lynxHost = /(?:^|[?&])songloft_host=lynx(?:&|$)/.test(window.location.search);
     function isLynxHost() { return lynxHost; }
@@ -621,7 +612,7 @@
     }
 
     function isHostAvailable() {
-        return isNativeHost() || isLynxHost() || isIframeHost();
+        return isLynxHost() || isIframeHost();
     }
 
     // ── Web/iframe postMessage 传输：请求/响应关联 ──
@@ -692,18 +683,9 @@
 
     /**
      * 调用宿主能力。约定返回 { ok, data } 或 { ok:false, error }。
-     * native 走 callHandler，Web/iframe 走 postMessage 关联。
      * @returns {Promise<any>}
      */
     function invokeHost(ns, method, params) {
-        if (isNativeHost()) {
-            return window.flutter_inappwebview
-                .callHandler(HOST_HANDLER, { ns: ns, method: method, params: params || null })
-                .then(function(res) {
-                    if (res && res.ok) return res.data;
-                    throw new Error((res && res.error) || 'songloft host call failed');
-                });
-        }
         if (isLynxHost() || isIframeHost()) {
             return invokeViaPostMessage(ns, method, params);
         }
@@ -796,22 +778,19 @@
     async function readPluginClipboard() {
         var activation = navigator.userActivation;
         var activated = activation ? activation.isActive : clipboardClick && clipboardClick.eventPhase !== 0;
-        if ((!isNativeHost() && !isLynxHost()) || document.visibilityState === 'hidden' ||
+        if (!isLynxHost() || document.visibilityState === 'hidden' ||
             window.parent !== window || !activated) return null;
         try {
-            var params;
-            if (!isNativeHost()) {
-                if (!clipboardDocumentToken) {
-                    // Lynx replies via WebView eval. Bind the text to this document
-                    // so a navigation during the confirmation cannot receive it.
-                    var token = Array.from(crypto.getRandomValues(new Uint8Array(16)), function(byte) {
-                        return byte.toString(16).padStart(2, '0');
-                    }).join('');
-                    Object.defineProperty(window, '__songloftClipboardDocument', { value: token });
-                    clipboardDocumentToken = token;
-                }
-                params = { documentToken: clipboardDocumentToken };
+            if (!clipboardDocumentToken) {
+                // Lynx replies via WebView eval. Bind the text to this document
+                // so a navigation during the confirmation cannot receive it.
+                var token = Array.from(crypto.getRandomValues(new Uint8Array(16)), function(byte) {
+                    return byte.toString(16).padStart(2, '0');
+                }).join('');
+                Object.defineProperty(window, '__songloftClipboardDocument', { value: token });
+                clipboardDocumentToken = token;
             }
+            var params = { documentToken: clipboardDocumentToken };
             var text = await invokeHost('plugin', 'readClipboard', params);
             return typeof text === 'string' && text.length ? text : null;
         } catch (error) {
@@ -903,7 +882,7 @@
          * 通知宿主刷新收藏状态缓存。
          *
          * 插件改完收藏（如自己 POST `/playlists/1/songs`）后必须调一次，否则
-         * Flutter 侧曲库的红心读的是 `FavoriteNotifier` 的旧缓存、不会跟着变
+         * 客户端可能继续显示缓存的收藏状态
          * （songloft-org/songloft-plugin-miot#86）。
          *
          * 两种用法刻意都保留：带参是增量更新（宿主只改这一首的归属，不重拉全表），

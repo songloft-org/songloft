@@ -25,7 +25,6 @@ Songloft 是自托管本地音乐服务器，支持**服务器部署**和 **Bund
 |------|------|------|
 | `/` | Go 1.26 + Chi v5 + SQLite | 后端 API 服务（默认端口 58091，账号 admin/admin） |
 | `/mobile` | Go + gomobile | Go 后端的移动端绑定入口（gomobile bind，导出 Start/Stop/IsRunning/GetPort） |
-| `/clients/player-flutter` ([独立仓库](https://github.com/songloft-org/songloft-player-flutter)) | Flutter 3.41+ / Dart 3.7+ | 跨平台前端（6 平台）；客户端仓库发布标准版，后端仓库发布 Bundle |
 | `/clients/player-lynx` ([独立仓库](https://github.com/songloft-org/songloft-player-lynx)) | TS + ReactLynx | 客户端仓库发布标准版、HarmonyOS 和 Web；后端仓库发布 Android/iOS/Windows/macOS Bundle |
 | `/clients/tv` ([独立仓库](https://github.com/songloft-org/songloft-tv)) | Kotlin | Android TV 客户端（子模块） |
 | `/plugins/toolchain` ([独立仓库](https://github.com/songloft-org/plugin-toolchain)) | TS + pnpm | JS 插件开发工具链（SDK / Builder / 脚手架） |
@@ -61,21 +60,6 @@ make swagger        # 重新生成 API 文档
 
 # 前端构建（产物落到 clients/player-build/，供后端嵌入或独立部署）
 make build-frontend-web-embedded   # Lynx Web，嵌入 Go 二进制（隐藏 API 地址 UI）
-make build-frontend-web            # 独立部署 Flutter Web
-make build-frontend-flutter-web-embedded # 旧 Flutter 嵌入版（覆盖同目录产物）
-make build-frontend-{linux,windows,macos,android,ios,all}
-
-# Go 移动绑定参考目标（后端 Bundle 流水线固定发布提交及客户端子模块 SHA）
-make build-go-mobile-android       # Android .aar（gomobile bind，arm64 + arm + x86_64）
-make build-go-mobile-ios SONGLOFT_FFMPEG_IOS_ASSET=/path/to/staged/ios-ffmpeg  # iOS arm64 .xcframework，仅 macOS
-make build-go-desktop-linux        # Linux 可执行文件
-make build-go-desktop-windows      # Windows .exe
-make build-go-desktop-macos        # macOS x86_64
-make build-go-desktop-macos-arm64  # macOS ARM64
-
-# 前端开发
-cd clients/player-flutter && flutter run -d chrome          # standalone
-cd clients/player-flutter && flutter run -d chrome --dart-define=DEPLOY_MODE=embedded
 ```
 
 ## 代码格式化（铁律）
@@ -83,7 +67,6 @@ cd clients/player-flutter && flutter run -d chrome --dart-define=DEPLOY_MODE=emb
 每次修改代码后**必须**格式化，提交前确认无格式差异：
 
 - **Go**：项目根目录执行 `gofmt -w .`
-- **Dart**：`clients/player-flutter/` 下执行 `dart format lib/ test/`
 
 ## 数据库规范（铁律）
 
@@ -137,8 +120,7 @@ cd clients/player-flutter && flutter run -d chrome --dart-define=DEPLOY_MODE=emb
 
 - 孤立配置默认放 `/api/v1/settings/<kebab-case-name>`：强类型 JSON（非 `{value: string}`）；默认值与副作用都在 handler 内处理，前端无需先 POST 创建；命名套路 `Is<Name>Enabled/Set<Name>Enabled` + `Get<Name>Setting/Update<Name>Setting`
 - 与模块动作端点强相关的配置留在 `/api/v1/<module>/config`（如 `/cache-manage/config` 与 `stats/clean` 共用 `CacheService`），不要强拆到 `/settings/`
-- `/api/v1/configs/{key}` 仅限 `config_manager.dart` 等通用编辑器；新业务功能禁止直调（PUT 不存在的 key 返回 404，且无强类型/默认值/副作用）。保留双入口时，副作用必须同时挂在 `configHandler.SetOnConfigChanged`
-- 客户端：业务 Provider 走 `SettingsApi`；`ConfigApi` 仅用于 admin UI
+- `/api/v1/configs/{key}` 仅限 通用编辑器；新业务功能禁止直调（PUT 不存在的 key 返回 404，且无强类型/默认值/副作用）。保留双入口时，副作用必须同时挂在 `configHandler.SetOnConfigChanged`
 - 完整路径风格、数据形态与历史决策见[业务约束 · 配置接口](docs/pitfalls.md#config-endpoints)
 
 ## 文档规范（铁律）
@@ -164,7 +146,7 @@ cd clients/player-flutter && flutter run -d chrome --dart-define=DEPLOY_MODE=emb
 
 ## 前端 UI 验证
 
-需要真的在界面跑一遍时，用 Docker 无头 Chrome；完整命令、脚本形态与断言要求见 [AI 开发流程 · 前端 UI 验证](docs/ai-development.md#frontend-ui-verification)。Flutter Web 的语义节点、label 合并、深链等驱动坑见[前端踩坑 · 驱动 Flutter Web](docs/frontend_gotchas.md#drive-flutter-web)。
+需要真的在界面跑一遍时，用 Docker 无头 Chrome；完整命令、脚本形态与断言要求见 [AI 开发流程 · 前端 UI 验证](docs/ai-development.md#frontend-ui-verification)。
 
 ## JS 插件
 

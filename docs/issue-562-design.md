@@ -12,7 +12,7 @@
 
 ## 2. 改动前实现与约束
 
-核对基线：主仓库 `22cd87edf308b53ad6301e0b8a418bd8a6e784a2`；Lynx `2a18bb57819886a2c9b2c0476bdf51a127f09ae1`；Flutter `59bc9c7def13e73ced81df045cf77e3ce32f0426`；Navidrome `04d87b0d79c880d1e648d056375a680e97d78802`；智能音箱插件 `1379528daab3841e7e3ca0edb05d14046ff14a17`。
+核对基线：主仓库 `22cd87edf308b53ad6301e0b8a418bd8a6e784a2`；Lynx `2a18bb57819886a2c9b2c0476bdf51a127f09ae1`；Navidrome `04d87b0d79c880d1e648d056375a680e97d78802`；智能音箱插件 `1379528daab3841e7e3ca0edb05d14046ff14a17`。
 
 | 现状 | 代码依据 | 设计影响 |
 | --- | --- | --- |
@@ -142,7 +142,7 @@
 
 ## 7. 代码改动范围
 
-下列为实现范围，路径以当前代码为准。完整方案涉及主仓库、Lynx、Flutter、Navidrome 插件和插件工具链五个仓库。
+下列为实现范围，路径以当前代码为准。完整方案涉及主仓库、Lynx、Navidrome 插件和插件工具链四个仓库。
 
 | 模块 | 主要文件 | 预计修改 |
 | --- | --- | --- |
@@ -152,7 +152,6 @@
 | 备份与插件桥接 | `internal/models/backup.go`、`internal/services/backup_service.go`、`internal/jsplugin/api_bridge.go` | 标签定义和绑定可移植导入导出；扩展 tags 歌单方法 |
 | Lynx 标签与分类 | `src/models/song-tag.ts`、`src/features/library/api/song-tags-api.ts`、`data/song-tags-query.ts`、`pages/TagSongsPage.tsx`、`widgets/ManageTagsSheet.tsx`、`TagGridView.tsx`、`TagCard.tsx`，以及歌单 API / 查询 / 编辑入口 | 共享编辑器、歌单 / 歌曲分类、计数和分页、来源显示 |
 | Lynx 标题与布局 | `src/features/playlist/widgets/PlaylistCard.tsx`、`PlaylistsView.tsx`、`pages/PlaylistDetailPage.tsx/.css`、`widgets/PlaylistDescPanel.tsx`、`src/shared/ui/MediaListItem.tsx/.css`、`src/features/library/widgets/SongListRow.tsx`、`SongRow.css` | 标题滚动、来源第二行、隐藏内部描述、紧凑头部、计数和歌曲行留白 |
-| Flutter 能力对齐 | `lib/features/library/data/song_tags_api.dart`、`presentation/providers/song_tag_provider.dart`、`tag_songs_page.dart`、`widgets/tag_grid_view.dart`、`lib/shared/widgets/manage_tags_modal.dart`，以及歌单 API / 编辑 / 列表 / 详情相关文件 | 同步标签、分类、来源和长标题能力；手机头部按 Flutter 实际布局调整 |
 | Navidrome 插件 | `src/sync.ts`、`model.ts`、`main.ts`、必要的 UI 配置入口、`tests/sync.test.mjs` | 来源标签、冲突后缀、稳定命名状态、预览及旧受管歌单迁移 |
 | SDK、文案与生成物 | `plugins/toolchain/packages/plugin-sdk/src/global.d.ts`，相关包版本 / 锁文件，各客户端多语言资源，`docs/swagger.json`、`swagger.yaml`、`docs.go`，中英文使用文档 | 桥接类型、依赖兼容、文案、接口契约和验证记录 |
 

@@ -203,7 +203,7 @@ type registryRefreshResponse struct {
 // @Description 若某条目的 entry_path 已被本地一个**不同作者**的插件占用，返回 installed=false、conflict=true，并在 conflict_with 中描述占用者；此时安装该插件需要用户确认覆盖。
 // @Description 拉取结果在服务端缓存 5 分钟：分页与搜索都在缓存的完整列表上做切片/过滤，不会重复拉取远端。传 force=true 绕过缓存强制重拉（供「刷新」按钮使用，翻页与搜索不要传）。安装状态（installed/has_update/conflict）不受缓存影响，每次请求都从数据库实时计算。
 // @Description github_proxy 省略或为 null 时使用 /settings/github-proxy 的保存值。显式传空字符串则直连 GitHub，传非空字符串则使用本次指定的代理。
-// @Description Flutter/Lynx 商店通常由客户端逐个拉取清单并渐进展示；此接口保留为 Web 跨域或网络失败的兼容回退。携带源 Token 的远端请求绕过 GitHub 加速代理，此接口不会读取共享的 GitHub 发现 Token。
+// @Description Lynx 商店通常由客户端逐个拉取清单并渐进展示；此接口保留为 Web 跨域或网络失败的兼容回退。携带源 Token 的远端请求绕过 GitHub 加速代理，此接口不会读取共享的 GitHub 发现 Token。
 // @Tags JS插件管理
 // @Accept json
 // @Produce json

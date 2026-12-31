@@ -294,7 +294,7 @@ static/              # 静态资源目录（可选）
 - 插件列表 API 以 snake_case 的 `render_engine` 字段返回该值
 - 该字段可随版本改：不想再用 Lynx 就发一个把它改回 `webview`（或删掉）的新版本
 
-普通网页插件应提供自己的 `static/index.html`，可用 `@songloft/client-sdk` 与宿主通信。Flutter Web 主界面可通过同源 iframe 打开这类已安装插件，也可将插件加入导航栏。渲染方式取决于插件的清单和入口页；已有 Lynx 插件要提供普通网页界面时，需要随插件分发实际的 HTML 和 JavaScript。
+普通网页插件应提供自己的 `static/index.html`，可用 `@songloft/client-sdk` 与宿主通信。Lynx Web 主界面可通过同源 iframe 打开这类已安装插件，也可将插件加入导航栏。渲染方式取决于插件的清单和入口页；已有 Lynx 插件要提供普通网页界面时，需要随插件分发实际的 HTML 和 JavaScript。
 
 #### 什么时候该声明 `lynx`
 
@@ -319,7 +319,7 @@ static/
 
 **与宿主通信**：Lynx 插件不使用 `window.SongloftPlugin` / `@songloft/client-sdk`（那些是 WebView 专用），而是通过 `@songloft/lynx-plugin-sdk` 提供的 `invokeHost` / `onPlayerState` / `onThemeChange` 等 API，底层走 `NativeModules.SongloftPluginBridge` 原生桥。
 
-Flutter 等客户端回退时会打开 `index.html`，由 Lynx Web Core 在系统 WebView 或 Flutter Web 的 iframe 中加载并渲染 `.web.bundle`。Web Core 会探测 WebAssembly 能力并选择解码器，Songloft 发布包提供其中的非 SIMD 路径。页面启动还取决于宿主 WebView 的 JavaScript、Worker 和 iframe 支持，当前没有单独发布的 Lynx legacy 包，也没有在启动失败时自动切换至普通 HTML 的机制。
+Web 客户端回退时会打开 `index.html`，由 Lynx Web Core 在系统 WebView 或 Web 的 iframe 中加载并渲染 `.web.bundle`。Web Core 会探测 WebAssembly 能力并选择解码器，Songloft 发布包提供其中的非 SIMD 路径。页面启动还取决于宿主 WebView 的 JavaScript、Worker 和 iframe 支持，当前没有单独发布的 Lynx legacy 包，也没有在启动失败时自动切换至普通 HTML 的机制。
 
 服务端按内嵌内容为 Lynx 回退页引用的宿主桥接脚本和模块生成版本 URL。插件可在回退页的桥接脚本标签上通过 `data-songloft-lynx-bundle` 声明自己的 Web bundle 地址，例如 `static/main.web.bundle?v=<内容哈希>`。相对地址以插件页面的 `<base>` 为基准，未声明时使用原有固定地址。
 
@@ -338,7 +338,7 @@ Lynx 业务请求使用 `@songloft/lynx-plugin-sdk` 的 `apiGet<T>('/api/...')` 
 
 复杂插件通过 `plugin.navigationState` / `plugin.navigationResult` 与 `navigationBack` 推送实现逐层返回；会话标识和请求 id 必须原样关联，过期响应不消费新页面的返回。外链走 `plugin.openUrl`（仅 HTTP/HTTPS）；歌曲封面走 `plugin.resourceUrl`（仅宿主歌曲封面端点）。这些能力要求配套新版宿主，不能用自定义全局对象替代 SDK。
 
-Web 回退通过 `/api/v1/jsplugin-assets/web-core/*` 加载运行时。完整版服务端自动复用内嵌 Lynx Web 的 `web-core/`，无需额外拷贝；lite 或嵌入 Flutter Web 的旧构建仍需提供磁盘目录（依次查找 `data/web-core/`、工作目录 `web-core/`、可执行文件旁 `web-core/`）。磁盘目录优先覆盖整套运行时，不与内嵌文件混用；固定名称资源使用 `no-cache`，升级后重新校验。工具链生成的入口先配置桥接，再以绝对地址加载 bundle。Lynx HTML 回退不发送 COEP 响应头，以兼容 Chromium 121 的 web-core srcdoc 初始化；普通 WebView 插件仍发送 `credentialless`。因此从启用隔离的宿主页跨源嵌入该 HTML 回退不在本次支持范围；Lynx 宿主直接加载原生/Web bundle，不经过该入口。
+Web 回退通过 `/api/v1/jsplugin-assets/web-core/*` 加载运行时。完整版服务端自动复用内嵌 Lynx Web 的 `web-core/`，无需额外拷贝；lite仍需提供磁盘目录（依次查找 `data/web-core/`、工作目录 `web-core/`、可执行文件旁 `web-core/`）。磁盘目录优先覆盖整套运行时，不与内嵌文件混用；固定名称资源使用 `no-cache`，升级后重新校验。工具链生成的入口先配置桥接，再以绝对地址加载 bundle。Lynx HTML 回退不发送 COEP 响应头，以兼容 Chromium 121 的 web-core srcdoc 初始化；普通 WebView 插件仍发送 `credentialless`。因此从启用隔离的宿主页跨源嵌入该 HTML 回退不在本次支持范围；Lynx 宿主直接加载原生/Web bundle，不经过该入口。
 
 
 ---
@@ -579,7 +579,7 @@ globalThis.onWebSocket = async function(req, socket) {
 
 <a id="plugin-network-restriction"></a>
 
-**插件出站限制**可在 Flutter 的「设置 → 网络」和 Lynx 的「设置 → 网络代理」中管理，对应接口是 `GET/PUT /api/v1/settings/plugin-network-restriction`。默认关闭，插件 TCP 和 HTTP 均允许访问公网及私网目标。开启后，访问私网、回环、链路本地、运营商共享地址及基准测试地址须命中现有的 `/api/v1/settings/proxy-private-allowlist` IP/CIDR 白名单。宿主在连接时校验实际目标地址，HTTP 重定向沿用同一规则。受限模式会拒绝需经代理、无法确认实际目标地址的 HTTP 请求。新设置影响后续连接和请求，已经建立的 TCP 连接和正在读取的 HTTP 流可继续。插件凭证无权修改开关和共用白名单。
+**插件出站限制**可在 Lynx 的「设置 → 网络代理」中管理，对应接口是 `GET/PUT /api/v1/settings/plugin-network-restriction`。默认关闭，插件 TCP 和 HTTP 均允许访问公网及私网目标。开启后，访问私网、回环、链路本地、运营商共享地址及基准测试地址须命中现有的 `/api/v1/settings/proxy-private-allowlist` IP/CIDR 白名单。宿主在连接时校验实际目标地址，HTTP 重定向沿用同一规则。受限模式会拒绝需经代理、无法确认实际目标地址的 HTTP 请求。新设置影响后续连接和请求，已经建立的 TCP 连接和正在读取的 HTTP 流可继续。插件凭证无权修改开关和共用白名单。
 
 ```javascript
 // GET
@@ -830,7 +830,7 @@ async function onInit() {
 
 处理器可使用 async/await；分发经有界队列异步执行，单个写入调用不会等待插件网络请求。顺序写入按通知入队顺序投递；并发写入没有全局事务顺序保证。事件不持久化或重放，队列满、插件异常或服务重启可能丢失通知；同步插件仍应保留定期对账。
 
-空闲驱逐保留订阅身份，下次变更会唤醒插件；必须在 `onInit` 中恢复处理器（按存储的功能开关决定是否订阅）。主动 `await songloft.events.offPlaylistSongsChange()` 或禁用插件会取消订阅；需要休眠唤醒时不要在 `onDeinit` 中主动取消。重载会重新检查当前权限。QuickJS 事件不直接向 WebView 推送。新版 Flutter / Lynx 客户端认证后通过 `GET /api/v1/playlists/favorites/changes?cursor=...` 等待收藏失效通知；首次连接、断线重连和服务端重启后会重新读取收藏，歌曲／电台收藏提交后会立即唤醒等待请求并刷新红心与内置歌单缓存。无变更时服务端最多挂起 25 秒，客户端不周期性全量扫描；后台或会话切换停止当前订阅，恢复后重新对账。旧宿主返回 404 时停用这项自动订阅。插件页面仍可调用 `favorite.refresh` 保持旧客户端兼容，QuickJS 无需调用客户端桥。
+空闲驱逐保留订阅身份，下次变更会唤醒插件；必须在 `onInit` 中恢复处理器（按存储的功能开关决定是否订阅）。主动 `await songloft.events.offPlaylistSongsChange()` 或禁用插件会取消订阅；需要休眠唤醒时不要在 `onDeinit` 中主动取消。重载会重新检查当前权限。QuickJS 事件不直接向 WebView 推送。新版 Lynx 客户端认证后通过 `GET /api/v1/playlists/favorites/changes?cursor=...` 等待收藏失效通知；首次连接、断线重连和服务端重启后会重新读取收藏，歌曲／电台收藏提交后会立即唤醒等待请求并刷新红心与内置歌单缓存。无变更时服务端最多挂起 25 秒，客户端不周期性全量扫描；后台或会话切换停止当前订阅，恢复后重新对账。旧宿主返回 404 时停用这项自动订阅。插件页面仍可调用 `favorite.refresh` 保持旧客户端兼容，QuickJS 无需调用客户端桥。
 
 ### songloft.tags — 自定义标签
 
@@ -1274,7 +1274,7 @@ my-plugin/
 1. **`<base>`** — 设置相对路径基准，HTML 中可直接用相对路径引用 `static/...` 和插件 API
 2. **Auth bridge 脚本** — 从 URL `?access_token=` 写入 localStorage、fetch 503 自动重试
 3. **`theme.css`** — MD3 颜色令牌（含亮/暗双主题）、字体声明、CSS reset、`body` 基样、安全区默认值
-4. **`components.css`** — 与客户端 Flutter 组件对齐的共享组件库（`.card`/`.btn*`/`.switch`/`.tab-bar` 等）
+4. **`components.css`** — 共享组件库（`.card`/`.btn*`/`.switch`/`.tab-bar` 等）
 5. **`common.js`** — embed 检测、主题桥接、`window.SongloftPlugin` 全局 API
 
 因此插件 HTML **不需要**：
@@ -1324,7 +1324,7 @@ const { apiGet, apiPost } = SongloftPlugin;
 
 在 Songloft 客户端中打开的插件页面，可通过 `window.SongloftPlugin.host` / `.player` 调用宿主客户端能力——最常见的是改写宿主的「正在播放队列」。
 
-> - 生效范围：**native 客户端**（Android/iOS/macOS/Windows）的 webview 插件页；**Web 端插件页**（Tab 内嵌页与首页/全屏页均在宿主 iframe 内打开，走 postMessage 桥接）。**Linux 桌面当前没有 WebView 渲染引擎**：客户端不挂载插件页、改展示降级视图，用户需走「在浏览器中打开」（songloft-org/songloft-player-flutter#47）。
+> - 生效范围：**native 客户端**（Android/iOS/macOS/Windows）的 webview 插件页；**Web 端插件页**（Tab 内嵌页与首页/全屏页均在宿主 iframe 内打开，走 postMessage 桥接）。**Linux 桌面当前没有 WebView 渲染引擎**：客户端不挂载插件页、改展示降级视图，用户需走「在浏览器中打开」。
 > - 不生效：仅当用户通过「在浏览器中打开」把插件页在独立新浏览器标签打开时（无宿主父窗口）——此时 `host.isAvailable()` 返回 `false`，调用会抛错，务必先 feature-detect。
 > - 能力由宿主客户端注入，跟随客户端版本。请在 `plugin.json` 设置合适的 `minHostVersion`，并用 `host.getInfo().capabilities` 做能力协商。
 
@@ -1368,7 +1368,7 @@ if (isClient()) {
 
 #### 保存文件到手机
 
-HTML 插件和原生 Lynx 插件均可在用户点击后调用 `host.saveFile(url, filename)`。先检查宿主公布的能力是否包含 `plugin.saveFile`。Flutter Android/iOS 支持 HTML 插件，Lynx Android/iOS/HarmonyOS 支持两种插件。旧客户端及浏览器可继续显示普通下载链接。
+HTML 插件和原生 Lynx 插件均可在用户点击后调用 `host.saveFile(url, filename)`。先检查宿主公布的能力是否包含 `plugin.saveFile`。Lynx Android/iOS/HarmonyOS 支持两种插件。旧客户端及浏览器可继续显示普通下载链接。
 
 ```ts
 import { host } from '@songloft/client-sdk';
@@ -1414,7 +1414,7 @@ async function connectMedia(host, player) {
 
 #### 从剪贴板粘贴文本
 
-Flutter 和 Lynx 的 Android/iOS HTML 插件可以用 `host.readClipboard()` 将剪贴板文本填入输入框。页面初始化时检查 `plugin.readClipboard` 能力，在点击回调中直接请求读取。宿主会询问是否将文字粘贴到当前插件，系统也可能请求授权。剪贴板为空、没有可用文本、取消或权限被拒绝时，返回 `null`。旧客户端可继续使用输入框的长按粘贴，浏览器可使用自身的剪贴板 API。
+Lynx 的 Android/iOS HTML 插件可以用 `host.readClipboard()` 将剪贴板文本填入输入框。页面初始化时检查 `plugin.readClipboard` 能力，在点击回调中直接请求读取。宿主会询问是否将文字粘贴到当前插件，系统也可能请求授权。剪贴板为空、没有可用文本、取消或权限被拒绝时，返回 `null`。旧客户端可继续使用输入框的长按粘贴，浏览器可使用自身的剪贴板 API。
 
 ```ts
 import { host } from '@songloft/client-sdk';
@@ -1435,7 +1435,7 @@ pasteButton.addEventListener('click', async () => {
 
 ### 复用宿主播放栏、播放器和队列
 
-Lynx 和 Flutter 宿主在 `host.getInfo` 中公布 `player.playerBar`、`player.openPlayer` 和 `player.openQueue`。插件可在包内放置 `static/songloft-ui.json`，内容为 `{"ui":{"playerBar":"host"}}`。声明后，宿主在有当前歌曲时为迷你播放栏预留空间。默认隐藏。
+Lynx 宿主在 `host.getInfo` 中公布 `player.playerBar`、`player.openPlayer` 和 `player.openQueue`。插件可在包内放置 `static/songloft-ui.json`，内容为 `{"ui":{"playerBar":"host"}}`。声明后，宿主在有当前歌曲时为迷你播放栏预留空间。默认隐藏。
 
 通过能力列表决定是否显示相应入口。WebView 插件可用 `@songloft/client-sdk` 的 `player`，原生 Lynx 插件可用 `@songloft/lynx-plugin-sdk` 的 `player`。两个 npm 包从 `2.26.0` 起提供无参数的 `player.openPlayer()` 和 `player.openQueue()`，返回 `Promise<void>`。全屏播放器需要当前歌曲，队列入口独立于播放栏声明。
 
@@ -1449,7 +1449,7 @@ Lynx 和 Flutter 宿主在 `host.getInfo` 中公布 `player.playerBar`、`player
 
 ### 收藏状态同步 —— 改完收藏必须通知宿主
 
-插件自己改收藏（如直接 POST `/playlists/1/songs`）时，服务端数据是对的，但 Flutter 侧曲库的红心读的是 `FavoriteNotifier` 的**内存缓存**，不会自动跟着变。改完必须调一次 `favorite.refresh`：
+插件自己改收藏（如直接 POST `/playlists/1/songs`）时，服务端数据是对的，但 客户端收藏缓存可能仍是旧值。改完必须调一次 `favorite.refresh`：
 
 ```js
 const res = await SongloftPlugin.apiPost('/playlists/1/songs', { song_id: id });
@@ -1549,13 +1549,13 @@ if (info.platform !== 'web') {
 
 宿主消息的可选 `appearance.reduceTransparency` / `appearance.increaseContrast` 只接受布尔值，`common.js` 将它们映射为 `<html>` 的 `data-reduce-transparency` / `data-increase-contrast`（`"true"` 或 `"false"`），并派发 `songloft-theme-appearance-change`。字段缺失或格式无效时移除属性，表示宿主未提供信息；这些偏好不写入 localStorage，也不从上次宿主会话恢复。插件应将宿主偏好与浏览器 `prefers-reduced-transparency` / `prefers-contrast` 作 OR，并在减少透明度、增强对比度或不支持模糊时提供实心背景。
 
-Lynx 客户端发送有效材质及这两个标志，并在材质档位、主题包和辅助功能变化时同步整份主题消息。Flutter 客户端也发送有效偏好：减少透明度按设备保存，增强对比度取本机开关与 Flutter 系统高对比度信号的 OR；原生 WebView 与 Web iframe 均随主题重建推送，旧版 Flutter 消息仍兼容上述缺省规则。`--sl-theme-glass-fill` 是宿主材质色，不保证插件文字在任意背景上的对比度；浮动播放器应保护自身填充和文字对比度，并把模糊放在独立装饰层，避免改变 fixed 弹层的包含块。
+Lynx 客户端发送有效材质及这两个标志，并在材质档位、主题包和辅助功能变化时同步整份主题消息。`--sl-theme-glass-fill` 是宿主材质色，不保证插件文字在任意背景上的对比度；浮动播放器应保护自身填充和文字对比度，并把模糊放在独立装饰层，避免改变 fixed 弹层的包含块。
 
 公共桥接回归测试：`node --test scripts/tests/plugin-theme-appearance.test.mjs`。
 
 #### 变量清单
 
-`--md-*` 与 Flutter 的 `ColorScheme` 字段**逐一对应**（camelCase → kebab-case），方便两侧对照：
+`--md-*` 与 `ColorScheme` 字段**逐一对应**（camelCase → kebab-case），方便两侧对照：
 
 | 分组 | 变量 |
 |---|---|
@@ -1568,7 +1568,7 @@ Lynx 客户端发送有效材质及这两个标志，并在材质档位、主题
 | 描边 / 反色 | `--md-outline` `--md-outline-variant` `--md-inverse-surface` `--md-on-inverse-surface` `--md-inverse-primary` |
 | 本项目自有（M3 无此角色，**不参与下推**） | `--md-success` `--md-success-container` `--md-warning` `--md-warning-container` |
 | 派生别名（组件在用：switch 轨道 / progress 底） | `--md-surface-variant`→`surfaceContainerHighest` |
-| 圆角刻度（对齐 Flutter `AppRadius`） | `--md-radius-sm` 8 · `-md` 12 · `-lg` 16 · `-xl` 24 · `-xxl` 28 · `-full` 50px |
+| 圆角刻度 | `--md-radius-sm` 8 · `-md` 12 · `-lg` 16 · `-xl` 24 · `-xxl` 28 · `-full` 50px |
 | 阴影 | `--md-shadow-1` `--md-shadow-2` `--md-shadow-3` |
 
 > 旧的 `--md-surface-1` / `--md-surface-2` 别名已移除，请直接写 `--md-surface-container` / `--md-surface-container-high`。
@@ -1712,7 +1712,7 @@ ZIP 文件名格式：`{entryPath}.jsplugin.zip`
 
 ### 加入 GitHub 社区插件发现
 
-**发布插件后，请给 GitHub 仓库添加 `songloft-plugin` topic。** 在仓库首页的 **About → 设置齿轮 → Topics** 中填写并保存；这是仓库的 topic，不是 Release tag。有此 topic 的仓库可被 Flutter 和 Lynx 客户端的「插件商店 → 选源菜单 → GitHub 发现」自动发现，无需等待人工收录。
+**发布插件后，请给 GitHub 仓库添加 `songloft-plugin` topic。** 在仓库首页的 **About → 设置齿轮 → Topics** 中填写并保存；这是仓库的 topic，不是 Release tag。有此 topic 的仓库可被 Lynx 客户端的「插件商店 → 选源菜单 → GitHub 发现」自动发现，无需等待人工收录。
 
 仅添加 topic 不保证展示，发布时还需确认：
 

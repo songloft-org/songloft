@@ -162,7 +162,6 @@ and only symlinks and unknown types fall back to `os.Stat` (following symlinks, 
 
 - `dsf` is a default scan format; keep both fallback lists in `app.go` aligned with migration `0039_scan_support_dsf.sql`, which appends it to existing configs idempotently (case-insensitive).
 - `pkg/tag` reads DSF metadata and cover art; the raw DSD sample rate may be 8 times the PCM-equivalent value reported by ffprobe. Existing metadata tests handle this difference.
-- Playback uses the existing libmpv / ffmpeg path; browsers and DLNA devices without DSD support need an explicit transcoding parameter such as `?format=mp3`; the current Flutter Web `AudioFormatHelper` does not add one automatically for DSF.
 
 <a id="sidecar-lyrics"></a>
 
@@ -301,11 +300,7 @@ Read all of the following before touching this area.
   `PlaylistService.clearPlayHistory` clearing it explicitly. **Batch deletion must only clear playlists that were
   actually removed** -- the repository layer skips `built_in`, so blindly iterating the input ids would also wipe the
   history of "Favorites" (hit during implementation; now covered by `TestPlaylistDeleteClearsPlayHistory`)
-- **`sourcePlaylistId` must keep its signature**: it is a public JS-plugin contract
-  (`plugin_host_dispatch.dart` exports `source_playlist_id`) and has 5 "now playing" highlight consumers. When the
-  frontend generalized to `PlaybackContext` it was demoted to a **derived getter**, so those consumers needed zero
-  changes. Prefs reads fall back to the legacy `player_source_playlist_id` and writes maintain both keys, keeping
-  Android hot-update rollback safe
+- **Keep the `sourcePlaylistId` signature stable**. The public JS plugin contract exposes it as `source_playlist_id`.
 
 <a id="hls-proxy"></a>
 
@@ -572,9 +567,9 @@ The project has three kinds of configuration endpoints. **User-visible feature t
 
 - **`/api/v1/settings/<kebab-case-name>` — default home for standalone config** (e.g. `hls-proxy`, `music-path`, `http-proxy`, `library-browse`, `proxy-private-allowlist`). Data is **strongly typed JSON** (e.g. `{enabled: bool}` or an aggregate object), not `{value: string}`. Defaults live in the handler (GET returns the business default when missing; PUT writes directly, so the frontend need not POST-create first). Side effects run inside PUT (e.g. a `music_path` PUT asynchronously rebuilds the Scanner). The handler also holds `*services.ConfigService`. Naming pattern: `Is<Name>Enabled/Set<Name>Enabled` business methods + `Get<Name>Setting/Update<Name>Setting` HTTP handlers.
 - **`/api/v1/<module>/config` — in-module config**: config strongly coupled to the module's action endpoints stays under the module prefix instead of moving to `/settings/`. Existing example: `/cache-manage/config` (shares `CacheService` with `stats/clean`). Decision rule: standalone or cross-module → `/settings/<name>`; strongly in-module → `/<module>/config` or `/<module>/<sub-name>`.
-- **`/api/v1/configs/{key}` — generic KV (admin editor only)**: only for generic config editors such as `config_manager.dart`. New business features **must not call it directly**: the generic PUT returns 404 when the key does not exist and has no strong typing, side effects, or defaults. After a business wrapper exists, the generic endpoint may still modify the same key, but the side effect must also be hooked into `configHandler.SetOnConfigChanged` (see `musicPathChanged` in `routers.go`).
+- **`/api/v1/configs/{key}` — generic KV (admin editor only)**: only for generic config editors . New business features **must not call it directly**: the generic PUT returns 404 when the key does not exist and has no strong typing, side effects, or defaults. After a business wrapper exists, the generic endpoint may still modify the same key, but the side effect must also be hooked into `configHandler.SetOnConfigChanged` (see `musicPathChanged` in `routers.go`).
 
-Client conventions: `SettingsApi` (`clients/player-flutter/lib/features/settings/data/settings_api.dart`) wraps all `/settings/*` calls and business-feature Providers always go through it; `ConfigApi` is only used by `config_manager.dart` and admin UIs such as "list all configs".
+Clients use dedicated settings endpoints for application preferences.
 
 History: this convention was introduced in 2026-06 — `hls_proxy_enabled` was not preloaded, so PUT `/configs/{key}` returned 404, revealing three coexisting styles (`/configs`, `/settings/*`, `/cache-manage/config`). Business endpoints were chosen as the single source for user-visible entry points, with the generic KV degraded to an admin back door.
 

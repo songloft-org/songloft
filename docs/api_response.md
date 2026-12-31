@@ -4,7 +4,7 @@
 
 ## 永久访问 Token（Home Assistant / ESPHome）
 
-客户端设置中进入 Token 管理（Flutter：设置 → 账户 → 永久访问 Token；Lynx：设置 → 永久访问 Token），填写设备名称后创建。支持复制完整 Token 或 `Authorization: Bearer <token>` 请求头；完整凭证只在创建成功时显示一次，关闭后无法找回。复制失败时可在当前弹窗手动选择复制。
+客户端设置中进入 Token 管理（Lynx：设置 → 永久访问 Token），填写设备名称后创建。支持复制完整 Token 或 `Authorization: Bearer <token>` 请求头；完整凭证只在创建成功时显示一次，关闭后无法找回。复制失败时可在当前弹窗手动选择复制。
 
 - 永久 Token 没有到期时间，无需刷新；服务重启、Docker 更新和客户端退出登录后继续有效。数据库丢失或恢复至创建前的备份后需重新创建。
 - 首版具有管理员业务 API 权限，包括插件控制与资源访问；Token 管理接口仅接受正常登录的 Access Token，永久 Token、Refresh Token 和插件系统 Token 调用时返回 `403`。

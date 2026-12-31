@@ -92,7 +92,7 @@ HEAD 不能单独标识未提交代码。`commits` 模式记录 HEAD、tracked d
 
 脚本形如 `module.exports = async ({ page }) => { ...; return { data: {...}, type: 'application/json' } }`；截图用 `page.screenshot({ encoding: 'base64' })` 塞进 `data` 带回，再本地 base64 解码为 PNG。
 
-默认 Lynx Web 控件位于 `document.getElementById('app').shadowRoot`，输入框还有内部 shadow root。通过界面导航并使用真实点击；断言落在媒体时间或后端可观测状态上。Flutter Web 的语义节点点击、label 合并、深链等坑见[前端踩坑 · 驱动 Flutter Web](frontend_gotchas.md#drive-flutter-web)。
+默认 Lynx Web 控件位于 `document.getElementById('app').shadowRoot`，输入框还有内部 shadow root。通过界面导航并使用真实点击；断言落在媒体时间或后端可观测状态上。
 
 截图只能证明「渲染对了」；交互是否生效必须另找证据，例如点完开关 `curl` 对应 `/settings/<name>` 看值是否变化，点完「停止计算」用 `pgrep -x ffmpeg` 确认子进程归零。**数进程别用 `ps -ef | grep <关键字> | wc -l`**：当前 shell 的命令行本身含关键字，会稳定多算 1~2 个；用 `pgrep -x <可执行名>`。
 

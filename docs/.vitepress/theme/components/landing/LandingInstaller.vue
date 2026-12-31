@@ -138,7 +138,6 @@ function selectOS(os: string) {
             </div>
           </template>
 
-          <!-- 外链类：Flutter / Kodi（可附带命令块，如 Flutter 的 Scoop 安装） -->
           <template v-else>
             <div class="ext-row">
               <a

@@ -591,7 +591,7 @@ func (h *HLSHandler) servePlaylist(w http.ResponseWriter, r *http.Request, song 
 	// base = resp.Request.URL 处理上游 redirect 后的最终位置；Go 内置 redirect 会更新 Request.URL
 	base := resp.Request.URL
 
-	// access_token 透传：player（just_audio / libmpv）跟随 m3u8 内部 URL 时不会
+	// access_token 透传：player（libmpv）跟随 m3u8 内部 URL 时不会
 	// 复用原请求的 Authorization header，相对 URL 解析也会丢失 base 的 query。
 	// 必须把当前请求里的 access_token 注入到每条改写出的子 URL，否则鉴权中间件直接 401。
 	accessToken := r.URL.Query().Get("access_token")

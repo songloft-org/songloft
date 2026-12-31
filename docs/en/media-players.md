@@ -14,7 +14,7 @@ Use a Songloft backend build that includes this API, a smart speaker plugin buil
 
 ## Connect from Home Assistant
 
-Create a dedicated credential in Lynx under **Settings → Permanent access tokens**. The [access token guide](api_response.md) also covers Flutter and the API. Set `SONGLOFT_URL` to the server URL including its deployment prefix, and put the token in `SONGLOFT_TOKEN`. The media player endpoints also accept login access tokens. See the [Swagger specification](https://github.com/songloft-org/songloft/blob/main/docs/swagger.json) for all fields. Development builds also serve `/swagger/index.html`.
+Create a dedicated credential in Lynx under **Settings → Permanent access tokens**. The [access token guide](api_response.md) also covers the API. Set `SONGLOFT_URL` to the server URL including its deployment prefix, and put the token in `SONGLOFT_TOKEN`. The media player endpoints also accept login access tokens. See the [Swagger specification](https://github.com/songloft-org/songloft/blob/main/docs/swagger.json) for all fields. Development builds also serve `/swagger/index.html`.
 
 The examples use `curl` and `jq`. Select the ID of the player you intend to control. The SSE command runs continuously, so use a separate terminal for other commands.
 

@@ -15,7 +15,7 @@ export default async () => {
 
   return withMermaid(defineConfig({
     title: "Songloft",
-    description: "Songloft - 自托管个人音乐服务器，支持 JS 插件扩展、Flutter 与 Lynx 客户端",
+    description: "Songloft - 自托管个人音乐服务器，支持 JS 插件扩展、Lynx 客户端",
     lang: 'zh-Hans',
 
     // 中文在根目录，英文在 /en/。缺少对应译文时，语言菜单打开目标语言首页。
@@ -48,7 +48,6 @@ export default async () => {
               text: 'More',
               items: [
                 { text: 'API Docs', link: '/swagger-api/' },
-                { text: 'Flutter Client', link: '/en/player/architecture' },
                 { text: 'Lynx Client', link: '/en/player-lynx/' },
                 { text: 'Bundle Mode', link: '/en/bundle-mode' },
                 { text: 'Package Names', link: '/en/release-packages' },
@@ -93,7 +92,6 @@ export default async () => {
           text: '更多',
           items: [
             { text: 'API 文档', link: '/swagger-api/' },
-            { text: 'Flutter 客户端', link: '/player/architecture' },
             { text: 'Lynx 客户端', link: '/player-lynx/' },
             { text: 'Bundle 本地模式', link: '/bundle-mode' },
             { text: '发布包名', link: '/release-packages' },

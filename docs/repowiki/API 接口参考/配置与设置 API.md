@@ -47,7 +47,6 @@ Songloft 有两类配置接口，用户可见的功能开关一律走业务端�
 | **业务设置** | `/settings/<name>` | 用户可见功能开关 | 强类型 JSON、自带默认值、PUT 后触发副作用 |
 | **通用 KV** | `/configs/{key}` | admin 编辑器专用 | 纯字符串 KV、PUT 时 key 不存在返回 404、无默认值 |
 
-客户端业务功能一律走 `/settings/*` 端点（`SettingsApi`）；`/configs/{key}` 仅供前端 `config_manager.dart` 通用配置编辑器使用（`ConfigApi`）。两者可读写同一底层 config key（保留双入口），副作用由 `configHandler.SetOnConfigChanged` 回调统一触发。
 
 ---
 

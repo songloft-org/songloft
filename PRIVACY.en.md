@@ -38,7 +38,7 @@ Songloft initiates **outbound** requests in the following scenarios:
 | Data | Location | Notes |
 |------|------|------|
 | User accounts / password hashes | `data/songloft.db` (SQLite) | bcrypt hashes, no plaintext stored |
-| JWT tokens | Client-side local storage (browser LocalStorage / Flutter secure_storage) | The server only stores the hash of the refresh token |
+| JWT tokens | Client-side local storage (browser LocalStorage) | The server only stores the hash of the refresh token |
 | Music metadata / covers / lyrics | `data/songloft.db` + `data/cache/` | Local only, never uploaded |
 | Playback history / favorites | `data/songloft.db` | Local only |
 | Plugin config / state | The `plugin_storage` table in `data/songloft.db` | Written by plugins via the sandboxed `storage` API |

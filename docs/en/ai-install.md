@@ -133,7 +133,7 @@ Once it shows as running, open your actual Songloft address. For a local install
 
 ## 6. Download a Bundle app
 
-1. Tell the assistant whether you use Windows or Mac and which processor you have. Ask it to check **Assets** on the stable Songloft server release for a Flutter or Lynx package for your device. A Bundle package has `bundled` in the filename. Verify the file against a published checksum when available. [Bundle guide](./bundle-mode.md) · [Stable Songloft server release](https://github.com/songloft-org/songloft/releases/latest)
+1. Tell the assistant whether you use Windows or Mac and which processor you have. Ask it to check **Assets** on the stable Songloft server release for a Lynx package for your device. A Bundle package has `bundled` in the filename. Verify the file against a published checksum when available. [Bundle guide](./bundle-mode.md) · [Stable Songloft server release](https://github.com/songloft-org/songloft/releases/latest)
 2. Download the package and open the installer or extract the archive, depending on its format. Handle system prompts yourself. If the system blocks the file, first check the release instructions, signature and checksum with your assistant.
 3. Open Songloft, choose **Local mode** on the sign-in screen or in Settings, and select your music folder. The Bundle app starts its own service and signs in automatically. Scan the folder and play a song in the app. If you already have a Songloft server, you can switch the app to remote mode and enter your server address.
 
@@ -161,7 +161,7 @@ Once it shows as running, open your actual Songloft address. For a local install
 
 Tell your assistant what you want, such as “Show me lyrics plugins,” “I want radio,” “I have a third-party source,” or “Skip plugins for now.”
 
-1. **Official store.** In Lynx Web, go to **Settings → Navigation & plugins**, then choose **⋯ → Store**. Select the official source, search for a plugin and open its details. In Flutter, look for JS plugin management in Settings.
+1. **Official store.** In Lynx Web, go to **Settings → Navigation & plugins**, then choose **⋯ → Store**. Select the official source, search for a plugin and open its details. In look for JS plugin management in Settings.
 2. **Third-party store.** Choose a subscription source and get the JSON URL from its publisher. Open the gear icon in the store, go to **Manage Sources**, add the address and then select the source. For private sources, enter the source token yourself on its settings screen. [Plugin registry guide](./plugin_registry.md)
 3. **GitHub Discovery.** In the store, open **GitHub Discovery** and browse or search public repositories. It uses the `songloft-plugin` topic. Open a candidate to review its publisher and version. Use **Install** there if it is available. If you need to install manually, download the official `.jsplugin.zip` under **Assets** on the plugin’s stable release. Confirm that its entry identifier (`entryPath`) does not collide with an installed plugin, then choose **Navigation & Plugins → ⋯ → Install from file**. Pause the upload if there is no packaged release, the identifier cannot be checked or there is a conflict. [GitHub topic](https://github.com/topics/songloft-plugin)
 
@@ -177,8 +177,8 @@ Before installing, ask the assistant to show the plugin’s name, author, source
 
 | Device | Where to download |
 | --- | --- |
-| Android / iPhone / iPad | Use a Flutter or Lynx standard client. Unsigned iOS IPA packages need signing and an appropriate installation method. For immediate access, you can use the browser. [Stable Flutter release](https://github.com/songloft-org/songloft-player-flutter/releases/latest) · [Stable Lynx release](https://github.com/songloft-org/songloft-player-lynx/releases/latest) |
-| Windows / Mac / Linux | To connect to an existing server, choose the Flutter, Lynx or Electron client available for your platform. For local listening without a separate server, use the Bundle route. [Stable Flutter release](https://github.com/songloft-org/songloft-player-flutter/releases/latest) · [Stable Lynx release](https://github.com/songloft-org/songloft-player-lynx/releases/latest) · [Stable Electron release](https://github.com/songloft-org/songloft-desktop/releases/latest) |
+| Android / iPhone / iPad | Use a Lynx standard client. Unsigned iOS IPA packages need signing and an appropriate installation method. For immediate access, you can use the browser. [Stable Lynx release](https://github.com/songloft-org/songloft-player-lynx/releases/latest) |
+| Windows / Mac / Linux | To connect to an existing server, choose the Lynx or Electron client available for your platform. For local listening without a separate server, use the Bundle route. [Stable Lynx release](https://github.com/songloft-org/songloft-player-lynx/releases/latest) · [Stable Electron release](https://github.com/songloft-org/songloft-desktop/releases/latest) |
 | HarmonyOS NEXT | Check the device and signing requirements for the Lynx HAP. [Stable Lynx release](https://github.com/songloft-org/songloft-player-lynx/releases/latest) |
 | Android TV / TV box | Download the Songloft TV APK and connect to your existing server. [Stable TV release](https://github.com/songloft-org/songloft-tv/releases/latest) |
 

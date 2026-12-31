@@ -32,7 +32,6 @@
 
 ### Windows Bundle 解压 ZIP 时显式选择系统 tar.exe
 
-- songloft-org/songloft `1fbf0a4` 的 [Flutter 构建](https://github.com/songloft-org/songloft/actions/runs/50813226253/job/156816482499) 报 `spawnSync unzip ENOENT`，[Lynx 构建](https://github.com/songloft-org/songloft/actions/runs/50812668602/job/156816718374) 报归档不安全。在没有 unzip 的模拟环境中，同一个正常 ZIP 复现了两种报错。Seen 1× (2026-12-21)。
 - Windows 上用系统目录中的 bsdtar 列出条目、校验路径后再解压，例如 `tar.exe -tf asset.zip` 和 `tar.exe -xf asset.zip -C staging`。Git Bash 的 PATH 可能优先找到 GNU tar。单独报告命令失败，避免误判为路径非法。
 
 ### 用断线和入库失败分别验证插件安装
@@ -43,7 +42,7 @@
 ### 插件下载要用受保护的附件路由验证
 
 - [songloft-org/songloft#642](https://github.com/songloft-org/songloft/issues/642) 的基线 `441032b` 把页面 URL 中的访问令牌放进 localStorage。真实临时后端的附件路由在只有浏览器凭据的请求中返回 401，携带页面 Bearer Token 后返回 200。保存文件沿用 WebView 同源 Cookie，并且只给同源 Songloft API 补页面令牌。回归同时检查跨源请求和已带访问令牌的 URL，确认没有附加 Authorization。Seen 1× (2026-12-20)。
-- Lynx `cc0436c8` 和 Flutter `3a483242` 的工作树均在 Android 14 模拟器上通过插件页面点击保存。Downloads 中的 129 字节与受保护附件完全一致，系统取消回执为 `false`，HTTP 404 在打开保存对话框前报告失败。
+- Lynx `cc0436c8` `3a483242` 的工作树均在 Android 14 模拟器上通过插件页面点击保存。Downloads 中的 129 字节与受保护附件完全一致，系统取消回执为 `false`，HTTP 404 在打开保存对话框前报告失败。
 - 同次原生 Lynx SDK 补验用独立的子 frame 插件包重复了保存、取消及 404 检查，并比对 Downloads 内的 129 字节。宿主只为同源 API 的初始请求附加页面所属会话的凭据。Android 原生传输测试还验证了重定向后的请求没有 Authorization。
 
 ### 插件调用预算要核对发布包的实际请求入口
@@ -115,23 +114,6 @@
 - 提交 `30bf767` 的首轮发布在 Ubuntu 26.04 runner 上因 `PATH` 找不到 `sdkmanager` 而失败。通过 `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager` 安装固定版本的 NDK。 [首次发布日志](https://github.com/songloft-org/songloft/actions/runs/47610397701/job/145959199975)
 - 同一 Issue 的 12 月 13 日复测日志显示 `version=dev commit=7e19d2f` 和 `platform=linux-arm64`，DNS 查询仍被 `[::1]:53` 拒绝。同一提交的两个 dev Android ARM64 发布文件已核对 SHA-256、Android 动态链接器及 `getaddrinfo`。指导复测时提供 Android 文件直链，并根据新进程的 `platform=android-arm64` 确认使用的构建。 [复测反馈](https://github.com/songloft-org/songloft/issues/618#issuecomment-7661428740)
 
-### Windows 自托管打包要检查依赖下载地址和服务账号权限
-
-- 主仓库 `4740c15` 的 Windows Flutter Bundle 使用自托管主机时，HTTPS 请求 GitHub Release 资产成功，请求 Google Flutter 存储和 `proxy.golang.org` 超时。注册机器前分别探测工具链、包仓库和已固定的 SDK 版本。
-- Windows runner 的 `.env` 使用 Flutter 文档列出的 CFUG 镜像和 Goproxy.cn。真机访问 CFUG 索引与 Goproxy.cn 的 Go 模块及校验数据库路径均收到 HTTP 200。Flutter 子模块 `bb16282` 的 MSVC 原生测试通过 3 项。 Seen 1× (2026-12-05)。 [Flutter 镜像说明](https://docs.flutter.dev/community/china)
-- 首次验收的 Node 下载较慢，重试前预置同 GitHub 托管构建版本和官方校验值的 Node、Go 缓存。此前共享 FFmpeg 产物约 75 MB，Windows x64 ZIP 约 8 MB。Windows 作业下载该目标的 ZIP 和同一份解析清单。 [GitHub 托管构建](https://github.com/songloft-org/songloft/actions/runs/47486767974/job/145573826534)
-- 在 Windows 自托管验收中，FFmpeg 解析器直接拼接 `file://` 和命令行路径，入口条件为假，进程返回 0 且没有生成清单。用 `pathToFileURL` 转换入口路径，并在带空格的路径下测试 CLI。Windows 的 FFmpeg 解包步骤使用 Git Bash 提供的 `unzip`。 [自托管验收记录](https://github.com/songloft-org/songloft/actions/runs/47492128795/attempts/2)
-- Flutter 在解析完 Dart 依赖后需要为插件创建符号链接。验收时用 runner 服务账号运行 Dart 并实际创建一个链接。向服务账号 `LOCAL SERVICE` 授予 `SeCreateSymbolicLinkPrivilege` 并重启 runner 后，该测试通过。 [Flutter 依赖失败日志](https://github.com/songloft-org/songloft/actions/runs/47494465138/attempts/1)
-- `smtc_windows` 通过 Cargokit 构建 Rust 库。Windows 自托管验收最初只显示 `MSB8066`。在 runner 服务账号下用 CMake 的 `/v:normal` 重放 `smtc_windows_cargokit` 目标，定位到 `rustup not found in PATH`。为 runner 配置独立的 MSVC Rust 工具链，并在同一账号下编译、运行 Rust 程序。 [Windows 打包失败日志](https://github.com/songloft-org/songloft/actions/runs/47494465138/attempts/2)
-- 中文 Windows 的 MSVC 按代码页 936 读取无 BOM 的 UTF-8 源码时，`flutter_window.cpp` 触发 `C4819`。给 runner 设置 `CL=/utf-8` 后，用服务账号编译含中文和 emoji 的 C++ 字面量，确认编译结果保留预期码点。 [Windows 编译失败日志](https://github.com/songloft-org/songloft/actions/runs/47494465138/attempts/3) · [MSVC 编码选项](https://learn.microsoft.com/en-us/cpp/build/reference/utf-8-set-source-and-executable-character-sets-to-utf-8?view=msvc-170)
-- 主仓库 `a92e5ce` 的 Windows Flutter Bundle 在 `songloft-release-win-x64` 上通过完整构建和三项原生测试，上传的 ZIP 含 Flutter 主程序、Go 后端、WebView 测试程序及 FFmpeg、FFprobe。 [Windows 自托管验收](https://github.com/songloft-org/songloft/actions/runs/47494465138/job/145634764066)
-
-### Windows Bundle 按 Release 尝试轮次核对派发作业
-
-- `7a85fa5` 和 `da3d000` 的 hosted worker 在来源校验时报 `Windows Bundle requires an active main Release`。Actions 作业记录显示出错时派发作业正在运行。旧错误未记录被拒绝的字段，无法确认这两次调用读到的工作流状态。 [首次失败](https://github.com/songloft-org/songloft/actions/runs/47611064583/job/145960621085) · [再次失败](https://github.com/songloft-org/songloft/actions/runs/47616145123/job/145976594651)
-- GitHub 可在部分作业已运行时把工作流整体标为 `queued`。按父运行 ID 和尝试轮次读取作业，确认 `Dispatch Flutter Windows Bundle` 仍在运行。继续校验工作流路径、仓库、分支、事件、轮次和后端 SHA，拒绝已结束的父运行。受控 CLI 重放中，旧代码拒绝整体为 `queued` 且派发作业运行中的父 Release，新代码读取构建信息，并拒绝已经结束的派发作业。 [Actions 作业接口](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt)
-- 验证基线 `da3d000` 加本地工作树，脚本和测试的哈希清单摘要前 12 位为 `bd5c22d85e85`。Linux x86_64 和 Node 22.17.1 上，`node --test scripts/tests/*.test.mjs` 通过 98 项。GitHub 托管与自托管打包待同一修复提交验收。Seen 1× (2026-12-06)。
-
 ### GitHub Pages 应完成正在运行的部署
 
 - Issue 事件相继取消了主仓库 `da0cedb` 和 `f82f1ea` 的 push 部署。`da0cedb` 的最后一轮成功上传了约 19 MB 的站点产物，GitHub Pages 创建部署后返回 `deployment_failed`。服务未提供更具体的失败原因。后续 `f82f1ea` 部署成功，中英文主页都返回 HTTP 200。 [失败运行](https://github.com/songloft-org/songloft/actions/runs/47618157454) · [恢复运行](https://github.com/songloft-org/songloft/actions/runs/47622546678)
@@ -147,15 +129,9 @@
 - 基线 `225c684` 的成品 FPK 有两个桌面入口且没有向导表单。给首次设置和日常使用共用一个入口，在安装、升级和应用设置向导中使用相同字段。改变端口时，清单、桌面 URL 和服务监听都读取 `wizard_port`。 [飞牛清单文档](https://developer.fnnas.com/docs/core-concepts/manifest/)
 - 新的冒烟检查在旧 FPK 上因第二个入口失败。新版两种架构的成品包均有三份表单和一个桌面入口。Linux x86_64 验证修改账号、密码、端口和旧端口释放，冲突端口保留原进程。用旧包创建歌单后，切换新版生命周期脚本和二进制并读取原库，确认歌单仍可访问。飞牛真机的向导展示、保存和桌面刷新待验。Seen 1× (2026-12-05)。 [冒烟检查](integrations/fnos/smoke.py)
 
-### 自托管 Apple Bundle 要验证 Xcode 与部署目标
-
-- `45ebac1` 的 Flutter Apple Bundle 在自托管 Mac 使用 Flutter 3.44.6 和 Xcode 27.1 时，`lipo -verify_arch` 同时校验两个架构失败，逐一校验都通过。换用 Xcode 26.6 命令行工具的 `lipo` 后，Xcode 27.1 仍因 macOS 10.15 部署目标低于其支持的 12.0 拒绝编译。 [自托管构建](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145224824336) · [Flutter 上游修复](https://github.com/flutter/flutter/pull/188625)
-- 保留当前部署目标时，选择带 Xcode 26.6 的构建环境。同一 SHA 改用 GitHub 托管 `macos-latest` 重跑后，macOS 与 iOS Bundle 均通过。Seen 1× (2026-12-05)。 [托管重跑](https://github.com/songloft-org/songloft/actions/runs/47382576311/job/145242553605)
-- 基于 `a02764e` 的本地工作流验证中，Flutter 3.44.8 修复了 `lipo` 校验。用单步 `XCODE_XCCONFIG_FILE` 覆盖 Xcode 工程和 CocoaPods 的部署目标。Xcode 27.1 上重放实际打包步骤后，macOS ZIP 的两个应用架构均声明 12.0，签名检查通过。iOS IPA 的主应用和 Live Activity 分别声明 15.0 与 16.2，内置后端和转码符号检查通过。v2.13.15 的旧 IPA 主应用声明 13.0，工作流仅在 Xcode 27 及以上应用 iOS 覆盖。 [Flutter 3.44.8 更新记录](https://github.com/flutter/flutter/blob/3.44.8/CHANGELOG.md#3448)
-
 ### 保存队列要能重试第一次创建请求
 
-- Flutter `328ce50` 和 Lynx `07178b26` 在创建歌单已提交、响应丢失时留下空歌单，同名重试返回 409。客户端在首次发送前保存队列和 `request_id`。后端在同一事务内绑定请求参数和歌单 ID，重试返回原歌单，避免按名称误接其他歌单。
+- Lynx `07178b26` 在创建歌单已提交、响应丢失时留下空歌单，同名重试返回 409。客户端在首次发送前保存队列和 `request_id`。后端在同一事务内绑定请求参数和歌单 ID，重试返回原歌单，避免按名称误接其他歌单。
 - 用真实后端和本地代理在 201 后断开连接，验证客户端重试复用请求标识并写入原歌单。八个并发创建请求返回同一个 ID。Seen 1× (2026-12-04)。
 
 ### 区分电台探测失败和识别为普通音频
@@ -214,8 +190,6 @@
 
 - 主仓库 `6655258` 的 [Android Bundle 作业](https://github.com/songloft-org/songloft/actions/runs/46838205746/job/143345378899)解析 Gradle classpath 时，Maven Central 对多项依赖返回 HTTP 429。使用同一 Lynx 提交 `b4b2bac3` 的[独立客户端作业](https://github.com/songloft-org/songloft-player-lynx/actions/runs/46847852029/job/143346297743)恢复了默认分支的 Gradle 依赖缓存，并完成 APK 构建和原生单测。
 - 在主仓库 Android 矩阵中同样使用 `gradle/actions/setup-gradle`，减少每次构建重新下载依赖的请求。`138c886` 的[首次构建](https://github.com/songloft-org/songloft/actions/runs/46849806339/job/143366679739)从空缓存开始，完成 APK 上传并保存了 Gradle 依赖。[整轮 Release](https://github.com/songloft-org/songloft/actions/runs/46849806339/attempts/2)在单独重跑因 runner 容量取消的 iOS 作业后通过，已发布的 `version.json` 也指向 `138c886`。
-- `b2ed5d7` 的 [Flutter Android Bundle](https://github.com/songloft-org/songloft/actions/runs/47016702684/job/143951952899)已正常加载 Java 17，但两次解析 Gradle classpath 都因 Maven Central 返回 HTTP 429 失败。Flutter 作业也使用 `gradle/actions/setup-gradle`，在清理 Go 编译缓存后、APK 构建前恢复依赖缓存。Flutter Bundle 的远端缓存保存和恢复待验证。
-- Flutter `4a2f696` 的[独立 APK 作业](https://github.com/songloft-org/songloft-player-flutter/actions/runs/50694087242/job/156427826028) 在解析 Kotlin 依赖时收到 Maven Central 的 HTTP 429。该作业缺少 Gradle 依赖缓存，现已在 Java 安装后补上 `setup-gradle@v4`。工作流结构校验通过，远端 APK 构建和缓存保存、恢复待验。Seen 3× (2026-12-02、2026-12-03、2026-12-21)。建议把 Gradle 依赖缓存纳入独立 APK 与 Bundle 的共用发布约定。
 
 ### 插件商店代理要覆盖默认继承和显式直连
 
@@ -227,13 +201,6 @@
 - 范围：Lynx Web 文档截图，主仓库基线 `32105a6`，Lynx `b4c42b02`。
 - 证据：Browserless 的页面初始化把手机视口临时改成 800px。首张首页图虽然是 780 × 1688，仍显示桌面侧栏。FFmpeg 的 WebP muxer 向不可 seek 的 stdout 写入时，还产生了部分 RIFF 长度为 0 的文件，FFprobe 能读尺寸，Pillow 解码失败。
 - 做法：通过 CDP 直连无头 Chrome，等 Lynx 的 `data-breakpoint` 与目标视口一致后再截图。FFmpeg 用 `image2pipe` 直接输出编码帧，并逐张解码验证尺寸与内容。
-- Seen 1× (2026-12-01)。
-
-### Flutter Windows 依赖校验失败时核对下载结果
-
-- 范围：主仓库 Flutter Windows Bundle，后端提交 `a313ac9`，Flutter 子模块 `169eb67`，Flutter SDK 3.44.6。
-- [失败作业](https://github.com/songloft-org/songloft/actions/runs/46591178105/job/142450637710)的 Go 编译与 3 项 WebView 测试通过。`media_kit_libs_windows_video` 1.0.11 在 CMake 配置时下载 `ANGLE.7z`，随后报告 MD5 校验失败。上游 CMake 没有读取下载状态。本地用同一函数校验未完整下载的文件，得到相同错误。通过 GitHub Releases API 取得完整的 v1.0.1 文件后，原函数替换了损坏副本并通过校验。
-- 排查时核对固定下载地址、下载状态和文件摘要，再对照使用相同工作流、Flutter 子模块与 SDK 的构建。[此前作业](https://github.com/songloft-org/songloft/actions/runs/46567047355/job/142370050981)和 [`32105a6` 的作业](https://github.com/songloft-org/songloft/actions/runs/46591882757/job/142457462692)均上传了 Windows ZIP。保留摘要校验，原失败作业的下载状态未知。
 - Seen 1× (2026-12-01)。
 
 ### Docker 版本排查要检查实际运行的二进制
@@ -286,7 +253,7 @@
 
 ### BUNDLE-FFMPEG-001：多平台资产必须绑定具体 Release 身份
 
-- 范围：后端 Release 的 Flutter/Lynx Bundle 构建与 `tools/ffmpeg-builder` 资产解析。
+- 范围：后端 Release 的 Lynx Bundle 构建与 `tools/ffmpeg-builder` 资产解析。
 - 规则：构建开始时按 `dev` 或稳定通道解析具体 Release tag，校验 manifest 的源码提交、平台、ABI、大小和 SHA-256，并把 `ffmpeg-resolution.json` 交给所有矩阵 job。不要在单个平台 job 直接下载滚动 `latest` 文件。
 - 正确示例：解析记录同时保存 `release_tag`、`source_commit`、`manifest_sha256` 和资产摘要；重试只复用记录中的固定 URL 与摘要。
 - Seen 1× (2026-11-20)。[FFmpeg dev CI](https://github.com/hanxi/ffmpeg-builder/actions/runs/44751699585) 发布了十个平台资产。[后端 CI](https://github.com/songloft-org/songloft/actions/runs/44754365874) 校验了同一份清单，并生成了 Lynx Android、iOS、Windows 和两种 macOS 架构的安装包。真机安装与播放待验收。
@@ -332,8 +299,7 @@
 
 ### BUNDLE-ANDROID-001：在应用沙盒内验证内嵌 SQLite
 
-- 范围：Flutter 与 Lynx 的 Android x86_64 Bundle。比对后端提交 `8c014b342ea69683293fec729e9396a925b94e66` 和 `81204e279428db3565f4c33df176a76f7fbf4514`，两包的 modernc SQLite 和 libc 版本一致。
-- 证据：在同一个 Android 14 x86_64 模拟器上，将 Flutter 2.13.12 公开 APK 和 Lynx 候选 APK 的 Go 库分别放入同样的应用测试宿主。两者在启动后端时均因旧 Linux `lstat` 被沙盒终止。使用 Android NDK 的 SQLite 驱动的候选库在同一宿主返回健康检查 200。证据见 `/tmp/songloft-bundle-build.v9dPHY/sqlite-android-harness/{results,crashes}.log`。
+- 范围：Lynx 的 Android x86_64 Bundle。比对后端提交 `8c014b342ea69683293fec729e9396a925b94e66` 和 `81204e279428db3565f4c33df176a76f7fbf4514`，两包的 modernc SQLite 和 libc 版本一致。
 - 规则：把修复限定在验证过的 Android x86_64 gomobile 路径，复用既有 SQLite 文件、迁移与排序函数。附带记录其他架构选择的驱动。APK 构建通过与实际启动分别验证，完整界面仍需设备验收。
 - Seen 1× (2026-11-18)。
 
@@ -412,21 +378,9 @@
 
 ### LYNX-FALLBACK-001：WebView 回退路由必须连接实际分发的运行时
 
-- 范围：Flutter 打开 Lynx 插件的公共 HTML 回退，主仓库基线 `39cc87db2a1b92f0be2d96741dc3a1178a1ea7c3`，Flutter 基线 `7fc5a04e4c65dfe54b0df299671bbecd2b4f8478`。
 - 证据：现有 Docker 的 `/api/v1/jsplugin-assets/web-core/static/js/client.js` 返回 404，而内嵌 `/web-core/static/js/client.js` 返回 200；旧路由只查独立磁盘目录。Android 14/API 34 x86_64、系统 WebView 113.0.5672.136 的隔离回退页复现白屏，`lynx-view` 未定义；复用内嵌资源后，miot 2026.11.16.2 正式包显示设备、歌单和设置入口并发起业务 API 请求。
 - 规则与 Done right：在应用装配时向插件管理器注入内嵌 web-core FS，插件公共路由直接提供 JS/CSS/WASM；保留磁盘整套覆盖，不混用不同版本文件。固定名称文件使用 `no-cache`，不能因运行时升级仍缓存一年。开发环境手工放过 web-core 的成功不能代表正式镜像可用。
-- 验证：`make check`、Swagger 生成、资源/路径/MIME 回归通过；隔离恢复仅磁盘读取时四项资源用例均因 404 失败，安卓页面同时恢复白屏。证据 `/tmp/songloft-flutter-lynx-20261117/`：`check.log`、`assets-before.log`、`webview-{before,inspect-final}.log`、`before-webview.png`、`android-webview.png`；最终工作树标识见 `worktree-final.json`。
-- 边界：系统 WebView 截图来自最小 Android 宿主，ADB 实际点击可进入设置（`android-settings.png`）。完整 Flutter debug 构建在 Gradle 依赖解析期间主动停止，未产出 APK（`flutter-debug-build.log`）；完整 Flutter 包交互、真实手机、音箱发声、iOS/macOS/Windows 为 Not run。lite 或旧 Flutter 嵌入构建仍需独立 web-core 目录。未替换用户 Docker；提交、推送与同 SHA CI 另行核对，正式版本及部署另行验收。
 - Seen 1× (2026-11-17)。状态：服务端修复及系统 WebView 对照验证完成。
-
-### CI-004：Flutter Linux 发布必须固定构建系统基线
-
-- 范围：标准 Flutter Linux 与后端 Linux Bundle；主仓库基线 `3db91f69c1c00eecf04f630ba425df91c6fb5544`，Flutter `cebc894cde359a0d366c23d9a3acc75ade7832f2`。
-- 证据：[失败 Linux job](https://github.com/songloft-org/songloft/actions/runs/43882625312/job/133353770838) 的 `ubuntu-latest` 已切换到 Ubuntu 26.04，安装 `libayatana-appindicator3-dev 0.5.94-1build1` 后，`tray_manager_plugin.cc:118` 的 `app_indicator_new` 因 `-Werror,-Wdeprecated-declarations` 编译失败。此前成功发布使用 Ubuntu 24.04。
-- 规则与 Done right：两个 Linux 发布 job 同时固定 `ubuntu-24.04`，保留现有编译告警策略和发行版兼容基线；不能只修标准版而让 Bundle 继续跟随 latest 漂移。本次仅修改 runner 选择。
-- 验证：actionlint v1.7.12 检查两个工作流通过；原始日志 `/tmp/songloft-release-2.13.11-20261116/linux-baseline.log`。正式版本的实际 Linux 构建另行验收；Not run：桌面安装和托盘交互，运行时代码未修改。
-- 远端验收：`v2.13.11` 的 [Flutter Linux job](https://github.com/songloft-org/songloft-player-flutter/actions/runs/43887627188/job/133369948089)（源码 `7fc5a04`）与 [Linux Bundle job](https://github.com/songloft-org/songloft/actions/runs/43892661200/job/133389054723)（源码 `da5d0da`）均实际使用 Ubuntu 24.04 并成功构建；标准版 tar.gz/DEB/RPM/AppImage 四项产物齐全。两端完整正式发布 CI 通过，版本、提交标识及资产清单回读正确；日志 `/tmp/songloft-release-2.13.11-20261116/{flutter,backend}-linux-fixed.log`。
-- Seen 1× (2026-11-16)。状态：固定基线的实际构建及正式版本发布已验收；桌面实际安装和托盘交互仍 Not run。
 
 ### LYNX-FOCUS-001：scroll-view 委托焦点会改变长表单点击目标
 
@@ -493,7 +447,6 @@
 - 范围：共享歌单标签，songloft-org/songloft#562。
 - 规则：普通 `INTEGER PRIMARY KEY` 会复用 ID；JSON 中的引用没有外键保护，删除、引用清理与绑定校验/写入要使用同一 UnitOfWork。元数据更新不得从旧对象恢复标签引用。
 - 证据与 Done right：去掉清理的 Go overlay 在 ID 复用与旧对象回写回归中失败，保留 `tag:1`；实际实现通过无效批次回滚、系统标记保留、隐藏计数和跨实例备份测试。见 [验证记录](docs/issue-562-verification.md)。
-- 同次审核补充：标签删除还须刷新客户端缓存的歌单元数据与绑定。Flutter 实际删除交互和 Lynx QueryClient 回归在修复前均读到旧 `tag:1`，补齐失效后通过；这不增加独立事件次数。
 - 同次计数补查：歌单单个／批量删除及隐藏／恢复也须刷新标签目录中的可见歌单数；两端四种操作的缓存回归均在修复前失败。日志 `/tmp/songloft-562-review-counts-*-before.log`。
 - Seen 1× (2026-11-11)。状态：本地实现，未提交或发布；这是机制回归验证，非新增线上事故。
 
@@ -505,14 +458,6 @@
 - Done right：Linux amd64 / Go 1.26.0，修复后真实 SQLite、HTTP 健康检查、两次启动/停止、临时文件创建与 HLS 目录回收通过；`CGO_ENABLED=0 go test -tags dev,lite ./...`、同标签 vet 和冻结导出面检查通过。日志 `/tmp/songloft-559-{after,tests,vet}.log`。
 - 剩余验证：移动入口 `-race -count=3` 失败，暴露插件管理器异步 Start/Close 的既有竞态；隔离旧入口、使用正常系统临时目录的快速启停同样失败，证据 `/tmp/songloft-559-{race,baseline-race}.log`。本次未修改插件生命周期；Android/iOS 打包和真机 Not run（未配置工具链/设备）。
 - Seen 1× (2026-11-06)。状态：权限修复与本地验证完成；提交、推送和 CI 状态以 #559 后续回复为准；竞态单独待处理。
-
-### CI-003：Android Bundle 连续编译必须释放 runner 磁盘
-
-- 范围：主仓库 Go gomobile + Flutter Android 发布；基线 `299c4254ae4d4dd3b91cbcfa0b82830869d48e6d`。
-- 证据：2026-11-04，[v2.13.8 构建](https://github.com/songloft-org/songloft/actions/runs/41826126515) 在 `mergeReleaseNativeLibs` 仅剩 76 MB，随后报 `No space left on device`；服务器/Docker 成功不能证明 Android Bundle 已发布。
-- 规则与修复：在 GitHub 托管 Ubuntu runner 上先移除本任务不用的 .NET、Haskell 与 CodeQL 工具链；AAR 生成并检查非空后清理 Go 编译/测试缓存，再进入 Flutter 构建。保留 Android SDK/NDK、Java、模块缓存和 AAR；输出磁盘用量，不跳过 ABI 或 JNI 校验。
-- Done right：修复版本 `d34b8b8a7a720065d13fccf4497785d7fb066d5f` 的 [Android job](https://github.com/songloft-org/songloft/actions/runs/41864164882) 释放约 11 GB，进入 Flutter 前有 96 GB 可用；ARM64/ARMv7/x86_64 APK、三项 JNI 检查和前后端补丁全部通过并上传。远端 Quality、本地 Go 测试/vet、59 项脚本测试及 actionlint v1.7.12 通过。原生设备运行 Not run，本次仅修改构建资源管理。
-- Seen 1× (2026-11-04)。状态：Android 构建修复已验收；首轮 Apple job 因 hosted runner 分配失败取消，2026-11-05 重跑后整轮 CI 通过，[v2.13.9](https://github.com/songloft-org/songloft/releases/tag/v2.13.9) 的 41 项资产完整发布。下载的版本文件和六份 Android 补丁清单均核对为 `d34b8b8`。
 
 ### CUE-001：传统编码不能按解码成功或出现汉字判定
 
@@ -538,14 +483,14 @@
 
 ### PLAYLIST-002：内置身份保护不能禁止成员排序
 
-- 范围：歌单歌曲 reorder / move / sort 与两客户端，songloft-org/songloft#550；基线 `71635ae30ec76a6a0a8bf4efa94304fe2276a057`。
+- 范围：歌单歌曲 reorder / move / sort 与Lynx 客户端，songloft-org/songloft#550；基线 `71635ae30ec76a6a0a8bf4efa94304fe2276a057`。
 - 规则：分别核对歌单身份与成员操作的保护条件；允许调整收藏成员位置，同时保留内置歌单的名称、类型、标签、隐藏和删除约束。
-- 证据与 Done right：新增真实 SQLite / HTTP 回归在旧代码下 12 项均因 403 失败；修复后三端点、持久顺序、成员集合、内置身份与删除保护通过。两客户端的真实拖动、后端位置和刷新读取分别核对，不能从普通歌单外推内置行为。最终对象、日志与未验设备见 [记录](docs/issue-550.md)。
+- 证据与 Done right：新增真实 SQLite / HTTP 回归在旧代码下 12 项均因 403 失败；修复后三端点、持久顺序、成员集合、内置身份与删除保护通过。Lynx 客户端的真实拖动、后端位置和刷新读取分别核对，不能从普通歌单外推内置行为。最终对象、日志与未验设备见 [记录](docs/issue-550.md)。
 - Seen 1× (2026-11-02)。状态：本地修复与验证，未提交、推送或发布。
 
 ### AUTH-001：永久设备凭证必须与登录会话区分身份
 
-- 范围：认证中间件、Token 管理与两客户端永久访问 Token；songloft-org/songloft#546，基线 `022a56cebe4b4b6bc1ff7ca043f56d426bddaf71`。
+- 范围：认证中间件、Token 管理与Lynx 客户端永久访问 Token；songloft-org/songloft#546，基线 `022a56cebe4b4b6bc1ff7ca043f56d426bddaf71`。
 - 风险核对（非线上事故）：现有 `/auth/tokens` 返回完整登录凭证，原路由只有通用认证。新增永久 Token 若直接复用通用认证即可调用该接口，会绕过「只能用正常登录会话管理 Token」的产品边界；仅保护新增创建接口不足。
 - 规则与实现：认证服务从持久记录确定凭证类型，中间件把身份类别传入上下文；旧、新 Token 管理及退出登录路由都用 `RequireLoginSession`。永久凭证每次查库，不复用 JWT 的有效状态缓存，保证撤销影响后续请求。
 - Done right：真实 SQLite 服务/HTTP 测试覆盖 Access/Refresh/插件/永久凭证、两种认证传法、跨实例立即撤销及重启。隔离 overlay 移除登录身份检查，`TestPersonalTokenHTTP` 因创建返回 201 而非 403 失败；移除撤销检查，生命周期测试因已撤销凭证仍被接受失败。正向及 race 通过，证据 `/tmp/songloft-546-negative-{session,revocation}.log`、`/tmp/songloft-546-go-race.log`，最终源码身份见 `/tmp/songloft-546-verification.json`。
@@ -580,9 +525,8 @@
 ### PLAYLIST-001：内置歌单的展示偏好与隐藏歌曲语义必须分开核对
 
 - 范围：首页收藏展示、客户端菜单及服务端歌单可见性，songloft-org/songloft#532。
-- 失败证据：2026-10-21，[初次回复](https://github.com/songloft-org/songloft/issues/532#issuecomment-6308512268)将普通歌单的隐藏操作套用于内置「收藏／电台收藏」。实际 Web 截图显示内置「收藏」菜单只有置顶；Flutter/Lynx 菜单与后端 `/playlists/{id}/visibility` 均明确限制内置歌单。[更正及截图](https://github.com/songloft-org/songloft/issues/532#issuecomment-6309354674)已发布。
+- 失败证据：2026-10-21，[初次回复](https://github.com/songloft-org/songloft/issues/532#issuecomment-6308512268)将普通歌单的隐藏操作套用于内置「收藏／电台收藏」。实际 Web 截图显示内置「收藏」菜单只有置顶；Lynx 菜单与后端 `/playlists/{id}/visibility` 均明确限制内置歌单。[更正及截图](https://github.com/songloft-org/songloft/issues/532#issuecomment-6309354674)已发布。
 - 规则：解释操作前核对目标对象的身份条件、实际菜单和后端限制，不能仅从普通对象的调用链推断内置对象可用。设计首页展示时同时追踪 `hidden` 标签的消费者：歌曲列表默认排除隐藏歌单内的歌曲，因此首页卡片显示偏好必须独立保存。
-- Done right：本次经用户确认，在两客户端新增独立、按服务器与账号保存在本机的首页显示开关；按内置 ID 与 `built_in` 识别，不改收藏成员或标签。测试、实际浏览器及未跑项分别记录在 [Flutter](clients/player-flutter/docs/cn/issue-532.md) 与 [Lynx](clients/player-lynx/docs/project/issue-532.md)，最终结果绑定各自工作树，不外推为原生设备或已发布版本。
 - Seen 1× (2026-10-21)。状态：经验；实现与验证完成，提交、CI 与版本状态以 #532 后续回复及交付验证记录为准。
 
 ### 剪贴板权限确认要绑定发起请求的插件页面
@@ -599,8 +543,6 @@
 
 ### JSPLUG-002：客户端 SDK 的方法存在不等于宿主传输可用
 
-- 范围：公共资源 `internal/jsplugin/assets/common.js` 的 Flutter / Lynx / iframe 宿主桥；无关联 Issue，基线 `32ca05ccab18a68133ab1ccb776460610c835726`。
-- 证据：2026-10-20，旧 `isHostAvailable/invokeHost` 只识别 Flutter callHandler 与 iframe，Lynx 原生顶层 WebView 即使已有业务分发器，仍判定为无宿主。新真实脚本回归在隔离旧资源下失败 5 项、保留 Flutter/iframe 2 项通过。
 - 规则与修复：按宿主实际入口分别接 Android `LynxWebViewBridge`、iOS `webkit.messageHandlers.nativeApp`、HarmonyOS `LynxJSBridge`，再验证带请求 ID 的成功/错误回执、超时清理和状态退订。不能只 mock 分发器便宣称 SDK 可用；原生壳、公共资源与客户端分发器分别核对。
 - Done right：未提交工作树下 `node --test scripts/tests/plugin-client-bridge.test.mjs scripts/tests/plugin-theme-appearance.test.mjs` 9 项通过，`go test ./internal/jsplugin` 通过。Lynx 的完整接口、实际商店插件和平台验收记录见子仓库 `docs/reference/plugin-client-sdk.md`；原生 URL 参数只由嵌入页添加，外部浏览器入口不带该标记。
 - Not run：iOS/HarmonyOS 编译及三端原生设备 Cookie store；受控消息入口不替代原生页面验收。
@@ -635,24 +577,13 @@
 - CI 后续：子仓库归档检查将 base 标签误当作资源，已补实际打包→归档→校验回归及 HTMLParser 修复；base 仅由父仓库通过 `--go-embed` 启用，保留普通 embedded 静态包的子目录部署，最终 87 项发布检查通过。见 [Lynx WEB-001](clients/player-lynx/LESSONS.md)。旧构建取消后重新按最新 gitlink 验收，不将取消视为通过。
 - Seen 1× (2026-10-16)。状态：经验；同一事故不递增，不打正式版 tag。
 
-### SORT-001：歌单文字排序必须在分页前统一生成拼音键
-
-- 范围：歌单歌曲分页、播放定位 ID 列表及永久名称排序，songloft-org/songloft#524。
-- 失败证据：2026-10-15，基线 `cffffe39a05f32df6651e3e47acefb4692b8b533` 的 `applyPlaylistSongOrder` 直接按 SQLite 文本编码排列，中文首字母跳动、英文大小写分组；新回归在旧实现下的 title/artist/album 双方向均失败。隔离旧 filters.go 后，永久 name_asc/name_desc 回归也因错误顺序失败，日志 `/tmp/songloft-524/{before,permanent-before}.log`。
-- 修复：本次工作树注册确定性 SQLite 拼音键函数，保留非中文字符、忽略大小写及首尾空白，由同一个排序构造器在 LIMIT/OFFSET 前使用；等值键继续按 position 同方向排序。多音字使用字典默认读音，不承诺词组语境识别。两个客户端将「标题」菜单明确为「歌曲名称」。
-- Done right：真实内存 Repository 回归覆盖简繁中文/英文混排、大小写与同音等值、四页拼接、搜索、数字/自定义顺序；文件数据库双连接验证函数注册。后端完整测试/vet、定向 race 和 8 组真实 HTTP 场景通过；30,000 首合成曲目的中间页约 344ms、完整 ID 约 263ms，二者顺序一致（单次本机采样，非性能保证）。证据 `/tmp/songloft-524/{backend-focused,race,perf}.log`、`api-result.json`。
-- Seen 1× (2026-10-15)。状态：经验；Android 原机验收与发布状态另行核对。
-
-双客户端中英文 390px 浏览器实测名称升降序、艺术家排序、后端偏好保存及重新进入恢复通过，页面异常为零；证据 `/tmp/songloft-524/{flutter-browser,lynx-browser,validation}.json`。浏览器验证不替代 Android 真机验收。
-
 ### PLUG-001：插件版本兼容性需要核对更新入口的比较规则
 
-- 范围：插件清单校验、服务端更新检查与安装、Flutter/Lynx 插件商店及 GitHub 发现页。
+- 范围：插件清单校验、服务端更新检查与安装、Lynx 插件商店及 GitHub 发现页。
 - 证据：2026-10-14，为 [songloft-org/songloft#495](https://github.com/songloft-org/songloft/issues/495) 准备补丁版时，先核对构建器与服务端便拟使用 `v2026.10.14.1`；用户要求继续核对完整升级链路后，发现各入口并不统一。主仓库 `6b050ff34c52f8140063e373319692814b030ec0` 的构建器/宿主清单正则接受四段，`CompareVersion` 逐段比较，真实 Repository + HTTP fixture 的 `CheckUpdate`/非强制 `DownloadUpdate` 完成 `2026.10.14 → 2026.10.14.1` 安装；已发布 v2.13.1 的服务端比较实现相同。
-- 限制：Flutter `a0b2ae17194dd0a1acdaa7c0050ca4681e119c07`、Lynx `9a92929f5f33efdefecc1a01632cb8270ebdc59b` 的普通插件源比较可识别第四段，但 GitHub 发现页分别调用 `comparePluginVersions` / `compareStableVersions`，严格只接受三段，四段比较返回未知，不显示更新提示。这不是所有插件升级都失败，也不能宣称所有入口均兼容。tag 可带 `v`，清单中的 `version` 必须不带。
-- Done right：实际执行 Go 清单/更新/下载/安装链路和两客户端的源码比较函数；三段 `2026.10.15` 在这些比较入口均识别为新版本，本次发布采用该版本，不修改客户端原生升级协议。证据在 `/tmp/songloft-495-20261014/version-upgrade-probe.log`、`version-probe_test.go`、`client-version-probe.dart`。临时 Go 测试已清理，未修改产品代码。
+- 限制：Lynx `9a92929f5f33efdefecc1a01632cb8270ebdc59b` 的普通插件源比较可识别第四段，但 GitHub 发现页分别调用 `comparePluginVersions` / `compareStableVersions`，严格只接受三段，四段比较返回未知，不显示更新提示。这不是所有插件升级都失败，也不能宣称所有入口均兼容。tag 可带 `v`，清单中的 `version` 必须不带。
 - 规则：发布新版本格式前核对所有相关入口，区分打包/安装可接受与 UI 能否提示更新；不以日期/semver 文案代替实际校验。不能为插件比较直接放宽客户端原生应用升级协议。
-- 后续修复：按用户要求改为自动四段日期版本发布，Flutter/Lynx GitHub 发现页采用插件专用三/四段比较，原生应用与最低宿主版本比较仍只接受三段。回归覆盖 `.9 → .10`、跨日、三段与 `.0` 相等，以及更新按钮和对应包安装请求；旧 Lynx 发现页在新增交互用例中显示 Reinstall，修复后显示更新版本。
+- 后续修复：按用户要求改为自动四段日期版本发布，Lynx GitHub 发现页采用插件专用三/四段比较，原生应用与最低宿主版本比较仍只接受三段。回归覆盖 `.9 → .10`、跨日、三段与 `.0` 相等，以及更新按钮和对应包安装请求；旧 Lynx 发现页在新增交互用例中显示 Reinstall，修复后显示更新版本。
 - 迁移规则：既有 `2026.10.15` 与 `2026.10.15.0` 数值相等，首次迁移从 `.1` 开始；北京时间日期追上前沿用该前缀，下一新日期从 `.0` 开始。构建器、Go 安装链路接受四段不代表旧客户端发现页自动获得该能力。
 - Not run：各历史客户端发布包的完整矩阵、真机安装；交互回归不证明已安装旧客户端能提示四段更新。
 - Seen 1× (2026-10-14)。状态：经验，当前源码的四段插件比较已统一；历史客户端边界保留。
@@ -696,8 +627,6 @@
 ### RELEASE-001：跨仓库发布必须按「子仓库 tag 先推送、gitlink 后落地、父仓库最后」的顺序
 
 - 范围：`scripts/release-all.sh`、三个仓库的 `bump-version.sh` 统一契约、父仓库 gitlink 提交。
-- 规则：父仓库 bump 脚本要求干净工作树，因此两个子模块指针必须先用独立 commit 落地；gitlink commit 必须用 pathspec 限定（`git commit -m ... -- clients/player-flutter clients/player-lynx`），否则 staged/无关改动会被裹带。链式解析依赖「stdout 末行 = v<版本>、日志走 stderr」的固定契约。
-- 证据：2026-10-15，基线 `9d008b8`。旧版三个脚本参数与行为各异（Flutter tag 冲突可覆盖、父仓库无预检），无法安全编排；统一为 Lynx 严格契约后由 `scripts/tests/release-all.test.mjs` 夹具（本地 bare remote + stub）锁定顺序、脏树中止、失败即停、dry-run 零写入与 gitlink 隔离；`scripts/tests/bump-version.test.mjs` 覆盖预检与 `--no-push` 本地路径。Lynx 既有 `pnpm run test:release` 77 项通过。
 - Done right：真实仓库 `--dry-run` 验证三脚本计划输出与预检（脏子模块在调用任何发布脚本前被拦截）。推送 tag 触发各 CI 属发布动作，另行授权；本条不证明真实发布链路。
 - 同日交互补证：`190c32c1768a88678edea3de5b1b94c40108c95d` 编排捕获 stdout，而 Lynx `0de993ff272ee29df96c8401b46df56256646438` 将计划/提示写到 stdout，空回车取消还退出 0，导致误跳过继续。旧实现下新增的 5 项 Lynx 流/取消回归和 9 项编排版本输出回归均失败；本次修复把 Lynx 提示移至 stderr、取消退出 1，并在编排端校验三个版本结果。主仓库 31 项脚本测试与 Lynx 81 项发布工具测试通过，PTY 在真实命令替换下验证回车中止与 yes 本地发布。日志 `/tmp/songloft-release-{all-before,lynx-before,parent-suite,lynx-suite}.log`、终端证据 `/tmp/songloft-release-terminal-result.json`；不增加同日 Seen。本次未运行真实发布。
 - Seen 1× (2026-10-15)。状态：经验。
@@ -730,7 +659,6 @@
 - 范围：Lynx SDK、工具链生成入口、服务端公共资源；主仓库基线 `4df1e97b3a7874d08d1d74ce799baa9295b512b4`。
 - 证据：2026-11-15 媒体插件迁移中，原生/Web bundle 构建通过，但真实 Chromium 121 回退页因插件 `<base>`、相对 Worker 地址、缺失桥接模块及 COEP 下 srcdoc 初始化停滞而空白。去除回退页 COEP 的隔离对比能加载 bundle 并执行真实插件 API；记录见插件 `VERIFICATION.md`。
 - 规则与 Done right：先安装桥接再加载绝对 bundle 地址；模块由公共资源端点提供，资源路径包含部署子路径，无版本桥接资源不得 immutable 缓存。原生 frame 和 HTML 回退分别验证渲染、真实 GET/POST 与持久化，不能仅依据编译通过。普通 WebView 保留 COEP；Lynx HTML 回退例外及隔离宿主跨源嵌入限制明确写入插件指南。
-- Seen 1× (2026-11-15)。状态：本次工作树修复，未提交/发布；Flutter 真机及真实第三方账号导入/下载未验。
 
 ### BACKEND-001：父进程退出清理必须等待 HTTP listener 注册
 

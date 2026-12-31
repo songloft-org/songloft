@@ -1,6 +1,6 @@
 // Package mobile 提供 gomobile 可调用的入口函数，用于将 Go 后端嵌入移动客户端。
 // 通过 gomobile bind 编译为 Android .aar / iOS .xcframework 后，
-// Flutter 经 MethodChannel 调用这些函数在本机启动 HTTP 服务器。
+// 移动端通过平台绑定调用这些函数在本机启动 HTTP 服务器。
 package mobile
 
 import (

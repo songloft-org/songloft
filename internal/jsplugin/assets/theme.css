@@ -58,15 +58,12 @@
  * `documentElement` 的**内联** CSS 变量 —— 内联优先级高于本表，下推值总是胜出。
  * 插件只要写 `var(--md-*)` 就自动跟随主程序主题。
  *
- * 兜底值由 `ColorScheme.fromSeed(seedColor: Color(0xFF415F91))` 导出，seed 取自
- * `clients/player-flutter/lib/core/theme/app_theme.dart` 的 `_defaultSeedColor`，
- * 即便下推没到（消息丢失）观感也与主程序默认主题一致。
- * **改这里的值请重新从 Flutter 导出，不要手调** —— 手调必然与 M3 色调板脱节。
+ * 默认 M3 色板使用 #415F91 作为种子色。
  *
  * ⚠️ 插件想用 **JS** 读色，必须走 `SongloftPlugin.getColorScheme()`，
  * `getComputedStyle` 对自定义属性的支持没有跨环境契约。
  *
- * 命名与 Flutter `ColorScheme` 字段一一对应（camelCase → kebab-case）。唯二例外是
+ * 命名与 `ColorScheme` 字段一一对应（camelCase → kebab-case）。唯二例外是
  * `--md-success*` / `--md-warning*`：M3 没有这两个角色，是本项目自有语义色，
  * **不参与下推**，只有静态值。 */
 :root {
@@ -116,7 +113,7 @@
     --md-shadow-2: 0 2px 4px rgba(0,0,0,.14), 0 1px 6px rgba(0,0,0,.1);
     --md-shadow-3: 0 4px 8px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.12);
 
-    /* 圆角刻度与 Flutter 的 AppRadius 对齐（app_dimensions.dart:15-29） */
+    /* 圆角刻度 */
     --md-radius-sm: 8px;
     --md-radius-md: 12px;
     --md-radius-lg: 16px;
@@ -222,14 +219,14 @@ html[data-theme="dark"] {
  * 经典滚动条占布局宽度（本文件定制后为 8px）：内容视口比 iframe 窄 8px，插件里
  * 用 100vw 定宽的元素会横向溢出、列表右缘出现裁切。原生 App 的 WebView 滚动条
  * 本就是 overlay 式（不占宽度）——插件是按「滚动条不占宽」
- * 设计的，桌面浏览器 iframe（Lynx Web / Flutter Web 宿主）是唯一让经典滚动条
+ * 设计的，桌面浏览器 iframe（Lynx Web 宿主）是唯一让经典滚动条
  * 露出宽度副作用的环境。隐藏后 `overflow-y: scroll` 的防抖机制不受影响（滚动
  * 能力仍常驻、宽度恒定为 0），且与原生环境的视觉一致。滚轮/触摸滚动照常可用。 */
 html.embed { overflow-y: scroll; scrollbar-width: none; }
 html.embed::-webkit-scrollbar { display: none; }
 
 /* ── Body ──
- * 背景用 `--md-surface`（= Flutter Scaffold 底色），卡片用 `--md-surface-container`
+ * 背景用 `--md-surface`，卡片用 `--md-surface-container`
  * （略深一档）。这是 M3 的 surface 阶梯，顺序不能颠倒。 */
 body {
     font-family: 'Roboto', 'Noto Sans SC', system-ui, sans-serif;

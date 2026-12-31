@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 
-# Songloft 一键发布：Flutter 客户端 → Lynx 客户端 → 提交子模块引用 → 父仓库后端
+# Songloft 一键发布：Lynx 客户端 → 提交子模块引用 → 父仓库后端
 #
 # 用法: ./scripts/release-all.sh [major|minor|patch|release|X.Y.Z[-prerelease]] [--dry-run] [--yes] [--no-push]
 # 示例:
-#   ./scripts/release-all.sh patch            # 三个仓库统一 patch 升版
+#   ./scripts/release-all.sh patch            # 两个仓库统一 patch 升版
 #   ./scripts/release-all.sh release --dry-run
 #   ./scripts/release-all.sh 2.14.0 --yes
 #
-# 三个 bump-version 入口共享同一发布契约（参数与预检完全一致），本脚本把同一组参数原样透传。
+# 两个 bump-version 入口共享同一发布契约（参数与预检完全一致），本脚本把同一组参数原样透传。
 #
 # 顺序约束：
 #   1. 子仓库脚本各自 commit + tag + push（触发各自 CI）。
-#   2. 父仓库用独立 commit 收录两个 gitlink（pathspec 限定，不裹带无关改动）。
+#   2. 父仓库用独立 commit 收录 Lynx gitlink（pathspec 限定，不裹带无关改动）。
 #   3. 父仓库 bump 脚本要求干净工作树，因此 gitlink 必须先落地；其 push 一并带走该 commit。
 #
 # 失败即停、不回滚：已推送的 tag/commit 保留现场，按各仓库发布文档人工处理。
@@ -33,24 +33,22 @@ log_err()  { echo -e "${RED}错误：$1${NC}" >&2; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
-FLUTTER_SCRIPT="$ROOT_DIR/clients/player-flutter/scripts/bump-version.sh"
 LYNX_SCRIPT="$ROOT_DIR/clients/player-lynx/scripts/bump-version.sh"
 PARENT_SCRIPT="$ROOT_DIR/scripts/bump-version.sh"
-FLUTTER_DIR="$ROOT_DIR/clients/player-flutter"
 LYNX_DIR="$ROOT_DIR/clients/player-lynx"
 
 usage() {
-    echo "Songloft 一键发布（Flutter → Lynx → gitlink → 父仓库）"
+    echo "Songloft 一键发布（Lynx → gitlink → 父仓库）"
     echo ""
     echo "用法:"
     echo "  $0 [major|minor|patch|release|X.Y.Z[-prerelease]] [--dry-run] [--yes] [--no-push]"
     echo ""
-    echo "同一组参数原样透传给三个仓库的 bump-version 脚本（三者契约一致）。"
-    echo "注意：三个仓库版本号将各自按当前版本独立计算；如需对齐版本，请显式传 X.Y.Z。"
+    echo "同一组参数原样透传给两个仓库的 bump-version 脚本（两者契约一致）。"
+    echo "注意：两个仓库版本号将各自按当前版本独立计算；如需对齐版本，请显式传 X.Y.Z。"
     echo ""
     echo "示例:"
-    echo "  $0 patch --dry-run     # 预览三个仓库的计划，零写入零联网"
-    echo "  $0 2.14.0              # 三个仓库统一发布 2.14.0"
+    echo "  $0 patch --dry-run     # 预览两个仓库的计划，零写入零联网"
+    echo "  $0 2.14.0              # 两个仓库统一发布 2.14.0"
 }
 
 # 参数校验（与 bump-version 相同的接受集；具体语义由各 bump 脚本再校验一次）
@@ -82,12 +80,12 @@ fi
 if [ "$(git branch --show-current)" != "main" ]; then
     log_err "一键发布必须在父仓库 main 分支"; exit 1
 fi
-for f in "$FLUTTER_SCRIPT" "$LYNX_SCRIPT" "$PARENT_SCRIPT"; do
+for f in "$LYNX_SCRIPT" "$PARENT_SCRIPT"; do
     if [ ! -f "$f" ]; then
         log_err "缺少发布脚本 $f（子模块是否已初始化？）"; exit 1
     fi
 done
-for d in "$FLUTTER_DIR" "$LYNX_DIR"; do
+for d in "$LYNX_DIR"; do
     if ! git -C "$d" rev-parse --git-dir > /dev/null 2>&1; then
         log_err "子模块 $d 未初始化，请先 git submodule update --init $d"; exit 1
     fi
@@ -98,8 +96,8 @@ for d in "$FLUTTER_DIR" "$LYNX_DIR"; do
         exit 1
     fi
 done
-# 父仓库除两个 gitlink 外必须干净（无 staged、无其他未提交改动）
-parent_dirty=$(git status --porcelain | grep -v '^.. clients/player-flutter$' | grep -v '^.. clients/player-lynx$' || true)
+# 父仓库除 Lynx gitlink 外必须干净（无 staged、无其他未提交改动）
+parent_dirty=$(git status --porcelain | grep -v '^.. clients/player-lynx$' || true)
 if [ -n "$(git diff --cached --name-only)" ]; then
     log_err "父仓库暂存区不干净，请先处理："; git diff --cached --name-only | sed 's/^/    /' >&2; exit 1
 fi
@@ -129,25 +127,21 @@ capture_version() {
     printf '%s\n' "$version"
 }
 
-flutter_out=$(cd "$FLUTTER_DIR" && ./scripts/bump-version.sh "$@")
-flutter_ver=$(capture_version "Flutter 客户端" "$flutter_out")
-log_ok "Flutter 客户端: ${flutter_ver}"
-
 lynx_out=$(cd "$LYNX_DIR" && ./scripts/bump-version.sh "$@")
 lynx_ver=$(capture_version "Lynx 客户端" "$lynx_out")
 log_ok "Lynx 客户端: ${lynx_ver}"
 
 # gitlink 提交（pathspec 限定，绝不裹带其他改动）
 if [ "$DRY_RUN" = true ]; then
-    echo -e "${YELLOW}[dry-run]${NC} git commit -m 'chore(clients): 同步 Flutter 与 Lynx 客户端发布版本' -- clients/player-flutter clients/player-lynx" >&2
-elif git diff --quiet HEAD -- clients/player-flutter clients/player-lynx; then
-    log_warn "两个子模块引用均无变化，跳过 gitlink 提交"
+    echo -e "${YELLOW}[dry-run]${NC} git commit -m 'chore(clients): 同步 Lynx 客户端发布版本' -- clients/player-lynx" >&2
+elif git diff --quiet HEAD -- clients/player-lynx; then
+    log_warn "Lynx 子模块引用无变化，跳过 gitlink 提交"
 else
     log_info ""
     log_info "=== 提交子模块引用 ==="
-    git diff HEAD --submodule=short -- clients/player-flutter clients/player-lynx | grep -E '^(diff|Subproject)' | sed 's/^/    /' >&2 || true
-    git commit -m "chore(clients): 同步 Flutter 与 Lynx 客户端发布版本" -- clients/player-flutter clients/player-lynx
-    log_ok "gitlink 已提交（仅 clients/player-flutter、clients/player-lynx）"
+    git diff HEAD --submodule=short -- clients/player-lynx | grep -E '^(diff|Subproject)' | sed 's/^/    /' >&2 || true
+    git commit -m "chore(clients): 同步 Lynx 客户端发布版本" -- clients/player-lynx
+    log_ok "gitlink 已提交（仅 clients/player-lynx）"
 fi
 
 parent_out=$("$PARENT_SCRIPT" "$@")
@@ -156,7 +150,6 @@ log_ok "父仓库后端: ${parent_ver}"
 
 log_info ""
 log_info "=== 发布完成 ===" >&2
-echo "Flutter: ${flutter_ver}  https://github.com/songloft-org/songloft-player-flutter/releases/tag/${flutter_ver}" >&2
 echo "Lynx:    ${lynx_ver}  https://github.com/songloft-org/songloft-player-lynx/releases/tag/${lynx_ver}" >&2
 echo "后端:    ${parent_ver}  https://github.com/songloft-org/songloft/releases/tag/${parent_ver}" >&2
 

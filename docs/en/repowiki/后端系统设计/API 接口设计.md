@@ -117,7 +117,7 @@ The authentication middleware tries two methods, in priority order, to obtain th
 1. **Authorization Header** (priority): `Authorization: Bearer <token>`
 2. **Query Parameter** (fallback): `?access_token=<token>`
 
-The query parameter fallback mainly serves scenarios where a custom header cannot be set: `<img>` tags loading cover art, `<audio>` tags loading audio, `CachedNetworkImage`, etc.
+The query parameter fallback mainly serves scenarios where a custom header cannot be set: `<img>` tags loading cover art, `<audio>` tags loading audio, etc.
 
 ### 4.3 Public Endpoints
 

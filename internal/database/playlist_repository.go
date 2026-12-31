@@ -716,7 +716,7 @@ func (r *PlaylistRepository) AutoCreate(ctx context.Context, playlistMode string
 		// 目录歌单：按已排序的 dirs 顺序处理（确定性）
 		for _, dir := range dirs {
 			songIDs := dirToSongs[dir]
-			// 按数字前缀排序歌曲，与 Flutter 端展示顺序一致。
+			// 按数字前缀排序歌曲。
 			sort.SliceStable(songIDs, func(i, j int) bool {
 				return lessSongByNumberThenTitle(songIDToSong[songIDs[i]], songIDToSong[songIDs[j]])
 			})
@@ -1100,7 +1100,6 @@ func pickSongCover(songIDs []int64, songIDToSong map[int64]*models.Song) (string
 }
 
 // extractFirstNumber 提取字符串中第一段连续数字，
-// 与 Flutter 前端 _extractFirstNumber 行为保持一致。
 func extractFirstNumber(s string) (int, bool) {
 	start := -1
 	for i := 0; i < len(s); i++ {
@@ -1123,7 +1122,7 @@ func extractFirstNumber(s string) (int, bool) {
 	return 0, false
 }
 
-// lessSongByNumberThenTitle 复刻 Flutter 端按数字前缀排序的规则：
+// lessSongByNumberThenTitle 按数字前缀排序的规则：
 // 双方都有数字 → 数值小者在前，相等回退到标题；只有一方有 → 有数字者在前；
 // 都没有 → 标题不区分大小写排序。
 func lessSongByNumberThenTitle(a, b *models.Song) bool {

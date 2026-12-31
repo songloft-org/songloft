@@ -65,8 +65,8 @@ export const FEATURES: FeatureRow[] = [
     id: 'themes',
     title: { zh: '主题与客户端', en: 'Themes and clients' },
     desc: {
-      zh: '切换浅色、深色主题或跟随系统。可选择 Flutter 或 Lynx 客户端，完整版服务器内置 Lynx Web。',
-      en: 'Choose a light or dark theme, or follow the system. Use a Flutter or Lynx client, or open Lynx Web in the full server edition.',
+      zh: '切换浅色、深色主题或跟随系统。可选择 Lynx 客户端，完整版服务器内置 Lynx Web。',
+      en: 'Choose a light or dark theme, or follow the system. Use a Lynx client, or open Lynx Web in the full server edition.',
     },
     bullets: [
       { zh: '浅色 / 深色 / 跟随系统', en: 'Light · dark · system' },
@@ -97,8 +97,8 @@ export const FEATURES: FeatureRow[] = [
     id: 'control',
     title: { zh: '掌控每一处细节', en: 'Control every detail' },
     desc: {
-      zh: 'Flutter 和 Lynx Bundle 可在本地曲库和远程服务器之间切换。服务器可定时扫描、按需计算音频指纹、缓存网络歌曲，以及备份歌单与标签。',
-      en: 'Flutter and Lynx Bundle can switch between a local library and remote servers. The server can run scheduled scans, calculate audio fingerprints on demand, cache remote tracks, and back up playlists and tags.',
+      zh: 'Lynx Bundle 可在本地曲库和远程服务器之间切换。服务器可定时扫描、按需计算音频指纹、缓存网络歌曲，以及备份歌单与标签。',
+      en: 'Lynx Bundle can switch between a local library and remote servers. The server can run scheduled scans, calculate audio fingerprints on demand, cache remote tracks, and back up playlists and tags.',
     },
     bullets: [
       { zh: '多服务器 · 本地/远程双模式', en: 'Multi-server · local & remote' },

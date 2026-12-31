@@ -70,9 +70,8 @@ function fixture(t, { dirtyParent = false, dirtySubmodule = false } = {}) {
   const remotes = join(directory, "remotes");
   const parent = join(directory, "parent");
   mkdirSync(remotes, { recursive: true });
-  for (const name of ["player.git", "player-lynx.git", "parent.git"])
+  for (const name of ["player-lynx.git", "parent.git"])
     git(remotes, "init", "-q", "--bare", name);
-  childRepo(directory, "player", "flutter", join(remotes, "player.git"));
   childRepo(directory, "player-lynx", "lynx", join(remotes, "player-lynx.git"));
 
   mkdirSync(parent);
@@ -87,13 +86,12 @@ function fixture(t, { dirtyParent = false, dirtySubmodule = false } = {}) {
   chmodSync(join(parent, "scripts/bump-version.sh"), 0o755);
   git(parent, "add", ".");
   git(parent, "commit", "-q", "-m", "test: parent baseline");
-  git(parent, "-c", "protocol.file.allow=always", "submodule", "add", "-q", join(directory, "src-player"), "clients/player-flutter");
   git(parent, "-c", "protocol.file.allow=always", "submodule", "add", "-q", join(directory, "src-player-lynx"), "clients/player-lynx");
   git(parent, "commit", "-q", "-m", "test: add client submodules");
   git(parent, "remote", "add", "origin", join(remotes, "parent.git"));
   git(parent, "push", "-q", "-u", "origin", "main");
 
-  if (dirtySubmodule) writeFileSync(join(parent, "clients/player-flutter/dirty.txt"), "other task\n");
+  if (dirtySubmodule) writeFileSync(join(parent, "clients/player-lynx/dirty.txt"), "other task\n");
   if (dirtyParent) writeFileSync(join(parent, "unrelated.txt"), "other task\n");
 
   const run = (args, env = {}) =>
@@ -122,20 +120,19 @@ function fixture(t, { dirtyParent = false, dirtySubmodule = false } = {}) {
   return { parent, run, calls, git: (...args) => git(parent, ...args) };
 }
 
-test("one-command release runs flutter, lynx, gitlink commit, then parent in order", (t) => {
+test("one-command release runs lynx, gitlink commit, then parent in order", (t) => {
   const f = fixture(t);
   const result = f.run(["patch", "--yes"]);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(f.calls(), ["flutter", "lynx", "parent"]);
+  assert.deepEqual(f.calls(), ["lynx", "parent"]);
   assert.equal(result.stdout.trim().split("\n").pop(), "v9.9.9");
   assert.deepEqual(f.git("log", "--format=%s", "-3").split("\n"), [
     "chore: release version 9.9.9",
-    "chore(clients): 同步 Flutter 与 Lynx 客户端发布版本",
+    "chore(clients): 同步 Lynx 客户端发布版本",
     "test: add client submodules",
   ]);
   const gitlinkFiles = f.git("show", "--name-only", "--format=", "HEAD~1").split("\n").filter(Boolean);
-  assert.deepEqual([...gitlinkFiles].sort(), ["clients/player-flutter", "clients/player-lynx"]);
-  assert.equal(f.git("rev-parse", "HEAD:clients/player-flutter"), git(join(f.parent, "clients/player-flutter"), "rev-parse", "HEAD"));
+  assert.deepEqual([...gitlinkFiles].sort(), ["clients/player-lynx"]);
   assert.equal(f.git("status", "--porcelain"), "");
 });
 
@@ -159,7 +156,7 @@ test("a failing step stops the sequence without committing gitlinks", (t) => {
   const f = fixture(t);
   const result = f.run(["patch", "--yes"], { FAKE_FAIL_LYNX: "1" });
   assert.equal(result.status, 1);
-  assert.deepEqual(f.calls(), ["flutter", "lynx"]);
+  assert.deepEqual(f.calls(), ["lynx"]);
   assert.equal(f.git("log", "-1", "--format=%s"), "test: add client submodules");
 });
 
@@ -168,11 +165,11 @@ test("cancelling Lynx stops before gitlink and parent release", (t) => {
   const before = f.git("rev-parse", "HEAD");
   const result = f.run(["patch"], { FAKE_CANCEL_LYNX: "1" });
   assert.equal(result.status, 1);
-  assert.deepEqual(f.calls(), ["flutter", "lynx"]);
+  assert.deepEqual(f.calls(), ["lynx"]);
   assert.equal(f.git("rev-parse", "HEAD"), before);
 });
 
-for (const label of ["FLUTTER", "LYNX", "PARENT"]) {
+for (const label of ["LYNX", "PARENT"]) {
   for (const output of ["", "Release v9.9.9? [y/N]", "v01.2.3"]) {
     test(`invalid ${label} version output ${JSON.stringify(output)} aborts the release`, (t) => {
       const f = fixture(t);
@@ -184,9 +181,8 @@ for (const label of ["FLUTTER", "LYNX", "PARENT"]) {
       assert.match(result.stderr, /未返回有效版本号/);
       assert.doesNotMatch(result.stderr, /=== 发布完成 ===/);
       const expectedCalls = {
-        FLUTTER: ["flutter"],
-        LYNX: ["flutter", "lynx"],
-        PARENT: ["flutter", "lynx", "parent"],
+        LYNX: ["lynx"],
+        PARENT: ["lynx", "parent"],
       };
       assert.deepEqual(f.calls(), expectedCalls[label]);
       if (label !== "PARENT") {
@@ -201,7 +197,7 @@ test("dry-run forwards the flag and leaves no commits", (t) => {
   const before = f.git("rev-parse", "HEAD");
   const result = f.run(["patch", "--dry-run"]);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(f.calls(), ["flutter", "lynx", "parent"]);
+  assert.deepEqual(f.calls(), ["lynx", "parent"]);
   assert.match(f.run.callsRaw(), /--dry-run/);
   assert.equal(f.git("rev-parse", "HEAD"), before);
   assert.match(result.stderr, /\[dry-run\].*clients\/player/);

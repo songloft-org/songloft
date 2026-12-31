@@ -1,16 +1,16 @@
 # Songloft Architecture Overview
 
-Songloft is a self-hosted local music server built with a decoupled frontend/backend architecture. It supports two run modes: **Server Mode** (deploying the Go backend standalone) and **Bundle Local Mode** (shipping the Go backend with the client, with no separate server deployment). The backend Release fixes the full root and client-submodule SHAs, then publishes Flutter and Lynx Bundles. Standard, HarmonyOS, and Web packages remain in their client Releases.
+Songloft is a self-hosted local music server built with a decoupled frontend/backend architecture. It supports two run modes: **Server Mode** (deploying the Go backend standalone) and **Bundle Local Mode** (shipping the Go backend with the client, with no separate server deployment). The backend Release fixes the full root and client-submodule SHAs, then publishes Lynx Bundles. Standard, HarmonyOS, and Web packages remain in their client Releases.
 
-Server Mode supports Flutter, ReactLynx, official Electron Desktop, and Android TV clients. Flutter Bundle covers Android/iOS/macOS/Windows/Linux, and Lynx Bundle covers Android/iOS/Windows/macOS. Backend CI builds the Lynx desktop Bundles. Device installation and playback remain to be verified. The client architecture diagram below describes the Flutter client's own architecture.
+The server supports Lynx, Electron Desktop and Android TV clients. Lynx Bundle supports Android, iOS, Windows and macOS.
 
 ## Architecture Documentation Navigation
 
 - **[Backend Architecture](./architecture_backend.md)** - Detailed architecture of the Go backend API service
-- **[Frontend Architecture](./architecture_frontend.md)** - Detailed architecture of the Flutter cross-platform frontend
-- **[Choosing a Client](./clients.md)** - Flutter, Lynx, Electron Desktop, and TV platforms, capabilities, and downloads
+- **[Frontend Architecture](./architecture_frontend.md)** - Detailed architecture of the Lynx cross-platform frontend
+- **[Choosing a Client](./clients.md)** - Lynx, Electron Desktop, and TV platforms, capabilities, and downloads
 - **[Lynx Client](./player-lynx/index.md)** - Installation, builds, testing, and independent releases
-- **[Bundle Mode](./bundle-mode.md)** - Flutter/Lynx package sources, backend pins, and login/settings entry points
+- **[Bundle Mode](./bundle-mode.md)** - Lynx package sources, backend pins, and login/settings entry points
 - **[Color System](./color_system.md)** - Material 3 color system and theming conventions
 - **[Quick Start](./quick-start.md)** - Getting-started guide (generated in sync with README.md)
 
@@ -18,15 +18,8 @@ Server Mode supports Flutter, ReactLynx, official Electron Desktop, and Android 
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│  Flutter Cross-Platform Frontend                             │
-│  /clients/player-flutter (standalone repo: github.com/songloft-org/songloft-player-flutter) │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐       │
-│  │ Android  │ │   iOS    │ │  macOS   │ │ Windows  │       │
-│  └──────────┘ └──────────┘ └──────────┘ └──────────┘       │
-│  ┌──────────┐ ┌──────────────────────────────────────┐      │
-│  │  Linux   │ │  Web (embedded in Go binary / standalone deploy) │      │
-│  └──────────┘ └──────────────────────────────────────┘      │
-│  State: Riverpod  Routing: GoRouter  Audio: just_audio      │
+│  ReactLynx / TypeScript · Android / iOS / Windows / macOS     │
+│  HarmonyOS / Web · clients/player-lynx                        │
 │  Bundle Local Mode: embedded Go backend, no external server needed │
 └──────────────────────────────────────────────────────────────┘
                         │
@@ -75,18 +68,9 @@ Server Mode supports Flutter, ReactLynx, official Electron Desktop, and Android 
 | ffprobe | Optional | Audio technical parameters |
 | Tracely | v1.1.3 | Monitoring reporting (heartbeat, install/upgrade stats, panic capture) |
 
-### Flutter Frontend
+### Frontend
 
-| Technology | Version | Description |
-|------|------|------|
-| Flutter | 3.41+ | Cross-platform UI framework |
-| Dart | 3.7+ | Programming language |
-| Riverpod | ^3.1.0 | State management |
-| GoRouter | ^17.1.0 | Declarative routing |
-| Dio | ^5.7.0 | HTTP client |
-| just_audio | ^0.10.5 | Audio playback engine |
-| audio_service | ^0.18.17 | System notification-bar controls |
-| Material 3 | - | UI design system |
+[Build and run Lynx](player-lynx/build-and-run.md)
 
 ## Project Directory Structure
 
@@ -116,12 +100,6 @@ songloft/
 ├── pkg/                        # Public packages
 │   └── tag/                    # Audio metadata read/write library
 ├── clients/                    # Client collection
-│   ├── player-flutter/         # Flutter client (submodule)
-│   │   └── lib/                # Dart source code
-│   │       ├── config/         # API configuration, deployment mode
-│   │       ├── core/           # Networking, routing, theming, storage, audio
-│   │       ├── features/       # Feature modules (auth / startup / home / library / player / playlist / settings / jsplugin / dlna)
-│   │       └── shared/         # Shared layouts, models, components
 │   ├── player-lynx/            # ReactLynx client and default Web frontend
 │   ├── player-build/           # Lynx Web build artifacts (go:embed)
 │   ├── themes/                 # Official theme catalog (submodule)
@@ -148,14 +126,11 @@ songloft/
 | `make run` | `-tags dev` | Development mode, includes Swagger, embeds the frontend |
 | `make build-prod` | No tag | Production full build (default), embeds Lynx Web |
 | `make build-prod-lite` | `-tags lite` | Production lite build, without the frontend |
-| `make build-go-mobile-android` | `-tags lite` | Compiles the Go backend into an Android .aar (gomobile bind) |
-| `make build-go-mobile-ios` | `-tags lite,bundle_ffmpeg` | gomobile packages the Go backend and verified FFmpeg static library into an iOS .xcframework. Set `SONGLOFT_FFMPEG_IOS_ASSET` to the staging directory. |
-| `make build-go-desktop-{linux,windows,macos}` | `-tags lite` | Compiles the Go backend into a desktop executable (for Bundle mode) |
 
 ### Build Parameters and Embedding
 
 - `VERSION` and `BUILD_TYPE` are orthogonal: `VERSION=dev` automatically enables `-tags dev` (Swagger + pprof), while releases use `X.Y.Z`; `BUILD_TYPE=lite` embeds no frontend, and empty means full. **Do not** use mixed values such as `BUILD_TYPE=dev`
-- The frontend embed path is always `clients/player-build/web-embedded` (**not** `clients/player-flutter/build/web-embedded`)
+- The frontend embed path is always `clients/player-build/web-embedded`
 - SPA fallback returns `index.html` only for missing paths whose final segment contains no `.`; missing static assets must return 404, never HTML masquerading as JS/JSON
 - Sub-path deployment: pass `-base-path /xxx` or `BASE_PATH=/xxx` at startup; the entry point strips the prefix with `http.StripPrefix`, `embed.go` replaces `<base href="/">` with `<base href="/xxx/">` at runtime, and the Lynx host injects its deployment directory through `webBaseUrl` for API, Worker, and static URLs
 - Full builds use Node.js 22 + pnpm 11.15.1 for Lynx Web, apply engine patches explicitly, and precompress assets; `embedded-build.json` records client and server identities separately
@@ -164,9 +139,6 @@ songloft/
 
 ```bash
 make build-frontend-web-embedded         # Lynx Web, default embedded build
-make build-frontend-flutter-web-embedded # Flutter Web, alternative embedded build
-make build-frontend-web                  # Flutter Web, standalone build
-make build-frontend-all                  # Flutter platforms supported by the current OS
 ```
 
 <a id="docker-entrypoint"></a>
@@ -195,7 +167,7 @@ See the Docker sections in the [quick start](quick-start.md) for non-root operat
 ### Backend
 
 1. **Pure-Go implementation**: Audio metadata extraction, the SQLite driver, and the QuickJS runtime are all pure-Go implementations, requiring no CGO, making deployment simple
-2. **Bundle Local Mode**: Embeds the Go backend into the Flutter client via gomobile (mobile) or a subprocess (desktop), allowing use without deploying a separate server
+2. **Bundle Local Mode**: Embeds the Go backend into the Lynx client via gomobile (mobile) or a subprocess (desktop), allowing use without deploying a separate server
 3. **JS plugin system**: A QuickJS-based script plugin architecture that supports dynamically extending music-source capabilities, with sandbox isolation + permission model + health checks + hot updates
 4. **JWT dual tokens**: Access Token + Refresh Token, supporting token revocation and management
 5. **Music caching**: When playing remote songs, streams a proxy to the client while caching in the background asynchronously, with an LRU eviction policy and support for custom cache directory and capacity limit
@@ -208,14 +180,7 @@ See the Docker sections in the [quick start](quick-start.md) for non-root operat
 
 ### Frontend
 
-1. **Consistent cross-platform experience**: A single codebase adapts to 6 platforms
-2. **Bundle Local Mode**: Embeds the Go backend, supporting local/remote dual-mode switching, allowing local music playback without a server
-3. **Three-form responsive layout**: Mobile / Tablet / Desktop adaptive
-4. **Feature-First architecture**: Organized by feature module, each containing data / domain / presentation
-5. **Audio playback**: just_audio + audio_service, supporting notification-bar controls and background playback
-6. **Lyrics display**: LRC lyrics parsing and synchronized display
-7. **Cover color extraction**: Extracts the dominant color from the cover image for dynamic theming
-8. **TV client**: Recommend [songloft-tv](https://github.com/songloft-org/songloft-tv)
+[Build and run Lynx](player-lynx/build-and-run.md)
 
 ## Database Design
 

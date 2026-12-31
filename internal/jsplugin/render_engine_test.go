@@ -19,7 +19,7 @@ func TestIsValidRenderEngine(t *testing.T) {
 	}
 
 	// "webf" 已废弃：客户端移除 WebF 渲染面后，该值必须被拒绝而非静默落库
-	invalid := []string{"WebView", "webf", "WEBF", "web_view", "webkit", "flutter", " webf", "webf "}
+	invalid := []string{"WebView", "webf", "WEBF", "web_view", "webkit", " webf", "webf "}
 	for _, v := range invalid {
 		if IsValidRenderEngine(v) {
 			t.Errorf("IsValidRenderEngine(%q) = true, want false", v)

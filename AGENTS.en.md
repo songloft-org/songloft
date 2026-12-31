@@ -25,7 +25,6 @@ Songloft is a self-hosted local music server that supports both **server deploym
 |------|------|------|
 | `/` | Go 1.26 + Chi v5 + SQLite | Backend API service (default port 58091, account admin/admin) |
 | `/mobile` | Go + gomobile | Mobile binding entry point for the Go backend (gomobile bind; exports Start/Stop/IsRunning/GetPort) |
-| `/clients/player-flutter` ([separate repo](https://github.com/songloft-org/songloft-player-flutter)) | Flutter 3.41+ / Dart 3.7+ | Cross-platform frontend (6 platforms). The client repository publishes Standard and the backend repository publishes Bundle. |
 | `/clients/player-lynx` ([separate repo](https://github.com/songloft-org/songloft-player-lynx)) | TS + ReactLynx | The client repository publishes Standard, HarmonyOS, and Web. The backend repository publishes Android/iOS/Windows/macOS Bundles. |
 | `/clients/tv` ([separate repo](https://github.com/songloft-org/songloft-tv)) | Kotlin | Android TV client (submodule) |
 | `/plugins/toolchain` ([separate repo](https://github.com/songloft-org/plugin-toolchain)) | TS + pnpm | JS plugin development toolchain (SDK / Builder / scaffolding) |
@@ -61,21 +60,6 @@ make swagger        # Regenerate API docs
 
 # Frontend build (artifacts land in clients/player-build/, for backend embedding or standalone deployment)
 make build-frontend-web-embedded   # Lynx Web embedded in Go (hides the API-address UI)
-make build-frontend-web            # Standalone Flutter Web
-make build-frontend-flutter-web-embedded # Legacy embedded Flutter Web (overwrites shared output)
-make build-frontend-{linux,windows,macos,android,ios,all}
-
-# Go mobile binding reference targets (backend Bundle CI pins the release commit and client submodule SHAs)
-make build-go-mobile-android       # Android .aar (gomobile bind, arm64 + arm + x86_64)
-make build-go-mobile-ios SONGLOFT_FFMPEG_IOS_ASSET=/path/to/staged/ios-ffmpeg  # iOS arm64 .xcframework, macOS only
-make build-go-desktop-linux        # Linux executable
-make build-go-desktop-windows      # Windows .exe
-make build-go-desktop-macos        # macOS x86_64
-make build-go-desktop-macos-arm64  # macOS ARM64
-
-# Frontend development
-cd clients/player-flutter && flutter run -d chrome          # standalone
-cd clients/player-flutter && flutter run -d chrome --dart-define=DEPLOY_MODE=embedded
 ```
 
 ## Code Formatting (Hard Rule)
@@ -83,7 +67,6 @@ cd clients/player-flutter && flutter run -d chrome --dart-define=DEPLOY_MODE=emb
 After every code change, you **must** format the code before committing:
 
 - **Go**: run `gofmt -w .` from the project root
-- **Dart**: run `dart format lib/ test/` from `clients/player-flutter/`
 
 ## Database Conventions (Hard Rules)
 
@@ -137,8 +120,7 @@ After changes you must run `make swagger` and commit `docs/swagger.json`, `docs/
 
 - Standalone config defaults to `/api/v1/settings/<kebab-case-name>`: strongly typed JSON (not `{value: string}`); defaults and side effects are handled inside the handler, so the frontend need not POST-create first; naming pattern `Is<Name>Enabled/Set<Name>Enabled` + `Get<Name>Setting/Update<Name>Setting`
 - Config strongly coupled to a module's action endpoints stays under `/api/v1/<module>/config` (e.g. `/cache-manage/config` shares `CacheService` with `stats/clean`); do not force it into `/settings/`
-- `/api/v1/configs/{key}` is only for generic editors such as `config_manager.dart`; new business features must not call it directly (PUT returns 404 for a missing key and has no strong typing, defaults, or side effects). When keeping dual entry points, the side effect must also be hooked into `configHandler.SetOnConfigChanged`
-- Client: business Providers go through `SettingsApi`; `ConfigApi` is only for admin UI
+- `/api/v1/configs/{key}` is only for generic editors; new business features must not call it directly (PUT returns 404 for a missing key and has no strong typing, defaults, or side effects). When keeping dual entry points, the side effect must also be hooked into `configHandler.SetOnConfigChanged`
 - Full path styles, data shapes, and historical decisions: [Business Constraints · Configuration endpoints](docs/en/pitfalls.md#config-endpoints)
 
 ## Documentation Conventions (Hard Rules)
@@ -164,7 +146,7 @@ After changes you must run `make swagger` and commit `docs/swagger.json`, `docs/
 
 ## Frontend UI Verification
 
-When you need to actually exercise a change in the UI, use Dockerized headless Chrome; the full commands, script shape, and assertion requirements are in [AI Development · Frontend UI Verification](docs/en/ai-development.md#frontend-ui-verification). For Flutter Web semantics, merged labels, deep links, and other driving pitfalls, see [Frontend Gotchas · Driving Flutter Web](docs/en/frontend_gotchas.md#drive-flutter-web).
+When you need to actually exercise a change in the UI, use Dockerized headless Chrome; the full commands, script shape, and assertion requirements are in [AI Development · Frontend UI Verification](docs/en/ai-development.md#frontend-ui-verification).
 
 ## JS Plugins
 

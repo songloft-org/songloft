@@ -48,7 +48,7 @@
 - 🎵 **Local music management** — Scans local directories and automatically extracts covers and metadata from MP3/FLAC/WAV/APE/OGG/Opus/M4A/M4B/WMA/AIF/AIFF/MKA/DSF (DSD)/AAC (ADTS)/DFF/WavPack and other formats
 - 🎬 **Video support** — Scans video containers such as MP4/MOV/M4V/MKV/WebM/AVI/TS/MPG/MPEG/FLV/WMV/RM/RMVB/3GP, detects real video tracks, and renders the picture in-app
 - 🧩 **JS plugin system** — Runs on a QuickJS sandbox with a permission model, health checks, and hot reload; freely extend audio sources / metadata / device control and more
-- 📱 **Cross-platform clients** — Flutter covers mobile, desktop, and Web. Lynx covers Android, iOS, Windows, macOS, HarmonyOS, and Web
+- 📱 **Cross-platform clients** — Lynx covers Android, iOS, Windows, macOS, HarmonyOS, and Web
 - 📦 **Bundle local mode** — The client embeds the Go backend, so no server deployment is needed — play your local music directly on your phone or computer
 - 📺 **Kodi plugin client** — Supports big-screen devices like Xbox, Apple TV, Raspberry Pi, and Android TV, optimized for remote control operation for a smooth living-room media experience
 - 🌐 **Web interface** — The full edition embeds Lynx Web with root and subpath deployment support out of the box
@@ -107,8 +107,8 @@ Songloft offers three editions to suit different scenarios:
 | Edition | Suffix | Description | Best for |
 |------|------|------|----------|
 | 🌟 **Full** | none | Includes the web frontend, works out of the box | Recommended for first-time users — just open the service address to see the web interface |
-| 📦 **Lite** | `-lite` | Does not include the web frontend, smaller in size | Pairing with the Flutter desktop/mobile client, or decoupled frontend/backend deployment |
-| 📱 **Bundle** | See the client download table | Flutter and Lynx clients include the Go backend | Play local music on your phone or computer without deploying a server |
+| 📦 **Lite** | `-lite` | Does not include the web frontend, smaller in size | Pairing with the Lynx desktop/mobile client, or decoupled frontend/backend deployment |
+| 📱 **Bundle** | See the client download table | Lynx clients include the Go backend | Play local music on your phone or computer without deploying a server |
 
 > 💡 **Recommendation**: For first-time use, download the default **Full** edition — it works out of the box with no extra frontend configuration.
 > Want to use it standalone on your phone or computer without deploying a server? Download the **Bundle** edition.
@@ -149,18 +149,12 @@ Does not include the web frontend, smaller in size:
 
 #### 📱 Client Bundle Local Mode (Embedded Backend, No Server Required)
 
-Flutter Bundle and Lynx Bundle packages are published together in the backend repository Release. Flutter standard and Lynx standard packages remain in their client Releases. Both clients switch between local and remote modes from the login or settings screen. Android and desktop users choose a music directory the first time local mode is enabled; iOS uses the app's Documents directory:
+The Lynx repository publishes standard packages. The backend repository publishes Lynx Bundle packages. Switch between local and remote modes from the login or settings screen. Android and desktop users choose a music directory on first use. iOS uses the app’s Documents directory.
 
-- Flutter standard packages are in the [Flutter client Release](https://github.com/songloft-org/songloft-player-flutter/releases/latest). Flutter Bundle packages are in the [backend Release](https://github.com/songloft-org/songloft/releases/latest) or [dev](https://github.com/songloft-org/songloft/releases/tag/dev).
 - Lynx standard packages are in the [Lynx client Release](https://github.com/songloft-org/songloft-player-lynx/releases/latest). Lynx Bundle packages are in the [backend Release](https://github.com/songloft-org/songloft/releases/latest) or [dev](https://github.com/songloft-org/songloft/releases/tag/dev).
 
 | Client and platform | Architecture | Asset under **Assets** |
 | --- | --- | --- |
-| Flutter · Android | ARM64 / ARMv7 / x86_64 | `songloft-bundled-android.apk` |
-| Flutter · iOS | ARM64 (unsigned; re-sign required) | `songloft-bundled-ios-nosign.ipa` |
-| Flutter · Linux | x86_64 | `songloft-bundled-linux-x64.tar.gz` |
-| Flutter · macOS | Apple Silicon | `songloft-bundled-macos.zip` |
-| Flutter · Windows | x86_64 | `songloft-bundled-windows-x64.zip` |
 | Lynx · Android 6.0+ | ARM64 / ARMv7 / x86_64 | `songloft-lynx-bundled-android.apk` |
 | Lynx · iOS | ARM64 (unsigned; re-sign required) | `songloft-lynx-bundled-ios-nosign.ipa` |
 | Lynx · Windows | x86_64 | `songloft-lynx-bundled-win32-x64.exe` |
@@ -190,36 +184,15 @@ Bundle builds use the multi-platform assets published by `hanxi/ffmpeg-builder`.
 | 🐧 Linux ARM64 | [songloft-docker-linux-arm64-lite.tar](https://github.com/songloft-org/songloft/releases/latest/download/songloft-docker-linux-arm64-lite.tar) |
 | 🐧 Linux ARMv7 | [songloft-docker-linux-arm-v7-lite.tar](https://github.com/songloft-org/songloft/releases/latest/download/songloft-docker-linux-arm-v7-lite.tar) |
 
-### 📱 Flutter Client
-
-Beyond the web interface, Songloft also offers a more powerful cross-platform Flutter client that supports background playback, local caching, media controls (headphones/lock screen/notification bar), and other capabilities the server web interface cannot provide — covering all six platforms: iOS, Android, macOS, Windows, Linux, and Web.
-
-🔗 **GitHub repository**: [songloft-org/songloft-player-flutter](https://github.com/songloft-org/songloft-player-flutter)
-
-- **Standard edition** (requires a server). The universal Android package `songloft-android.apk` supports ARM64, ARMv7, and x86_64. [Flutter stable release](https://github.com/songloft-org/songloft-player-flutter/releases/latest) · [Dev release](https://github.com/songloft-org/songloft-player-flutter/releases/tag/dev)
-- **Bundle local mode**: download the `songloft-bundled-*` files listed above from the [backend stable Release](https://github.com/songloft-org/songloft/releases/latest) or [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev). Flutter standard packages remain in the Flutter Release.
-
-> 🪟 **Windows users**: Install & update via [Scoop](https://scoop.sh). This bucket provides three apps, pick as needed:
-> ```powershell
-> scoop bucket add songloft https://github.com/songloft-org/songloft-scoop
-> scoop install songloft-player    # Flutter client (GUI, requires connecting to a server)
-> scoop install songloft-server    # Server (CLI only, no GUI)
-> # Update:    scoop update songloft-player  (same for the others)
-> # Uninstall: scoop uninstall songloft-player  (add --purge to also remove config data)
-> ```
-> `songloft-server` and `songloft-player` can coexist.
-
-> 💡 When using the **Lite (-lite)** server, we recommend pairing it directly with the Flutter client (no need to deploy a separate web frontend). If you do need a standalone web frontend, refer to the `flutter build web` process in the [songloft-player-flutter](https://github.com/songloft-org/songloft-player-flutter) repository to build it yourself and serve the static files via a reverse proxy such as Nginx.
-
 ### 📱 Lynx Client
 
 [Songloft Player (Lynx)](https://github.com/songloft-org/songloft-player-lynx) uses [ReactLynx](https://lynxjs.org/react/) + TypeScript on Android, iOS, HarmonyOS, Web, and Windows/macOS desktop. Playback, library/playlists, lyrics, plugins, themes, multiple servers, Bundle local mode, and in-app desktop updates are implemented. Android, iOS, and desktop packages switch modes from the login and settings screens. Final desktop device acceptance remains open.
 
 - [Lynx standard development/stable releases](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev) · [stable](https://github.com/songloft-org/songloft-player-lynx/releases/latest): Android, iOS, HarmonyOS, Web, and standard desktop packages.
-- [Bundle development/stable releases](https://github.com/songloft-org/songloft/releases/tag/dev) · [stable](https://github.com/songloft-org/songloft/releases/latest): Lynx Bundle and Flutter Bundle packages.
+- [Bundle development/stable releases](https://github.com/songloft-org/songloft/releases/tag/dev) · [stable](https://github.com/songloft-org/songloft/releases/latest): Lynx Bundle packages.
 - [Installation](https://songloft.hanxi.cc/en/player-lynx/installation) · [Build and run](https://songloft.hanxi.cc/en/player-lynx/build-and-run) · [Releasing](https://songloft.hanxi.cc/en/player-lynx/releasing).
 
-The backend Release publishes Flutter Bundle, Lynx Bundle, `bundle-index.json`, and client-specific manifests. The Lynx repository's releases provide Standard Android/iOS and desktop packages, a signed HAP whose authorized devices depend on its profile, and Web standalone/embedded archives. HarmonyOS is experimental. Core Web flows support ordinary HTTP and have been verified at the root and under a subpath. Desktop packages build without Windows Authenticode, Apple Developer ID, or notarization. Update manifests use a separate Ed25519 key. See [client selection](docs/en/clients.md) and [Bundle mode](docs/en/bundle-mode.md).
+The backend Release publishes Lynx Bundle, `bundle-index.json`, and client-specific manifests. The Lynx repository's releases provide Standard Android/iOS and desktop packages, a signed HAP whose authorized devices depend on its profile, and Web standalone/embedded archives. HarmonyOS is experimental. Core Web flows support ordinary HTTP and have been verified at the root and under a subpath. Desktop packages build without Windows Authenticode, Apple Developer ID, or notarization. Update manifests use a separate Ed25519 key. See [client selection](docs/en/clients.md) and [Bundle mode](docs/en/bundle-mode.md).
 
 ### 🖥️ Songloft Desktop (Electron Client)
 
@@ -230,11 +203,11 @@ The backend Release publishes Flutter Bundle, Lynx Bundle, `bundle-index.json`, 
 
 ### 📺 TV / Car Client
 
-In addition to the Flutter client, for TV and in-vehicle infotainment (IVI) systems we recommend the dedicated **[songloft-tv](https://github.com/songloft-org/songloft-tv)** client, designed for Android TV and car head units with remote control and touchscreen support.
+For TV and in-vehicle infotainment (IVI) systems we recommend the dedicated **[songloft-tv](https://github.com/songloft-org/songloft-tv)** client, designed for Android TV and car head units with remote control and touchscreen support.
 
 ### 📺 Kodi Plugin
 
-In addition to the Flutter client, Songloft also provides an official **Kodi plugin** that lets you play your Songloft music library directly in the Kodi media center. It's ideal for Kodi-capable big-screen devices such as **Xbox**, Apple TV, Raspberry Pi, and Android TV, optimized for remote control operation for a smooth living-room media experience.
+Songloft also provides an official **Kodi plugin** that lets you play your Songloft music library directly in the Kodi media center. It's ideal for Kodi-capable big-screen devices such as **Xbox**, Apple TV, Raspberry Pi, and Android TV, optimized for remote control operation for a smooth living-room media experience.
 
 🔗 **GitHub repository**: [songloft-org/plugin.audio.songloft](https://github.com/songloft-org/plugin.audio.songloft)
 📥 **Download**: [GitHub Releases](https://github.com/songloft-org/plugin.audio.songloft/releases/latest)
@@ -341,7 +314,7 @@ The native package requires fnOS 1.2.1200 or later. The default port is `58091`.
 # 🌟 Full edition (recommended, includes the web frontend; :latest is the full edition)
 docker pull songloft/songloft:latest
 
-# 📦 Lite edition (no web frontend, must be paired with the Flutter client)
+# 📦 Lite edition (no web frontend, must be paired with the Lynx client)
 docker pull songloft/songloft:lite
 
 # Run the container
@@ -436,7 +409,7 @@ Community developers can use the [media player API](docs/en/media-players.md) to
 
 ### 1️⃣ Start the Service
 
-Once the service is running, visit `http://localhost:58091` to open the web interface (built in only in the full edition; for the lite edition, please use the [Flutter client](#-flutter-client) to connect).
+Once the service is running, visit `http://localhost:58091` to open the web interface (built in only in the full edition; for the lite edition, please use the [Lynx client](#-lynx-client) to connect).
 
 ### 2️⃣ Log In
 
@@ -545,7 +518,7 @@ location /songloft/ {
 | Client type | Server address to enter |
 |-----------|--------------|
 | Built-in web frontend | Simply visit `https://nas.example.com/songloft/` in the browser — it works automatically |
-| Flutter desktop/mobile client | Enter `https://nas.example.com/songloft` |
+| Lynx desktop/mobile client | Enter `https://nas.example.com/songloft` |
 
 ### Docker Compose Example
 

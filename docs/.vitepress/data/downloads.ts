@@ -262,17 +262,6 @@ export const INSTALL: InstallMethod[] = [
     ],
     editions: [
       {
-        id: 'flutter',
-        label: { zh: 'Flutter Bundle', en: 'Flutter Bundle' },
-        groups: [
-          bundlePlatform('Android', [bundleAsset('universal', androidUniversal, 'songloft-bundled-android.apk')]),
-          bundlePlatform('iOS', [bundleAsset('arm64', iosUnsigned, 'songloft-bundled-ios-nosign.ipa')]),
-          bundlePlatform('Linux', [bundleAsset('x64', x64, 'songloft-bundled-linux-x64.tar.gz')]),
-          bundlePlatform('Windows', [bundleAsset('x64', x64, 'songloft-bundled-windows-x64.zip')]),
-          bundlePlatform('macOS', [bundleAsset('arm64', { zh: 'Apple 芯片', en: 'Apple silicon' }, 'songloft-bundled-macos.zip')]),
-        ],
-      },
-      {
         id: 'lynx',
         label: { zh: 'Lynx Bundle', en: 'Lynx Bundle' },
         groups: [
@@ -286,49 +275,6 @@ export const INSTALL: InstallMethod[] = [
             bundleAsset('x64', { zh: 'Intel · ZIP', en: 'Intel · ZIP' }, 'songloft-lynx-bundled-darwin-x64.zip'),
           ]),
         ],
-      },
-    ],
-  },
-  {
-    id: 'flutter',
-    label: { zh: 'Flutter 客户端', en: 'Flutter Client' },
-    tagline: { zh: '移动端、桌面和 Web', en: 'Mobile, desktop, and Web' },
-    icon: 'smartphone',
-    kind: 'external',
-    note: {
-      zh: '标准版 Android 通用 APK 支持 ARM64、ARMv7 和 x86_64。Windows 用户可用下方命令通过 Scoop 安装和更新。',
-      en: 'The standard universal Android APK supports ARM64, ARMv7, and x86_64. Windows users can install and update with the Scoop commands below.',
-    },
-    external: [
-      {
-        label: { zh: '标准版正式下载', en: 'Stable Standard releases' },
-        url: 'https://github.com/songloft-org/songloft-player-flutter/releases/latest',
-        primary: true,
-      },
-      {
-        label: { zh: '标准版 Android APK（开发版）', en: 'Standard Android APK (dev)' },
-        url: 'https://github.com/songloft-org/songloft-player-flutter/releases/download/dev/songloft-android.apk',
-      },
-      {
-        label: { zh: '源码仓库', en: 'Source repo' },
-        url: 'https://github.com/songloft-org/songloft-player-flutter',
-      },
-    ],
-    commands: [
-      {
-        group: { zh: 'Windows · Scoop', en: 'Windows · Scoop' },
-        title: { zh: '添加 Bucket 并安装', en: 'Add bucket and install' },
-        code:
-          'scoop bucket add songloft https://github.com/songloft-org/songloft-scoop\n' +
-          'scoop install songloft-player    # Flutter 客户端（GUI，需连接服务器）\n' +
-          'scoop install songloft-server    # 服务端（CLI，仅命令行程序）',
-      },
-      {
-        group: { zh: 'Windows · Scoop', en: 'Windows · Scoop' },
-        title: { zh: '更新 / 卸载', en: 'Update / uninstall' },
-        code:
-          'scoop update songloft-player     # 其余同理\n' +
-          'scoop uninstall songloft-player  # 加 --purge 一并删除配置数据',
       },
     ],
   },

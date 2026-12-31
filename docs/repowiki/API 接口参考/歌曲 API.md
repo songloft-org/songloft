@@ -696,7 +696,7 @@ HTTP `200` 返回 `OrganizePreviewResult` 数组。每项包含 `id` 和 `status
 
 **路径:** `/api/v1/songs/{id}/play.m3u8` | **方法:** `GET` / `HEAD` | **认证:** BearerAuth
 
-与 `/play` 共享 handler 的 HLS 电台专用别名。URL 以 `.m3u8` 结尾便于播放器（Web 端 hls.js / 原生 media_kit）识别为 HLS 流并走 HLS 处理路径。客户端通过 `Song.PlaybackURL()` 自动获取正确 URL。参数与响应同 [6.3](#63-get-songsidplay----播放流)。
+与 `/play` 共享 handler 的 HLS 电台专用别名。URL 以 `.m3u8` 结尾便于播放器（Web 端 hls.js）识别为 HLS 流并走 HLS 处理路径。客户端通过 `Song.PlaybackURL()` 自动获取正确 URL。参数与响应同 [6.3](#63-get-songsidplay----播放流)。
 
 ---
 

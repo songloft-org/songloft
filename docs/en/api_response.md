@@ -4,7 +4,7 @@ This project adopts a **RESTful direct-return style** and does not use a unified
 
 ## Permanent access tokens (Home Assistant / ESPHome)
 
-Open token management in client settings (Flutter: Settings → Account → Permanent access tokens; Lynx: Settings → Permanent access tokens), enter a device name, and create a token. Copy the token or the complete `Authorization: Bearer <token>` header. The complete credential is shown only once and cannot be recovered after closing. If copying fails, select and copy it manually in the current dialog.
+Open token management in client settings (Lynx: Settings → Permanent access tokens), enter a device name, and create a token. Copy the token or the complete `Authorization: Bearer <token>` header. The complete credential is shown only once and cannot be recovered after closing. If copying fails, select and copy it manually in the current dialog.
 
 - Permanent tokens have no expiry and need no refresh. They survive server restarts, Docker updates and client logout. Recreate them if the database is lost or restored to a backup from before their creation.
 - The initial version grants administrator access to business APIs, including plugin controls and resources. Token management requires a regular signed-in Access Token; permanent tokens, Refresh Tokens and plugin system tokens receive `403` there.

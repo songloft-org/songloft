@@ -7,14 +7,14 @@ This directory contains automation scripts for the Songloft backend, covering ve
 | Script | Purpose |
 |--------|---------|
 | `build-embedded-web.mjs` | Builds full-edition Lynx Web, separates parent/client identities, applies engine patches and precompresses assets |
-| `release-all.sh` | One-command release: Flutter client → Lynx client → commit submodule pointers → parent backend (the same argument set is forwarded to all three bump scripts) |
+| `release-all.sh` | One-command release: Lynx client → commit submodule pointers → parent backend (the same argument set is forwarded to both bump scripts) |
 | `bump-version.sh` | Bumps `VERSION` in `Makefile` and the Swagger `@version` in `main.go`, then commits + tags + atomically pushes (once the tag is pushed, the release workflow takes over). Shares the **unified release contract** with both client repos' bump scripts |
 | `submodule-update.sh` | Batch-syncs all git submodules to the latest main |
 | `submodule-push.sh` | Batch-pushes all submodules that have unpushed commits to their remote |
 | `docker-entrypoint.sh` | Startup entrypoint inside the Docker image (not invoked directly) |
 | `plugin-build.sh` | Builds a single JS plugin, outputting a `.jsplugin.zip` |
 | `plugin-release.sh` | Uploads a `.jsplugin.zip` to the corresponding GitHub Release |
-| `generate-icons.sh` | Generates all PNG/ICO icons from `favicon.svg` (requires Node.js 18+) |
+| `generate-icons.sh` | Generates all Web PNG icons from `favicon.svg` (requires Node.js 18+) |
 | `fetch-issues.mjs` / `sync-docs.mjs` | Documentation sync helpers |
 | `test_tag.sh` | Manual smoke-test script for the `pkg/tag` command-line tools |
 | `ai-review-context.mjs` | Read-only parent/recursive-submodule inventory, open Issues, commits, and worktree fingerprints; writes partial reports and exits 1 for gaps |
@@ -36,7 +36,7 @@ Issues are fully paginated, exclude PRs, retain assignees, and deduplicate repos
 
 ### Unified release contract
 
-The parent `scripts/bump-version.sh`, `clients/player-flutter/scripts/bump-version.sh`, and `clients/player-lynx/scripts/bump-version.sh` share identical parameters and behavior:
+The parent `scripts/bump-version.sh` and `clients/player-lynx/scripts/bump-version.sh` share identical parameters and behavior:
 
 ```bash
 ./scripts/bump-version.sh [major|minor|patch|release|X.Y.Z[-prerelease]] [--dry-run] [--yes] [--no-push]
@@ -47,14 +47,14 @@ The parent `scripts/bump-version.sh`, `clients/player-flutter/scripts/bump-versi
 - commit → annotated tag → `git push --atomic` of main and that tag in one shot. **Published tags are never overwritten**; on failure the state is kept, with no automatic rollback.
 - The last stdout line prints `v<version>` (logs go to stderr) so the output chains cleanly.
 
-### One-command release (all three repos)
+### One-command release (both repos)
 
 ```bash
-./scripts/release-all.sh patch            # Flutter → Lynx → gitlink commit → parent
+./scripts/release-all.sh patch            # Lynx → gitlink commit → parent
 ./scripts/release-all.sh 2.14.0 --dry-run # preview every plan with zero writes
 ```
 
-Ordering constraint: each client script commits + tags + pushes (triggering its own CI) → the parent records both gitlinks in a dedicated commit (pathspec-limited, never sweeping unrelated changes) → the parent bump script (which requires a clean tree, hence the gitlink commit must land first) pushes the backend tag. Stops on first failure; no rollback.
+Ordering constraint: each client script commits + tags + pushes (triggering its own CI) → the parent records the Lynx gitlink in a dedicated commit (pathspec-limited, never sweeping unrelated changes) → the parent bump script (which requires a clean tree, hence the gitlink commit must land first) pushes the backend tag. Stops on first failure; no rollback.
 
 Version plans and confirmation prompts appear immediately on stderr. Cancelling any repository's confirmation (including pressing Enter) stops the entire sequence instead of skipping that repository; completed steps remain in place. A child script that does not return a valid `v<version>` also stops the sequence.
 
@@ -74,18 +74,9 @@ Once the tag is pushed, [`release.yml`](../.github/workflows/release.yml) automa
 4. Creates a GitHub Release and uploads all artifacts
 5. Uses [`requarks/changelog-action`](https://github.com/requarks/changelog-action) to generate a changelog from Conventional Commits, uses it as the Release Notes, and prepends the content to the top of `CHANGELOG.md`, committing it back to `main`
 
-### Self-hosted standby for Windows Bundle
-
-For development builds from `main`, Release can start a GitHub-hosted Windows build first. The external dispatcher runs `node scripts/windows-bundle-dispatch.mjs dispatch-backup` every 30 seconds. After the Windows job has queued for three minutes without a runner assignment, the dispatcher starts a standby build if the matching runner is online and idle. Both attempts use the source and FFmpeg request from the same Release run.
-
-- Create an organization runner group named `songloft-release`. Grant access only to `songloft-org/songloft` and `songloft-org/songloft/.github/workflows/windows-bundle.yml@refs/heads/main`. Run the Windows service with a dedicated work directory, an unprivileged account, and the `songloft-release-win-x64` label.
-- The dispatcher uses the local `gh` login to check the runner group and start standby builds. Keep that login on the dispatcher host. The build service uses the read-only workflow token.
-- Set the repository variable `SONGLOFT_WINDOWS_DISPATCHER_ACTOR_ID` to the numeric GitHub ID of the dispatcher account. From that account, run `gh workflow run windows-bundle.yml --ref main -f execution=smoke` to build on the self-hosted runner and upload a test package to Actions. After validating the package, set `SONGLOFT_WINDOWS_RUNNER_FALLBACK` to `true`. Set it to `false` to return new Release runs to direct GitHub-hosted Windows builds.
-- Release checks the artifact SHA-256 and ZIP contents, then accepts the first verified build. The standby build can be canceled independently of Release and its other build jobs. Release tags use the existing GitHub-hosted Windows build path.
-
 ## 🔁 submodule-update.sh
 
-Batch-syncs all submodules (`clients/player-flutter` / `plugins/toolchain` / `pkg/tag` / `plugins/src/*` / `jsplugins`, etc.) to their respective main branches:
+Batch-syncs all submodules (`clients/player-lynx` / `plugins/toolchain` / `pkg/tag` / `plugins/src/*` / `jsplugins`, etc.) to their respective main branches:
 
 ```bash
 ./scripts/submodule-update.sh

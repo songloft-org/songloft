@@ -12,7 +12,7 @@ Status: implemented, locally verified and reviewed; the user authorized commit, 
 
 ## 2. Pre-change implementation and constraints
 
-Inspected revisions: main `22cd87edf308b53ad6301e0b8a418bd8a6e784a2`; Lynx `2a18bb57819886a2c9b2c0476bdf51a127f09ae1`; Flutter `59bc9c7def13e73ced81df045cf77e3ce32f0426`; Navidrome `04d87b0d79c880d1e648d056375a680e97d78802`; smart speaker plugin `1379528daab3841e7e3ca0edb05d14046ff14a17`.
+Inspected revisions: main `22cd87edf308b53ad6301e0b8a418bd8a6e784a2`; Lynx `2a18bb57819886a2c9b2c0476bdf51a127f09ae1`; Navidrome `04d87b0d79c880d1e648d056375a680e97d78802`; smart speaker plugin `1379528daab3841e7e3ca0edb05d14046ff14a17`.
 
 | Current behavior | Evidence | Design implication |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ Cover verification includes Navidrome plugin-relative URLs, ordinary remote imag
 
 ## 7. Code changes
 
-These are the implementation areas based on the current paths. The complete design spans five repositories: main, Lynx, Flutter, Navidrome, and the plugin toolchain.
+These are the implementation areas based on the current paths. The complete design spans four repositories: main, Lynx, Navidrome, and the plugin toolchain.
 
 | Area | Main files | Expected changes |
 | --- | --- | --- |
@@ -152,7 +152,6 @@ These are the implementation areas based on the current paths. The complete desi
 | Backup and plugin bridge | `internal/models/backup.go`, `internal/services/backup_service.go`, `internal/jsplugin/api_bridge.go` | Portable tag definitions and bindings; playlist methods in the tags namespace |
 | Lynx tags and categories | `src/models/song-tag.ts`, `src/features/library/api/song-tags-api.ts`, `data/song-tags-query.ts`, `pages/TagSongsPage.tsx`, `widgets/ManageTagsSheet.tsx`, `TagGridView.tsx`, `TagCard.tsx`, and playlist APIs / queries / editing entry points | Shared editing, playlist / song browsing, counts, pagination, and source display |
 | Lynx titles and layout | `src/features/playlist/widgets/PlaylistCard.tsx`, `PlaylistsView.tsx`, `pages/PlaylistDetailPage.tsx/.css`, `widgets/PlaylistDescPanel.tsx`, `src/shared/ui/MediaListItem.tsx/.css`, `src/features/library/widgets/SongListRow.tsx`, `SongRow.css` | Title scrolling, separate source text, hidden internal descriptions, compact headers, counts, and song-row whitespace |
-| Flutter feature parity | `lib/features/library/data/song_tags_api.dart`, `presentation/providers/song_tag_provider.dart`, `tag_songs_page.dart`, `widgets/tag_grid_view.dart`, `lib/shared/widgets/manage_tags_modal.dart`, and playlist API / editing / list / detail files | Shared tags, categories, sources, and long titles; phone header changes based on Flutter’s actual layout |
 | Navidrome plugin | `src/sync.ts`, `model.ts`, `main.ts`, relevant configuration UI, `tests/sync.test.mjs` | Source tags, conflict suffixes, stable naming state, preview, and verified managed-name migration |
 | SDK, copy, and generated output | `plugins/toolchain/packages/plugin-sdk/src/global.d.ts`, relevant package versions / lockfiles, client localization resources, `docs/swagger.json`, `swagger.yaml`, `docs.go`, bilingual user documentation | Bridge types, dependency compatibility, copy, API contracts, and verification records |
 

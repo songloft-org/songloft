@@ -172,7 +172,7 @@ func handlePluginAssets(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, info.Name(), info.ModTime(), seeker)
 }
 
-// webCoreDir 缓存 web-core 静态资源目录路径（Lynx 插件 Flutter 兼容用）。
+// webCoreDir 缓存 web-core 静态资源目录路径（Lynx 插件兼容用）。
 // 首次请求时自动探测：优先 data/web-core/，其次可执行文件同目录的 web-core/。
 var (
 	webCoreDirOnce sync.Once
@@ -199,7 +199,7 @@ func resolveWebCoreDir() string {
 	return webCoreDir
 }
 
-// handleWebCoreAssets 服务 @lynx-js/web-core 的静态资源（Lynx 插件在 Flutter
+// handleWebCoreAssets 服务 @lynx-js/web-core 的静态资源（Lynx 插件在
 // WebView 中渲染时需要）。优先使用磁盘目录，否则复用完整版内嵌的运行时。
 //
 // @Summary     Web-core 静态资源

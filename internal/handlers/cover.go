@@ -218,11 +218,7 @@ func coverThumbWorkers() int {
 // 无 ?w=（或非法）时：直接服务完整原图（保留条件请求，不使用 Range）。
 //
 // 有 ?w=N 时：把封面等比缩放到目标宽度 N（物理像素，绝不放大）后以 JPEG 返回。
-// 这是 songloft-org/songloft#309 的服务端配合：Web 端封面改回浏览器原生 <img>
-// （ImageRenderMethodForWeb.HtmlImage）路径以规避 HttpGet + flutter_cache_manager
-// web 内存管线的"滚回/队列重建时静默 stall"重显示 bug；而 <img> 会按图片"固有尺寸"
-// 上传 GPU 纹理、memCacheWidth 在该路径不生效，故改由服务端把封面缩到显示尺寸，
-// 既拿回浏览器缓存的稳健重显示，又保住移动端小纹理（不再顶爆 WebGL 显存变黑）。
+// 浏览器会按图片固有尺寸上传 GPU 纹理。服务端按显示尺寸缩图可降低移动端显存占用（#309）。
 //
 // 缓存：命中 If-None-Match 直接 304（不解码，最省）；磁盘缓存命中直接返回文件（不解码）；
 // 否则按需解码+缩放+编码并写入磁盘缓存。max-age=1 年，浏览器侧每张缩略图基本只请求一次。

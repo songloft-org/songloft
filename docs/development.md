@@ -16,7 +16,7 @@
 使用 Node.js 20 或更高版本。需要构建全部同步页面时，先在仓库根目录初始化文档来源对应的子模块。
 
 ```bash
-git submodule update --init --depth 1 clients/player-flutter clients/player-lynx plugins/toolchain integrations/home-assistant
+git submodule update --init --depth 1 clients/player-lynx plugins/toolchain integrations/home-assistant
 ```
 
 ```bash
@@ -44,7 +44,7 @@ Pages 工作流串行运行。GitHub 让当前运行完成，并保留最新一�
 | `quick-start.md / en/quick-start.md` | 同步 | 根 README.md / README.en.md |
 | `changelog.md` | 同步 | 根 CHANGELOG.md |
 | `NOTICE.md / PRIVACY.md / TERMS.md 及英文版` | 同步 | 根目录对应声明 / Corresponding root statements |
-| `player/** / en/player/** / player-lynx/** / en/player-lynx/**` | 客户端子模块同步 | Flutter 的 `docs/cn`、`docs/en` 及 Lynx 公共指南，映射见 `sync-docs.mjs` |
+| `player-lynx/** / en/player-lynx/**` | 客户端子模块同步 | Lynx 公共指南，映射见 `sync-docs.mjs` |
 | `addon/** / plugin-toolchain/**` | 子模块同步 | `sync-docs.mjs` 中的源文件 |
 | `swagger.json / swagger.yaml / docs.go` | swag 生成，入库 | handler 注释 + make swagger / Handler annotations + make swagger |
 | `swagger-api/**` | 构建时生成，忽略 | docs/swagger.json → scripts/swagger-to-md.mjs |

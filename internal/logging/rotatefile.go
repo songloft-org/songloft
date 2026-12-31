@@ -4,7 +4,7 @@
 // 提交 issue」，本包提供一个自研的按天轮转文件 writer（RotateWriter），通过
 // io.MultiWriter 与 stdout 并联落盘到 <data_dir>/logs/，并提供脱敏（redact.go）。
 //
-// 设计对齐前端 Flutter 侧的 FileLogger：按天分文件、单文件大小上限、保留 N 天。
+// 日志轮转策略：按天分文件、单文件大小上限、保留 N 天。
 // 不引入第三方轮转库（如 lumberjack），保持项目「最小依赖」的约定。
 package logging
 

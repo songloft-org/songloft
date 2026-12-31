@@ -19,7 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// jsPluginUploadResult 单个 JS 插件上传结果，字段与 Flutter JSPluginUploadResult 对齐
+// jsPluginUploadResult 单个 JS 插件上传结果，字段与 JSPluginUploadResult 对齐
 type jsPluginUploadResult struct {
 	FileName string             `json:"file_name"`
 	Plugin   *jsplugin.JSPlugin `json:"plugin,omitempty"`
@@ -27,7 +27,7 @@ type jsPluginUploadResult struct {
 	Success  bool               `json:"success"`
 }
 
-// jsPluginUploadResponse 批量响应结构，字段与 Flutter JSPluginUploadResponse 对齐
+// jsPluginUploadResponse 批量响应结构，字段与 JSPluginUploadResponse 对齐
 type jsPluginUploadResponse struct {
 	Total   int                    `json:"total"`
 	Success int                    `json:"success"`
@@ -577,7 +577,7 @@ func (h *JSPluginHandler) handleCheckUpdate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// 字段名与 Flutter JSPluginUpdateCheck 对齐：has_update / current_version / remote_version / download_url
+	// 字段名与 JSPluginUpdateCheck 对齐：has_update / current_version / remote_version / download_url
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"has_update":      updateInfo.HasUpdate,
 		"current_version": updateInfo.CurrentVersion,

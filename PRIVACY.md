@@ -38,7 +38,7 @@ Songloft 在以下场景会发起**主动**出站请求：
 | 数据 | 位置 | 说明 |
 |------|------|------|
 | 用户账号 / 密码哈希 | `data/songloft.db`（SQLite） | bcrypt 哈希，不存明文 |
-| JWT Token | 客户端本地（浏览器 LocalStorage / Flutter 端 secure_storage） | 服务端只保存 refresh token 的哈希 |
+| JWT Token | 客户端本地（浏览器 LocalStorage） | 服务端只保存 refresh token 的哈希 |
 | 音乐元数据 / 封面 / 歌词 | `data/songloft.db` + `data/cache/` | 仅本地，不上传 |
 | 播放记录 / 收藏 | `data/songloft.db` | 仅本地 |
 | 插件配置 / 状态 | `data/songloft.db` 的 `plugin_storage` 表 | 插件通过沙箱 `storage` API 写入 |

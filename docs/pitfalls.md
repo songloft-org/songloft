@@ -125,7 +125,7 @@ manager/scheduler 的内存 map 键，以及 `plugin_storage.plugin_entry_path` 
 
 - `dsf` 是默认扫描格式；`app.go` 两处回退列表和迁移 `0039_scan_support_dsf.sql` 保持同步，迁移为已有配置幂等追加（大小写无关）。
 - `pkg/tag` 可读取 DSF 元数据与封面；DSD raw 采样率可能是 ffprobe PCM-equivalent 的 8 倍，已有元数据测试处理该差异。
-- 播放沿用 libmpv / ffmpeg；浏览器与不支持 DSD 的 DLNA 设备需显式传 `?format=mp3` 等转码参数，当前 Flutter Web 的 `AudioFormatHelper` 不会为 DSF 自动追加。DSF 的原生写入范围见下节。
+- 播放沿用 libmpv / ffmpeg；浏览器与不支持 DSD 的 DLNA 设备需显式传 `?format=mp3` 等转码参数。
 
 <a id="sidecar-lyrics"></a>
 
@@ -244,9 +244,7 @@ manager/scheduler 的内存 map 键，以及 `plugin_storage.plugin_entry_path` 
 - **`context_key` 是 TEXT，无法对 playlists 建外键**：删歌单靠 `PlaylistService.clearPlayHistory` 显式清理。
   **批量删除时只能清理真正被删掉的歌单**——仓储层会跳过 `built_in`，若无脑遍历入参 ids 就会把「收藏」
   的历史一并清空（实现时踩过，已由 `TestPlaylistDeleteClearsPlayHistory` 覆盖）
-- **`sourcePlaylistId` 不能改签名**：它是 JS 插件公开契约（`plugin_host_dispatch.dart` 导出 `source_playlist_id`）
-  且有 5 处「正在播放」高亮消费点。前端泛化成 `PlaybackContext` 时把它降级为**派生 getter**，
-  故上述消费点零改动。prefs 读兼容旧 `player_source_playlist_id`、写时双 key 并存，保证 Android 热更回滚安全
+- **`sourcePlaylistId` 不能改签名**：它是 JS 插件公开契约，对外字段为 `source_playlist_id`。
 
 <a id="hls-proxy"></a>
 
@@ -470,9 +468,9 @@ handler 无损降级为从头 `ServeFile`）。
 
 - **`/api/v1/settings/<kebab-case-name>` — 孤立配置的默认入口**（如 `hls-proxy`、`music-path`、`http-proxy`、`library-browse`、`proxy-private-allowlist`）。数据是**强类型 JSON**（如 `{enabled: bool}` 或聚合对象），不是 `{value: string}`；默认值由 handler 承担（缺失时 GET 返回业务默认，PUT 直接写入，前端无需先 POST 创建）；副作用在 PUT 内直接触发（如 `music_path` PUT 后异步重建 Scanner）；handler 同时持有 `*services.ConfigService`。命名套路：`Is<Name>Enabled/Set<Name>Enabled` 业务方法 + `Get<Name>Setting/Update<Name>Setting` HTTP handler。
 - **`/api/v1/<module>/config` — 模块内配置**：与该模块动作端点强相关的配置保留在模块前缀下，不拆到 `/settings/`。已有 `/cache-manage/config`（与 `stats/clean` 共用 `CacheService`）。判定：孤立或跨模块共享 → `/settings/<name>`；模块内强相关 → `/<module>/config` 或 `/<module>/<sub-name>`。
-- **`/api/v1/configs/{key}` — 通用 KV（仅 admin 编辑器）**：仅供 `config_manager.dart` 这类通用配置编辑器调试。新业务功能**不要直调**：通用 PUT 在 key 不存在时返回 404，且没有强类型、副作用和默认值。业务化封装后通用接口仍可改同一 key，但副作用必须同时挂在 `configHandler.SetOnConfigChanged` 回调（参考 `routers.go` 的 `musicPathChanged`）。
+- **`/api/v1/configs/{key}` — 通用 KV（仅 admin 编辑器）**：仅供通用配置编辑器调试。新业务功能**不要直调**：通用 PUT 在 key 不存在时返回 404，且没有强类型、副作用和默认值。业务化封装后通用接口仍可改同一 key，但副作用必须同时挂在 `configHandler.SetOnConfigChanged` 回调（参考 `routers.go` 的 `musicPathChanged`）。
 
-客户端约定：`SettingsApi`（`clients/player-flutter/lib/features/settings/data/settings_api.dart`）封装所有 `/settings/*` 调用，业务 Provider 一律走它；`ConfigApi` 只在 `config_manager.dart` 和「列出所有配置」这类 admin UI 中使用。
+客户端业务功能通过专用设置端点读写配置。
 
 历史背景：该规范在 2026-06 引入——`hls_proxy_enabled` 默认未预置导致 PUT `/configs/{key}` 返回 404，暴露出 `/configs`、`/settings/*`、`/cache-manage/config` 三种风格并存。最终确定业务端点是用户可见入口的唯一来源，通用 KV 退化为 admin 后门。
 

@@ -93,7 +93,7 @@ Use headless Chrome in Docker for browser verification. Set `RUN_TMP` to the rep
 
 Scripts look like `module.exports = async ({ page }) => { ...; return { data: {...}, type: 'application/json' } }`. Take screenshots with `page.screenshot({ encoding: 'base64' })`, return them inside `data`, and base64-decode them into PNGs locally.
 
-Default Lynx Web controls live under `document.getElementById('app').shadowRoot`; inputs have another shadow root. Navigate through the UI with real clicks and anchor assertions on media time or backend-observable state. For Flutter Web semantics clicking, merged labels, and deep-link pitfalls, see [Frontend Gotchas · Driving Flutter Web](frontend_gotchas.md#drive-flutter-web).
+Default Lynx Web controls live under `document.getElementById('app').shadowRoot`; inputs have another shadow root. Navigate through the UI with real clicks and anchor assertions on media time or backend-observable state.
 
 A screenshot only proves "it rendered correctly". Whether the interaction actually took effect needs separate evidence — e.g. after flipping a toggle, `curl` the matching `/settings/<name>` endpoint and check the value changed; after clicking "Stop computing", use `pgrep -x ffmpeg` to confirm the child processes hit zero. **Do not count processes with `ps -ef | grep <keyword> | wc -l`**: the current shell's own command line contains that keyword, so you consistently over-count by 1–2. Use `pgrep -x <executable>`.
 

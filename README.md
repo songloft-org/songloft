@@ -48,7 +48,7 @@
 - 🎵 **本地音乐管理** — 扫描本地目录，自动提取 MP3/FLAC/WAV/APE/OGG/Opus/M4A/M4B/WMA/AIF/AIFF/MKA/DSF（DSD）/AAC（ADTS）/DFF/WavPack 等格式的封面和元数据
 - 🎬 **视频支持** — 扫描 MP4/MOV/M4V/MKV/WebM/AVI/TS/MPG/MPEG/FLV/WMV/RM/RMVB/3GP 等视频容器并探测真实视频轨，客户端内渲染画面
 - 🧩 **JS 插件体系** — 基于 QuickJS 沙箱运行，支持权限模型、健康检查、热更新，可自由扩展音源 / 元数据 / 设备控制等能力
-- 📱 **跨平台客户端** — Flutter 覆盖移动端、桌面与 Web。Lynx 覆盖 Android、iOS、Windows、macOS、HarmonyOS 与 Web
+- 📱 **跨平台客户端** — Lynx 覆盖 Android、iOS、Windows、macOS、HarmonyOS 与 Web
 - 📦 **Bundle 本地模式** — 客户端内嵌 Go 后端，无需部署服务器，手机/电脑直接播放本地音乐
 - 📺 **Kodi 插件客户端** — 支持 Xbox、Apple TV、树莓派、Android TV 等大屏设备，专为遥控器操作优化，带来流畅的客厅影音体验
 - 🌐 **Web 界面** — 完整版内置 Lynx Web 前端，支持根路径与子路径部署，开箱即用
@@ -107,8 +107,8 @@ Songloft 提供三种版本，满足不同使用场景：
 | 版本 | 后缀 | 说明 | 适用场景 |
 |------|------|------|----------|
 | 🌟 **完整版** | 无后缀 | 包含 Web 前端，开箱即用 | 推荐初次使用，访问服务地址即可看到 Web 界面 |
-| 📦 **精简版** | `-lite` | 不包含 Web 前端，体积更小 | 配合 Flutter 桌面/移动客户端，或前后端分离部署 |
-| 📱 **Bundle 版** | 见客户端下载表 | Flutter 和 Lynx 客户端内嵌 Go 后端 | 无需部署服务器，手机或电脑可直接播放本地音乐 |
+| 📦 **精简版** | `-lite` | 不包含 Web 前端，体积更小 | 配合 Lynx 桌面/移动客户端，或前后端分离部署 |
+| 📱 **Bundle 版** | 见客户端下载表 | Lynx 客户端内嵌 Go 后端 | 无需部署服务器，手机或电脑可直接播放本地音乐 |
 
 > 💡 **推荐**：初次使用直接下载默认的 **完整版**，开箱即用，无需额外配置前端。
 > 想在手机或电脑上独立使用，无需部署服务器？可下载 **Bundle 版**。
@@ -149,18 +149,12 @@ Songloft 提供三种版本，满足不同使用场景：
 
 #### 📱 客户端 Bundle 本地模式（内嵌后端，无需服务器）
 
-Flutter Bundle 和 Lynx Bundle 由后端仓库的 Release 统一发布。Flutter 标准版和 Lynx 标准版仍由各自客户端 Release 发布。两个客户端都在登录页和设置页切换本地/远程模式；Android/桌面首次启用时选择音乐目录，iOS 使用应用 Documents 目录：
+Lynx 标准版由客户端仓库发布，Bundle 版由后端仓库发布。Bundle 可在登录页和设置页切换本地与远程模式。Android 和桌面端首次启用时选择音乐目录，iOS 使用应用 Documents 目录。
 
-- Flutter 标准版见 [Flutter 客户端 Release](https://github.com/songloft-org/songloft-player-flutter/releases/latest)，Flutter Bundle 见[后端 Release](https://github.com/songloft-org/songloft/releases/latest)或[dev](https://github.com/songloft-org/songloft/releases/tag/dev)。
 - Lynx 标准版见 [Lynx 客户端 Release](https://github.com/songloft-org/songloft-player-lynx/releases/latest)，Lynx Bundle 见[后端 Release](https://github.com/songloft-org/songloft/releases/latest)或[dev](https://github.com/songloft-org/songloft/releases/tag/dev)。
 
 | 客户端与平台 | 架构 | **Assets** 中的文件名 |
 | --- | --- | --- |
-| Flutter · Android | ARM64 / ARMv7 / x86_64 | `songloft-bundled-android.apk` |
-| Flutter · iOS | ARM64（未签名，需自行重签） | `songloft-bundled-ios-nosign.ipa` |
-| Flutter · Linux | x86_64 | `songloft-bundled-linux-x64.tar.gz` |
-| Flutter · macOS | Apple Silicon | `songloft-bundled-macos.zip` |
-| Flutter · Windows | x86_64 | `songloft-bundled-windows-x64.zip` |
 | Lynx · Android 6.0+ | ARM64 / ARMv7 / x86_64 | `songloft-lynx-bundled-android.apk` |
 | Lynx · iOS | ARM64（未签名，需自行重签） | `songloft-lynx-bundled-ios-nosign.ipa` |
 | Lynx · Windows | x86_64 | `songloft-lynx-bundled-win32-x64.exe` |
@@ -190,36 +184,15 @@ Bundle 构建使用 `hanxi/ffmpeg-builder` 发布的多平台资产。流水线�
 | 🐧 Linux ARM64 | [songloft-docker-linux-arm64-lite.tar](https://github.com/songloft-org/songloft/releases/latest/download/songloft-docker-linux-arm64-lite.tar) |
 | 🐧 Linux ARMv7 | [songloft-docker-linux-arm-v7-lite.tar](https://github.com/songloft-org/songloft/releases/latest/download/songloft-docker-linux-arm-v7-lite.tar) |
 
-### 📱 Flutter 客户端
-
-除了 Web 界面，Songloft 还提供功能更强大的跨平台 Flutter 客户端，支持后台播放、本地缓存、媒体控制（耳机/锁屏/通知栏）等服务端 Web 界面无法实现的能力，覆盖 iOS、Android、macOS、Windows、Linux 和 Web 六端。
-
-🔗 **GitHub 仓库**：[songloft-org/songloft-player-flutter](https://github.com/songloft-org/songloft-player-flutter)
-
-- **标准版**（需连接服务器）：Android 通用包 `songloft-android.apk` 支持 ARM64、ARMv7 和 x86_64。[Flutter 正式版](https://github.com/songloft-org/songloft-player-flutter/releases/latest) · [开发版](https://github.com/songloft-org/songloft-player-flutter/releases/tag/dev)
-- **Bundle 本地模式**：从[后端正式版](https://github.com/songloft-org/songloft/releases/latest)或[开发版](https://github.com/songloft-org/songloft/releases/tag/dev)的 **Assets** 下载上表中的 `songloft-bundled-*` 文件。Flutter 标准版仍从 Flutter Release 下载。
-
-> 🪟 **Windows 用户**：可通过 [Scoop](https://scoop.sh) 一键安装与更新，该 Bucket 提供三个应用，可按需选择：
-> ```powershell
-> scoop bucket add songloft https://github.com/songloft-org/songloft-scoop
-> scoop install songloft-player    # Flutter 客户端（GUI，需连接服务器）
-> scoop install songloft-server    # 服务端（CLI，仅命令行程序）
-> # 更新：scoop update songloft-player（其余同理）
-> # 卸载：scoop uninstall songloft-player（加 --purge 一并删除配置数据）
-> ```
-> `songloft-server` 与 `songloft-player` 可以共存。
-
-> 💡 使用 **精简版（-lite）** 服务端时，推荐直接搭配 Flutter 客户端使用（无需额外部署 Web 前端）；如确实需要独立 Web 前端，可参考 [songloft-player-flutter](https://github.com/songloft-org/songloft-player-flutter) 仓库的 `flutter build web` 流程自行构建并由 Nginx 等反向代理静态托管。
-
 ### 📱 Lynx 客户端
 
 [Songloft Player (Lynx)](https://github.com/songloft-org/songloft-player-lynx) 使用 [ReactLynx](https://lynxjs.org/react/) + TypeScript，支持 Android、iOS、HarmonyOS、Web 和 Windows/macOS 桌面。已实现核心播放、曲库/歌单、歌词、插件、主题、多服务器、Bundle 本地模式和桌面客户端内更新；Android/iOS/桌面均通过登录页和设置页切换运行模式。桌面设备最终验收仍在进行。
 
 - [标准版开发/正式版本](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev) · [正式版](https://github.com/songloft-org/songloft-player-lynx/releases/latest)：Android、iOS、HarmonyOS、Web 和标准桌面包。
-- [Bundle 开发/正式版本](https://github.com/songloft-org/songloft/releases/tag/dev) · [正式版](https://github.com/songloft-org/songloft/releases/latest)：Lynx Bundle 和 Flutter Bundle。
+- [Bundle 开发/正式版本](https://github.com/songloft-org/songloft/releases/tag/dev) · [正式版](https://github.com/songloft-org/songloft/releases/latest)：Lynx Bundle。
 - [安装指南](https://songloft.hanxi.cc/player-lynx/installation) · [构建与运行](https://songloft.hanxi.cc/player-lynx/build-and-run) · [发版指南](https://songloft.hanxi.cc/player-lynx/releasing)。
 
-后端 Release 发布 Flutter Bundle、Lynx Bundle 以及 `bundle-index.json` 和客户端专用 manifest。Lynx 仓库 Release 发布标准版、签名 HAP（设备范围由 profile 决定）和 Web standalone/embedded 包。HarmonyOS 为实验性支持。Web 核心流程支持普通 HTTP，已验证根路径和子路径部署。桌面包在没有 Windows Authenticode、Apple Developer ID 和公证的情况下构建，更新清单使用独立 Ed25519 签名。详见[客户端选择](docs/clients.md)和[Bundle 模式说明](docs/bundle-mode.md)。
+后端 Release 发布 Lynx Bundle 以及 `bundle-index.json` 和客户端专用 manifest。Lynx 仓库 Release 发布标准版、签名 HAP（设备范围由 profile 决定）和 Web standalone/embedded 包。HarmonyOS 为实验性支持。Web 核心流程支持普通 HTTP，已验证根路径和子路径部署。桌面包在没有 Windows Authenticode、Apple Developer ID 和公证的情况下构建，更新清单使用独立 Ed25519 签名。详见[客户端选择](docs/clients.md)和[Bundle 模式说明](docs/bundle-mode.md)。
 
 ### 🖥️ Songloft Desktop（Electron 客户端）
 
@@ -230,11 +203,11 @@ Bundle 构建使用 `hanxi/ffmpeg-builder` 发布的多平台资产。流水线�
 
 ### 📺 TV / 车机客户端
 
-除 Flutter 客户端外，TV 端和车机端推荐使用专门的 **[songloft-tv](https://github.com/songloft-org/songloft-tv)** 客户端，专为 Android TV 及车载信息娱乐系统设计，支持遥控器和触屏操作。
+TV 端和车机端推荐使用专门的 **[songloft-tv](https://github.com/songloft-org/songloft-tv)** 客户端，专为 Android TV 及车载信息娱乐系统设计，支持遥控器和触屏操作。
 
 ### 📺 Kodi 插件
 
-除 Flutter 客户端外，Songloft 还提供官方 **Kodi 插件**，让你在 Kodi 媒体中心中直接播放 Songloft 音乐库。适合 **Xbox**、Apple TV、树莓派、Android TV 等支持 Kodi 的大屏设备，专为遥控器操作优化，带来流畅的客厅影音体验。
+Songloft 还提供官方 **Kodi 插件**，让你在 Kodi 媒体中心中直接播放 Songloft 音乐库。适合 **Xbox**、Apple TV、树莓派、Android TV 等支持 Kodi 的大屏设备，专为遥控器操作优化，带来流畅的客厅影音体验。
 
 🔗 **GitHub 仓库**：[songloft-org/plugin.audio.songloft](https://github.com/songloft-org/plugin.audio.songloft)
 📥 **下载**：[GitHub Releases](https://github.com/songloft-org/plugin.audio.songloft/releases/latest)
@@ -341,7 +314,7 @@ $env:ADMIN_PASSWORD = "your_strong_password"
 # 🌟 完整版（推荐，包含 Web 前端，:latest 即完整版）
 docker pull songloft/songloft:latest
 
-# 📦 精简版（不含 Web 前端，需搭配 Flutter 客户端使用）
+# 📦 精简版（不含 Web 前端，需搭配 Lynx 客户端使用）
 docker pull songloft/songloft:lite
 
 # 运行容器
@@ -436,7 +409,7 @@ docker-compose down
 
 ### 1️⃣ 启动服务
 
-服务启动后，访问 `http://localhost:58091` 即可打开 Web 界面（仅完整版内置；精简版请使用 [Flutter 客户端](#-flutter-客户端) 连接）。
+服务启动后，访问 `http://localhost:58091` 即可打开 Web 界面（仅完整版内置；精简版请使用 [Lynx 客户端](#-lynx-客户端) 连接）。
 
 ### 2️⃣ 登录系统
 
@@ -545,7 +518,7 @@ location /songloft/ {
 | 客户端类型 | 服务器地址填写 |
 |-----------|--------------|
 | 内置 Web 前端 | 浏览器直接访问 `https://nas.example.com/songloft/`，自动工作 |
-| Flutter 桌面/移动客户端 | 填写 `https://nas.example.com/songloft` |
+| Lynx 桌面/移动客户端 | 填写 `https://nas.example.com/songloft` |
 
 ### Docker Compose 示例
 

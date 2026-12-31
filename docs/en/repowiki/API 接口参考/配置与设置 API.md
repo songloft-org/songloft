@@ -47,7 +47,6 @@ Songloft has two categories of configuration interfaces, and user-facing feature
 | **Business settings** | `/settings/<name>` | User-facing feature switches | Strongly-typed JSON, built-in defaults, triggers side effects after PUT |
 | **Generic KV** | `/configs/{key}` | Admin editor only | Pure string KV, PUT returns 404 when the key does not exist, no defaults |
 
-Client business features always go through the `/settings/*` endpoints (`SettingsApi`); `/configs/{key}` is used only by the frontend `config_manager.dart` generic configuration editor (`ConfigApi`). Both can read/write the same underlying config key (dual entry retained), and side effects are triggered uniformly by the `configHandler.SetOnConfigChanged` callback.
 
 ---
 

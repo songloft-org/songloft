@@ -20,7 +20,6 @@ Local checks used these baselines plus this batch's worktree. Pre-commit tracked
 - Goose 0042 adds `disc`, passed through scanning, reimport, repositories, song responses and tag writing. Successful extraction synchronizes track/disc, including external tag removal. Upgrading does not automatically rescan; reimport existing albums once to populate disc numbers.
 - Tag writing supports disc numbers in MP3, FLAC, M4A, OGG, APE and AIFF; older callers omitting disc retain the file's existing disc. No new WAV disc mapping was introduced.
 - FLAC/OGG readers previously used integer conversion on combined `TRACKNUMBER=02/12` and `DISCNUMBER=1/2`, losing the numbers. Combined/separate values and totaltracks/totaldiscs aliases now work.
-- Flutter category and queue-completion requests omit explicit sorting and use the new server album default; Flutter source is unchanged. Lynx album pages explicitly request `track/asc`.
 
 ## Checks
 
@@ -57,4 +56,4 @@ The real tag endpoint changed D1T10 to disc 2, track 3 and returned `file_write=
 
 ## Limits
 
-Not run during local verification: Android/iOS/HarmonyOS devices, Flutter UI and Bundle builds, the reporter's album (no sample/platform supplied), remote CI and releases. Post-push CI is checked against the same SHA and reported on the Issue. Browser/SQLite regressions do not establish device acceptance. Initial browser scripts timed out because of selector/audio-object probing mistakes; corrected runs produced the evidence above. Timeouts are not counted as passes.
+Not run during local verification: Android/iOS/HarmonyOS devices, the reporter's album (no sample/platform supplied), remote CI and releases. Post-push CI is checked against the same SHA and reported on the Issue. Browser/SQLite regressions do not establish device acceptance. Initial browser scripts timed out because of selector/audio-object probing mistakes; corrected runs produced the evidence above. Timeouts are not counted as passes.

@@ -216,7 +216,7 @@ Consequently:
 
 ## Progressive Client Loading
 
-Flutter and Lynx fetch registries, recursive `includes` and plugin metadata from the client, updating the list as each plugin resolves rather than waiting for slower requests. At most eight requests run concurrently. Once the initial catalog completes, pages contain 20 entries, with search and pagination reusing a five-minute session cache. Explicit refresh reads the source configuration again and bypasses the cache; changing source or search cancels updates from the old listing.
+Lynx fetch registries, recursive `includes` and plugin metadata from the client, updating the list as each plugin resolves rather than waiting for slower requests. At most eight requests run concurrently. Once the initial catalog completes, pages contain 20 entries, with search and pagination reusing a five-minute session cache. Explicit refresh reads the source configuration again and bypasses the cache; changing source or search cancels updates from the old listing.
 
 If refresh finds the selected source removed or disabled, it falls back to all enabled sources. Valid empty catalogs replace the old cache, so later searches do not resurrect deleted entries. After installing an early result, a later higher version still offers an update.
 
@@ -228,7 +228,7 @@ Set `icon` in the root `plugin.json` on the default branch to show the icon in t
 
 ## GitHub Discovery Token
 
-Flutter and Lynx provide a GitHub Token entry at the top of the GitHub discovery page, with save, replace, and clear actions. The token is stored on the connected Songloft server and read when the client enters the page or explicitly refreshes it. Discovery requests still originate from the client.
+Lynx provide a GitHub Token entry at the top of the GitHub discovery page, with save, replace, and clear actions. The token is stored on the connected Songloft server and read when the client enters the page or explicitly refreshes it. Discovery requests still originate from the client.
 
 - Settings endpoint: authenticated clients read and write `{ "token": "..." }` through `GET/PUT /api/v1/settings/github-discovery-token`. An unset token is empty; PUT with an empty string clears it. Responses must not be cached.
 - With a token, search and Release queries connect directly to `https://api.github.com` and authenticate through the Authorization header. Neither GitHub acceleration proxies nor public plugin metadata requests receive this token. Failed authenticated requests do not fall back to an acceleration proxy.

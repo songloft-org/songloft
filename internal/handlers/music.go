@@ -1780,7 +1780,7 @@ func (h *SongHandler) GetSongPlay(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// normalize：启用 EBU R128 音量均衡（songloft-org/songloft#315, songloft-org/songloft-player-flutter#33）。
+	// normalize：启用 EBU R128 音量均衡（songloft-org/songloft#315）。
 	// 需要转码，若未指定 format 则默认使用 mp3。
 	//
 	// 优先级：?normalize=1 显式开启；?normalize=0 显式关闭；
@@ -2249,7 +2249,7 @@ type exactLengthWriter struct {
 // 而 ffmpeg 会一路转到源结尾，静默丢弃等于让一个 `bytes=0-100` 请求白转整首——弱 CPU 上
 // 这既是浪费也是一个放大面。返回 error 让 services 侧 cancel 掉 runCtx、及时回收 ffmpeg。
 //
-// 浏览器与 just_audio 的媒体请求都是开放式的 `bytes=N-`（want 正好到结尾），所以这条路
+// 浏览器的媒体请求通常是开放式的 `bytes=N-`（want 正好到结尾），所以这条路
 // 平时不会触发；它守的是闭区间与异常客户端。
 var errExactLengthReached = errors.New("exact length reached")
 
@@ -2356,7 +2356,7 @@ func speedRequested(speed float64) bool {
 // ctx 驱动 ffmpeg 生命周期，可能被 playActivity.Activate 提前取消；connCtx 是真正的
 // HTTP 请求/连接 ctx（seek 流直接用 r.Context() 传两次，均衡流的 ctx 是 trackedCtx、
 // connCtx 是 r.Context()），只在客户端真的断开时才会 Done——两者的区分详见
-// services.StreamSeekedMP3 注释与 songloft-org/songloft-player-flutter#35。
+// services.StreamSeekedMP3 注释。
 //
 // plan 非 nil 时按 Range 语义应答（`Content-Length` + `Accept-Ranges`，206 时另加
 // `Content-Range`），让客户端能真正拖动进度条，见 cbrRangePlan。为 nil 时保持
@@ -2403,7 +2403,7 @@ func (h *SongHandler) streamPipedMP3(ctx, connCtx context.Context, w http.Respon
 	if errors.Is(err, services.ErrSeekStreamAborted) {
 		// ffmpeg 被 playActivity.Activate 提前掐掉，但连接仍存活：绝不能让 chunked 响应
 		// 优雅收尾（客户端会把截断的音频误判为下载成功并永久缓存）。强制切断底层连接，
-		// 让客户端的 HTTP 层感知为读取失败（songloft-org/songloft-player-flutter#35）。
+		// 让客户端的 HTTP 层感知为读取失败。
 		if hj, ok := w.(http.Hijacker); ok {
 			if conn, _, herr := hj.Hijack(); herr == nil {
 				_ = conn.Close()
@@ -2451,7 +2451,7 @@ func (h *SongHandler) trackActivity(parent context.Context, sk playactivity.Sess
 //
 // 客户端在切歌前调用一次：后端会立刻 cancel 该会话下其他歌曲的进行中工作
 // （prefetch / transcode / reassign），让插件 worker 与转码 sem 立即让位给新歌。
-// 不依赖客户端关闭旧的 HTTP 流（just_audio LockCachingAudioSource 不会主动 abort），
+// 不依赖客户端关闭旧的 HTTP 流，
 // 是 issue #79 残留卡顿的关键解药。
 //
 // 幂等：重复调用同一 songID 无副作用；调用时如果该会话桶已经空了也不报错。
@@ -3023,7 +3023,7 @@ func (h *SongHandler) serveRemote(w http.ResponseWriter, r *http.Request, song *
 		playURL = resolved.URL
 		upstreamHeaders = resolved.Headers
 
-		// 解析期间客户端可能已超时断开（Windows Flutter 播放器 ~10s 硬上限），
+		// 解析期间客户端可能已超时断开，
 		// 此时 r.Context() 已取消，继续走 ServeRemoteResourceWithCache 只会
 		// 立刻失败且不留缓存。改为触发后台异步下载，下次重试即命中缓存秒开。
 		if r.Context().Err() != nil {

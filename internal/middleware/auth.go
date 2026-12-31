@@ -100,7 +100,7 @@ func AuthMiddleware(authService *services.AuthService, publicPathCheckers ...Pub
 			}
 
 			// 回退：从 URL query parameter 获取 token
-			// 用于图片/音频等无法自定义 Header 的场景（如 <img> 标签、CachedNetworkImage）
+			// 用于图片/音频等无法自定义 Header 的场景（如 <img> 标签）
 			if tokenString == "" {
 				tokenString = r.URL.Query().Get("access_token")
 				// 小爱音箱固件会将 URL 中的 & 替换为空格，导致后续参数被合并进 access_token。

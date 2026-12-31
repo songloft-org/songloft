@@ -63,24 +63,14 @@ distributed under BSD-3-Clause. The Android x86_64 Bundle driver
 github.com/mattn/go-sqlite3 is distributed under MIT.
 
 --------------------------------------------------------------------------------
-5. Flutter Client  (songloft-org/songloft-player-flutter, separate repository)
---------------------------------------------------------------------------------
-The client embeds `just_audio_media_kit`, which in turn depends on
-libmpv / FFmpeg. libmpv is distributed under LGPL-2.1+ and FFmpeg is
-distributed under LGPL-2.1+ (with optional GPL components); the builds we
-bundle deliberately exclude GPL-only FFmpeg components. See the client
-repository's NOTICE for the per-component breakdown and for the
-source-availability obligations under LGPL section 4 / GPL section 6.
-
---------------------------------------------------------------------------------
-6. JS Plugin Toolchain  (songloft-org/plugin-toolchain, separate repository)
+5. JS Plugin Toolchain  (songloft-org/plugin-toolchain, separate repository)
 --------------------------------------------------------------------------------
 The plugin SDK and builder bundle a number of TypeScript / Node.js
 libraries under MIT / BSD / Apache-2.0. See that repository's
 package.json and LICENSE files for details.
 
 --------------------------------------------------------------------------------
-7. Embedded Fonts  (internal/jsplugin/assets/fonts/)
+6. Embedded Fonts  (internal/jsplugin/assets/fonts/)
 --------------------------------------------------------------------------------
 The following Google fonts are embedded in the Go binary for JS plugin
 pages:
@@ -97,7 +87,7 @@ pages:
 See internal/jsplugin/assets/fonts/LICENSE for the full license text.
 
 --------------------------------------------------------------------------------
-8. github.com/saintfish/chardet (CUE character encoding detection)
+7. github.com/saintfish/chardet (CUE character encoding detection)
 --------------------------------------------------------------------------------
 License: MIT and ICU
 The upstream license notices are reproduced below. The ICU notice applies

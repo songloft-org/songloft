@@ -1,14 +1,14 @@
 # Songloft 项目架构说明
 
-Songloft 是一个自托管的本地音乐服务器，采用前后端分离架构。支持两种运行模式：**服务器模式**（独立部署 Go 后端）和 **Bundle 本地模式**（Go 后端随客户端安装，无需单独部署服务器）。后端 Release 固定主仓库与客户端子模块完整 SHA，统一发布 Flutter Bundle 和 Lynx Bundle；标准版、HarmonyOS 和 Web 继续由各自客户端 Release 发布。
+Songloft 是一个自托管的本地音乐服务器，采用前后端分离架构。支持两种运行模式：**服务器模式**（独立部署 Go 后端）和 **Bundle 本地模式**（Go 后端随客户端安装，无需单独部署服务器）。后端 Release 固定主仓库与客户端子模块完整 SHA，统一发布 Lynx Bundle；标准版、HarmonyOS 和 Web 继续由各自客户端 Release 发布。
 
-服务器模式支持 Flutter、ReactLynx、官方 Electron Desktop 与 Android TV 客户端。Flutter Bundle 覆盖 Android/iOS/macOS/Windows/Linux，Lynx Bundle 覆盖 Android/iOS/Windows/macOS。Lynx 桌面 Bundle 在后端 CI 完成打包，设备安装和播放待验收。下方的客户端架构图描述 Flutter 客户端自身的架构。
+服务器支持 Lynx、Electron Desktop 和 Android TV 客户端。Lynx Bundle 支持 Android、iOS、Windows 和 macOS。
 
 ## 架构文档导航
 
 - **[后端架构](./architecture_backend.md)** - Go 后端 API 服务详细架构
-- **[前端架构](./architecture_frontend.md)** - Flutter 跨平台前端详细架构
-- **[客户端选择](./clients.md)** - Flutter、Lynx、Electron Desktop 与 TV 的平台、能力和下载入口
+- **[前端架构](./architecture_frontend.md)** - Lynx 前端详细架构
+- **[客户端选择](./clients.md)** - Lynx、Electron Desktop 与 TV 的平台、能力和下载入口
 - **[Lynx 客户端](./player-lynx/index.md)** - 安装、构建、测试与独立发版指南
 - **[Bundle 模式](./bundle-mode.md)** - Lynx 本地模式、包体来源和登录/设置入口
 - **[颜色系统](./color_system.md)** - Material 3 颜色体系和主题规范
@@ -18,15 +18,8 @@ Songloft 是一个自托管的本地音乐服务器，采用前后端分离架�
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│  Flutter 跨平台前端                                          │
-│  /clients/player-flutter (独立仓库: github.com/songloft-org/songloft-player-flutter) │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐       │
-│  │ Android  │ │   iOS    │ │  macOS   │ │ Windows  │       │
-│  └──────────┘ └──────────┘ └──────────┘ └──────────┘       │
-│  ┌──────────┐ ┌──────────────────────────────────────┐      │
-│  │  Linux   │ │  Web (嵌入 Go 二进制 / 独立部署)      │      │
-│  └──────────┘ └──────────────────────────────────────┘      │
-│  状态: Riverpod  路由: GoRouter  音频: just_audio            │
+│  ReactLynx / TypeScript · Android / iOS / Windows / macOS     │
+│  HarmonyOS / Web · clients/player-lynx                        │
 │  Bundle 本地模式: 内嵌 Go 后端，无需外部服务器               │
 └──────────────────────────────────────────────────────────────┘
                         │
@@ -75,18 +68,9 @@ Songloft 是一个自托管的本地音乐服务器，采用前后端分离架�
 | ffprobe | 可选 | 音频技术参数 |
 | Tracely | v1.1.3 | 监控上报（心跳、安装/升级统计、panic 捕获） |
 
-### Flutter 前端
+### 前端
 
-| 技术 | 版本 | 说明 |
-|------|------|------|
-| Flutter | 3.41+ | 跨平台 UI 框架 |
-| Dart | 3.7+ | 编程语言 |
-| Riverpod | ^3.1.0 | 状态管理 |
-| GoRouter | ^17.1.0 | 声明式路由 |
-| Dio | ^5.7.0 | HTTP 客户端 |
-| just_audio | ^0.10.5 | 音频播放引擎 |
-| audio_service | ^0.18.17 | 系统通知栏控制 |
-| Material 3 | - | UI 设计系统 |
+[Lynx 构建与运行](player-lynx/build-and-run.md)
 
 ## 项目目录结构
 
@@ -116,12 +100,6 @@ songloft/
 ├── pkg/                        # 公共包
 │   └── tag/                    # 音频元数据读写库
 ├── clients/                    # 客户端集合
-│   ├── player-flutter/         # Flutter 客户端（子模块）
-│   │   └── lib/                # Dart 源码
-│   │       ├── config/         # API 配置、部署模式
-│   │       ├── core/           # 网络、路由、主题、存储、音频
-│   │       ├── features/       # 功能模块（auth / startup / home / library / player / playlist / settings / jsplugin / dlna）
-│   │       └── shared/         # 共享布局、模型、组件
 │   ├── player-lynx/            # ReactLynx 客户端及默认 Web 前端
 │   ├── player-build/           # Lynx Web 构建产物（go:embed 嵌入）
 │   ├── themes/                 # 官方主题包仓库（子模块，在线主题目录源）
@@ -150,14 +128,11 @@ songloft/
 | `make run` | `-tags dev` | 开发模式，含 Swagger，嵌入前端 |
 | `make build-prod` | 无标签 | 生产完整版（默认），嵌入 Lynx Web |
 | `make build-prod-lite` | `-tags lite` | 生产精简版，不含前端 |
-| `make build-go-mobile-android` | `-tags lite` | Go 后端编译为 Android .aar（gomobile bind） |
-| `make build-go-mobile-ios` | `-tags lite,bundle_ffmpeg` | gomobile 将 Go 后端和已验证的 FFmpeg 静态库打包为 iOS .xcframework。设置 `SONGLOFT_FFMPEG_IOS_ASSET` 指向解包目录。 |
-| `make build-go-desktop-{linux,windows,macos}` | `-tags lite` | Go 后端编译为桌面可执行文件（Bundle 用） |
 
 ### 构建参数与嵌入
 
 - `VERSION` 与 `BUILD_TYPE` 正交：`VERSION=dev` 自动启用 `-tags dev`（含 Swagger + pprof），正式版为 `X.Y.Z`；`BUILD_TYPE=lite` 不嵌入前端，留空即完整版。**禁止** `BUILD_TYPE=dev` 之类的混合值
-- 前端嵌入路径固定为 `clients/player-build/web-embedded`（**不是** `clients/player-flutter/build/web-embedded`）
+- 前端嵌入路径固定为 `clients/player-build/web-embedded`
 - SPA 回退只对不存在且末段不含 `.` 的路径返回 `index.html`；缺失静态资源必须返回 404，不能返回 HTML 冒充 JS/JSON
 - 子路径部署：启动时传 `-base-path /xxx` 或 `BASE_PATH=/xxx`；入口用 `http.StripPrefix` 剥离前缀，`embed.go` 运行时把 `<base href="/">` 替换为 `<base href="/xxx/">`；Lynx 宿主页通过 `webBaseUrl` 注入部署目录，供 API、Worker 和静态资源使用
 - 完整版用 Node.js 22 + pnpm 11.15.1 构建 Lynx Web，显式应用引擎补丁并预压缩；`embedded-build.json` 分别记录客户端与服务器身份
@@ -166,9 +141,6 @@ songloft/
 
 ```bash
 make build-frontend-web-embedded         # Lynx Web，默认嵌入版
-make build-frontend-flutter-web-embedded # Flutter Web，备选嵌入版
-make build-frontend-web                  # Flutter Web，独立部署版
-make build-frontend-all                  # 当前系统支持的 Flutter 平台
 ```
 
 <a id="docker-entrypoint"></a>
@@ -197,7 +169,7 @@ make build-frontend-all                  # 当前系统支持的 Flutter 平台
 ### 后端
 
 1. **纯 Go 实现**：音频元数据提取、SQLite 驱动、QuickJS 运行时均为纯 Go 实现，无需 CGO，部署简单
-2. **Bundle 本地模式**：通过 gomobile（移动端）或子进程（桌面端）将 Go 后端嵌入 Flutter 客户端，无需单独部署服务器即可使用
+2. **Bundle 本地模式**：通过 gomobile（移动端）或子进程（桌面端）将 Go 后端嵌入 Lynx 客户端，无需单独部署服务器即可使用
 3. **JS 插件系统**：基于 QuickJS 的脚本插件架构，支持动态扩展音源能力，沙盒隔离 + 权限模型 + 健康检查 + 热更新
 4. **JWT 双 Token**：Access Token + Refresh Token，支持令牌撤销和管理
 5. **音乐缓存**：播放远程歌曲时流式代理给客户端并后台异步缓存，LRU 淘汰策略，支持自定义缓存目录和容量上限
@@ -210,14 +182,7 @@ make build-frontend-all                  # 当前系统支持的 Flutter 平台
 
 ### 前端
 
-1. **跨平台一致体验**：一套代码适配 6 个平台
-2. **Bundle 本地模式**：内嵌 Go 后端，支持本地/远程双模式切换，无需服务器即可播放本地音乐
-3. **三端响应式布局**：Mobile / Tablet / Desktop 自适应
-4. **Feature-First 架构**：按功能模块组织，每个模块含 data / domain / presentation
-5. **音频播放**：just_audio + audio_service，支持通知栏控制和后台播放
-6. **歌词显示**：LRC 歌词解析和同步显示
-7. **封面颜色提取**：从封面图片提取主色调用于动态配色
-8. **TV 客户端**：推荐使用 [songloft-tv](https://github.com/songloft-org/songloft-tv)
+[Lynx 构建与运行](player-lynx/build-and-run.md)
 
 ## 数据库设计
 

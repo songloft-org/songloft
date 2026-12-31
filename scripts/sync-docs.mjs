@@ -23,7 +23,6 @@ const REPO_BLOB_BASE = 'https://github.com/songloft-org/songloft/blob/main';
 // 并【剥掉前缀】——子模块内部路径不含它。
 const SUBMODULE_BLOB_BASES = [
   { prefix: 'integrations/home-assistant/', base: 'https://github.com/songloft-org/home-assistant-addon/blob/main' },
-  { prefix: 'clients/player-flutter/', base: 'https://github.com/songloft-org/songloft-player-flutter/blob/main' },
   { prefix: 'clients/player-lynx/', base: 'https://github.com/songloft-org/songloft-player-lynx/blob/main' },
   { prefix: 'plugins/toolchain/', base: 'https://github.com/songloft-org/plugin-toolchain/blob/main' },
 ];
@@ -56,13 +55,6 @@ const syncItems = [
   { from: 'PRIVACY.en.md', to: 'docs/en/PRIVACY.md',     en: true },
   { from: 'TERMS.en.md',   to: 'docs/en/TERMS.md',       en: true },
 
-  // Flutter 公共指南保持中英对应，保留已有中文 /player/ URL。
-  ...['cn', 'en'].flatMap((lang) => {
-    const source = `clients/player-flutter/docs/${lang}`;
-    const target = `docs/${lang === 'en' ? 'en/' : ''}player`;
-    return ['architecture', 'build_guide', 'development', 'platform-notes', 'flutter_patcher_hotupdate', 'backend_hotupdate']
-      .map((name) => ({ from: `${source}/${name}.md`, to: `${target}/${name}.md`, subdir: source }));
-  }),
 
   // Lynx 公共指南保持中英对应；内部审计和历史进展继续链接源仓库。
   ...['zh', 'en'].flatMap((lang) => {
@@ -153,7 +145,7 @@ function buildLinkMap() {
 
 function rewriteSubdirLinks(content, { srcFile, subdir }) {
   const linkMap = buildLinkMap();
-  const srcDir = dirname(srcFile);         // e.g. 'integrations/home-assistant' or 'clients/player-flutter/docs/cn'
+  const srcDir = dirname(srcFile);         // e.g. 'integrations/home-assistant'
   const dstFile = linkMap.get(srcFile);    // e.g. 'docs/addon/index.md'
   const dstDir = dirname(dstFile);         // e.g. 'docs/addon'
 

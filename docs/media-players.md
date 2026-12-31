@@ -14,7 +14,7 @@ Songloft 使用同一套接口公开 智能音箱、投放分组和 Lynx 本地�
 
 ## 接入 Home Assistant
 
-在 Lynx「设置 → 永久访问 Token」创建集成专用凭证，也可按[永久访问 Token 指南](api_response.md)从 Flutter 或 API 创建。将 Songloft 地址（保留部署子路径）和 Token 分别保存为环境变量 `SONGLOFT_URL`、`SONGLOFT_TOKEN`。登录 Token 也支持这些设备端点。完整字段定义见[入库 Swagger](https://github.com/songloft-org/songloft/blob/main/docs/swagger.json)，开发版宿主也提供 `/swagger/index.html`。
+在 Lynx「设置 → 永久访问 Token」创建集成专用凭证。将 Songloft 地址（保留部署子路径）和 Token 分别保存为环境变量 `SONGLOFT_URL`、`SONGLOFT_TOKEN`。登录 Token 也支持这些设备端点。完整字段定义见[入库 Swagger](https://github.com/songloft-org/songloft/blob/main/docs/swagger.json)，开发版宿主也提供 `/swagger/index.html`。
 
 以下示例需要 `curl` 和 `jq`。从列表选择实际要控制的设备 ID。SSE 命令会持续运行，可在另一个终端执行其他命令。
 

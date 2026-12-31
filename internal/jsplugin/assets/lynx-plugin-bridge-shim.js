@@ -1,12 +1,5 @@
 /**
- * Bridge shim for Lynx plugins running inside Flutter's system WebView.
- *
- * When a plugin declares renderEngine: "lynx", the Flutter client (which doesn't
- * understand Lynx bundles) falls back to WebView and loads the plugin's index.html.
- * That HTML bootstraps web-core + <lynx-view> to render the .web.bundle. This shim
- * makes the plugin SDK's NativeModules.SongloftPluginBridge calls work by bridging
- * to the existing common.js postMessage protocol (which Flutter's
- * plugin_host_bridge.dart already speaks).
+ * Bridge Lynx plugin SDK calls to the Web iframe host via postMessage.
  *
  * Loaded as <script type="module"> in the auto-generated index.html AFTER web-core
  * client.js (so <lynx-view> is defined when this runs).
@@ -297,38 +290,18 @@
         return
       }
 
-      // Send via postMessage (common.js protocol for Flutter WebView bridge)
+      // Send via postMessage (common.js protocol for Web bridge)
       var msgId = callId
       pendingReplies[msgId] = callId
 
-      // Use flutter_inappwebview handler if available, otherwise postMessage
-      if (
-        window.flutter_inappwebview &&
-        window.flutter_inappwebview.callHandler
-      ) {
-        window.flutter_inappwebview
-          .callHandler('songloftHost', {
-            ns: ns,
-            method: method,
-            params: params,
-          })
-          .then(function (result) {
-            deliverReply(callId, { ok: true, data: result })
-          })
-          .catch(function (err) {
-            deliverReply(callId, { ok: false, error: String(err) })
-          })
-      } else {
-        // Fallback: postMessage to parent (iframe embed mode)
-        var msg = {
-          type: 'songloft-host-call',
-          id: msgId,
-          ns: ns,
-          method: method,
-          params: params,
-        }
-        window.parent.postMessage(msg, '*')
+      var msg = {
+        type: 'songloft-host-call',
+        id: msgId,
+        ns: ns,
+        method: method,
+        params: params,
       }
+      window.parent.postMessage(msg, '*')
     } else if (name === 'registerChild') {
       // no-op in shim mode
     }

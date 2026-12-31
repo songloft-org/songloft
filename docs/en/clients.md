@@ -1,32 +1,23 @@
 # Choosing a client
 
-Songloft offers Flutter, Lynx, Electron desktop, and TV clients connecting to the same backend. Their packages and capability scopes are maintained separately.
+Songloft offers Lynx, Electron desktop, and TV clients connecting to the same backend. Their packages and capability scopes are maintained separately.
 
-| Item | Flutter | Lynx | Songloft Desktop | Songloft TV |
-| --- | --- | --- | --- | --- |
-| Technology | Flutter / Dart | ReactLynx / TypeScript | Electron | Kotlin / Jetpack Compose for TV |
-| Platforms | Android, iOS, macOS, Windows, Linux, Web | Android, iOS, Windows, macOS, HarmonyOS, Web | Windows, macOS, Linux | Android 5.0+ TVs / boxes and landscape large-screen devices |
-| Bundled local backend | Backend Release publishes Flutter Bundle packages | Backend Release publishes Lynx Bundle packages; standard remains in the Lynx Release | Not implemented; requires a separate server | Not implemented; requires a separate server |
-| Desktop client | Supported | Standard and Bundle for Windows x64 and macOS arm64/x64 | Dedicated desktop client | No desktop edition |
-| Client updates | See Flutter's client guides | Mobile packages use Releases. Desktop packages support in-app updates through per-architecture manifests | See the Electron repository instructions | Update checks in settings |
-| Core features | Playback, library, playlists, lyrics, plugins, themes | Implemented, with native device regression still required | Library, playlists, lyrics, plugins, desktop integration | Remote navigation, music / MV, lyrics, karaoke, QR song requests |
-| License | Apache-2.0 | Apache-2.0 | Apache-2.0 | Apache-2.0 |
-
-## Flutter
-
-- [Standalone downloads](https://github.com/songloft-org/songloft-player-flutter/releases/latest): connect to a separate server.
-- [Bundle downloads](https://github.com/songloft-org/songloft/releases/latest): the backend Release publishes `songloft-bundled-*` packages.
-- The Standard `songloft-android.apk` and Bundle `songloft-bundled-android.apk` each support ARM64, ARMv7, and x86_64 in one APK. [Flutter Standard dev](https://github.com/songloft-org/songloft-player-flutter/releases/tag/dev) · [Backend Bundle dev](https://github.com/songloft-org/songloft/releases/tag/dev)
-- [Architecture](player/architecture.md) · [Build guide](player/build_guide.md) · [Source](https://github.com/songloft-org/songloft-player-flutter).
-
-Full backend images/binaries embed Lynx Web by default. Native Flutter and standalone Web remain available; explicitly build legacy embedded Flutter Web with `make build-frontend-flutter-web-embedded`.
+| Item | Lynx | Songloft Desktop | Songloft TV |
+| --- | --- | --- | --- |
+| Technology | ReactLynx / TypeScript | Electron | Kotlin / Jetpack Compose for TV |
+| Platforms | Android, iOS, Windows, macOS, HarmonyOS, Web | Windows, macOS, Linux | Android 5.0+ TVs / boxes and landscape large-screen devices |
+| Bundled local backend | Backend Release publishes Lynx Bundle packages; standard remains in the Lynx Release | Not implemented; requires a separate server | Not implemented; requires a separate server |
+| Desktop client | Standard and Bundle for Windows x64 and macOS arm64/x64 | Dedicated desktop client | No desktop edition |
+| Client updates | Mobile packages use Releases. Desktop packages support in-app updates through per-architecture manifests | See the Electron repository instructions | Update checks in settings |
+| Core features | Implemented, with native device regression still required | Library, playlists, lyrics, plugins, desktop integration | Remote navigation, music / MV, lyrics, karaoke, QR song requests |
+| License | Apache-2.0 | Apache-2.0 | Apache-2.0 |
 
 ## Lynx client
 
 Underlying technology: [Lynx official website](https://lynxjs.org/) · [ReactLynx documentation](https://lynxjs.org/react/).
 
 - [Lynx standard development/stable releases](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev) · [stable](https://github.com/songloft-org/songloft-player-lynx/releases/latest): standard, HarmonyOS, and Web.
-- [Bundle development/stable releases](https://github.com/songloft-org/songloft/releases/tag/dev) · [stable](https://github.com/songloft-org/songloft/releases/latest): Lynx Bundle and Flutter Bundle.
+- [Bundle development/stable releases](https://github.com/songloft-org/songloft/releases/tag/dev) · [stable](https://github.com/songloft-org/songloft/releases/latest): Lynx Bundle.
 - Lynx desktop standard packages remain in the Lynx Release. Bundle desktop packages are in the backend Release, and filenames contain no `dev` or `stable` channel segment.
 - [Overview](player-lynx/index.md) · [Installation](player-lynx/installation.md) · [Build](player-lynx/build-and-run.md) · [Testing](player-lynx/testing.md) · [Releasing](player-lynx/releasing.md) · [Contributing](player-lynx/contributing.md).
 
@@ -70,4 +61,4 @@ See [Third-party Clients in the quick start](quick-start.md#🌐-third-party-cli
 
 Preview a Lynx release in its own repository with `pnpm run release patch --dry-run`. Actual release synchronizes versions and atomically pushes main and its version tag. A client release does not require changing the server version.
 
-Public guides are synced from the `clients/player-lynx` submodule to `/player-lynx/` and `/en/player-lynx/`. Edit, commit, and push the source repository, then update its submodule pointer in the parent. Do not edit generated site pages. The backend Release fixes the full backend, Flutter submodule, Lynx submodule, and `pkg/tag` SHAs, then publishes Flutter Bundle, Lynx Bundle, and `bundle-index.json`. Flutter/Lynx standard, Lynx HarmonyOS, and Web remain in their client Releases.
+Public guides are synced from the `clients/player-lynx` submodule to `/player-lynx/` and `/en/player-lynx/`. Edit, commit, and push the source repository, then update its submodule pointer in the parent. Do not edit generated site pages. The backend Release fixes the full backend, Lynx submodule, and `pkg/tag` SHAs, then publishes Lynx Bundle, and `bundle-index.json`. Lynx standard, Lynx HarmonyOS, and Web remain in their client Releases.

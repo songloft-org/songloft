@@ -2,12 +2,11 @@
 
 这是发布流程定义的文件名清单。下载入口会随正式版和 dev 发布自动更新。只要发布仓库和包名不变，安装包直链也会自动跟随。历史 Release 保留当时的文件名。
 
-签名配置未就绪时，dev Bundle 可从对应后端 CI 的 Actions Artifacts 下载。iOS IPA 安装前需要重签。Flutter 标准版的 Linux DEB、RPM、macOS DMG 和 dev 通道的 AppImage 以对应打包步骤的产出为准。正式版必须产出 AppImage。
+签名配置未就绪时，dev Bundle 可从对应后端 CI 的 Actions Artifacts 下载。iOS IPA 安装前需要重签。
 
 | 下载内容 | 最新正式版 | 最新开发版 | 历史记录 |
 | --- | --- | --- | --- |
-| 后端、飞牛 FPK、Flutter Bundle、Lynx Bundle | [后端正式版](https://github.com/songloft-org/songloft/releases/latest) | [后端 dev](https://github.com/songloft-org/songloft/releases/tag/dev) | [历史](https://github.com/songloft-org/songloft/releases) |
-| Flutter 标准版 | [Flutter 正式版](https://github.com/songloft-org/songloft-player-flutter/releases/latest) | [Flutter dev](https://github.com/songloft-org/songloft-player-flutter/releases/tag/dev) | [历史](https://github.com/songloft-org/songloft-player-flutter/releases) |
+| 后端、飞牛 FPK、Lynx Bundle | [后端正式版](https://github.com/songloft-org/songloft/releases/latest) | [后端 dev](https://github.com/songloft-org/songloft/releases/tag/dev) | [历史](https://github.com/songloft-org/songloft/releases) |
 | Lynx 标准版、HarmonyOS 和 Web | [Lynx 正式版](https://github.com/songloft-org/songloft-player-lynx/releases/latest) | [Lynx dev](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev) | [历史](https://github.com/songloft-org/songloft-player-lynx/releases) |
 | FFmpeg 平台资产 | [FFmpeg 正式版](https://github.com/hanxi/ffmpeg-builder/releases/latest) | [FFmpeg dev](https://github.com/hanxi/ffmpeg-builder/releases/tag/dev) | [历史](https://github.com/hanxi/ffmpeg-builder/releases) |
 
@@ -20,16 +19,6 @@
 | 飞牛 x86_64 | `songloft-fnos-amd64.fpk` |
 | 飞牛 ARM64 | `songloft-fnos-arm64.fpk` |
 
-## Flutter Bundle（后端仓库）
-
-| 目标 | 文件名 |
-| --- | --- |
-| Android | `songloft-bundled-android.apk` |
-| iOS | `songloft-bundled-ios-nosign.ipa` |
-| Linux x64 | `songloft-bundled-linux-x64.tar.gz` |
-| macOS arm64 | `songloft-bundled-macos.zip` |
-| Windows x64 | `songloft-bundled-windows-x64.zip` |
-
 ## Lynx Bundle（后端仓库）
 
 | 目标 | 文件名 |
@@ -39,17 +28,6 @@
 | Windows x64 | `songloft-lynx-bundled-win32-x64.exe` |
 | macOS arm64 | `songloft-lynx-bundled-darwin-arm64.dmg`、`songloft-lynx-bundled-darwin-arm64.zip` |
 | macOS x64 | `songloft-lynx-bundled-darwin-x64.dmg`、`songloft-lynx-bundled-darwin-x64.zip` |
-
-## Flutter 标准版（Flutter 仓库）
-
-| 目标 | 文件名 |
-| --- | --- |
-| Android | `songloft-android.apk` |
-| iOS | `songloft-ios-nosign.ipa` |
-| Linux x64 | `songloft-linux-x64.tar.gz`、`songloft-linux-x64.deb`、`songloft-linux-x64.rpm`、`songloft-linux-x64.AppImage` |
-| macOS | `songloft-macos.dmg`、`songloft-macos.zip` |
-| Windows x64 | `songloft-windows-x64.zip` |
-| Web | `songloft-web-standalone.tar.gz`、`songloft-web-embedded.tar.gz` |
 
 ## Lynx 标准版（Lynx 仓库）
 
@@ -103,4 +81,4 @@ Termux 包从 v2.13.15 之后的构建开始提供。正式版 Assets 尚无该�
 
 ## 更新资产
 
-Lynx 仓库发布桌面标准版的 `desktop-standard-<target>.json`，后端仓库发布桌面 Bundle 的 `desktop-bundled-<target>.json`。其中目标为 `win32-x64`、`darwin-arm64` 或 `darwin-x64`。Flutter Android Bundle 补丁使用 `bundle-patch-<abi>-<backend-commit>.zip` 和 `bundle-libgojni-<abi>-<backend-commit>.so`。Lynx Bundle 的签名热更新资产是 `songloft-lynx-main.lynx.bundle`。签名和清单详见 [Bundle 模式说明](bundle-mode.md)。
+Lynx 仓库发布桌面标准版的 `desktop-standard-<target>.json`，后端仓库发布桌面 Bundle 的 `desktop-bundled-<target>.json`。其中目标为 `win32-x64`、`darwin-arm64` 或 `darwin-x64`。Lynx Bundle 的签名热更新资产是 `songloft-lynx-main.lynx.bundle`。签名和清单详见 [Bundle 模式说明](bundle-mode.md)。

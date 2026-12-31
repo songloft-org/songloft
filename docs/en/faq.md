@@ -16,8 +16,7 @@ A: **No, it is free, and it does not accept any sponsorship or donations.** Song
 
 A:
 
-- **Backend server, Flutter Bundle, and Lynx Bundle** · [Latest stable](https://github.com/songloft-org/songloft/releases/latest) · [dev](https://github.com/songloft-org/songloft/releases/tag/dev). The server supports Linux, macOS, and Windows and is available as binaries and Docker images.
-- **Flutter Standard** · [Latest stable](https://github.com/songloft-org/songloft-player-flutter/releases/latest) · [dev](https://github.com/songloft-org/songloft-player-flutter/releases/tag/dev).
+- **Backend server, Lynx Bundle** · [Latest stable](https://github.com/songloft-org/songloft/releases/latest) · [dev](https://github.com/songloft-org/songloft/releases/tag/dev). The server supports Linux, macOS, and Windows and is available as binaries and Docker images.
 - **Lynx Standard** · [Latest stable](https://github.com/songloft-org/songloft-player-lynx/releases/latest) · [dev](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev). The same releases include HarmonyOS and Web packages.
 
 - **Electron desktop client**: [Songloft Desktop Releases](https://github.com/songloft-org/songloft-desktop/releases/latest), connecting to an existing server.
@@ -33,9 +32,6 @@ A:
 - **macOS**: x86_64 (Intel), ARM64 (Apple Silicon)
 - **Windows**: x86_64, ARM64
 - **Android (Termux)**: ARM64, Android 7.0+. See the [release package list](release-packages.md).
-
-**Flutter client**:
-- Android, iOS, macOS, Windows, Linux, Web (6 platforms)
 
 <span id="docker-armv7-seccomp"></span>
 
@@ -345,18 +341,6 @@ A: Enable **Audiobook** while editing a normal playlist, then use **Continue lis
 
 A: After adding or modifying music files, scan them before they appear in the library. You can scan manually or enable automatic scanning with an interval in **Settings → Scan Management**; automatic scanning is disabled by default. In the client, go to **Settings → Scan Management** and click the scan button (note: it's a long bar-shaped button, not a dialog). Scanning runs asynchronously; you can check the status via the progress endpoint, and you can also cancel an in-progress scan.
 
-### Q: How does the Flutter client connect to the backend?
-
-Enter the server address (for example, `http://192.168.1.100:58091`) on the sign-in page of a native Flutter client in remote mode or a standalone Flutter Web instance. A Flutter Web build explicitly built in embedded mode uses the same-origin API. Flutter Bundle also supports [local mode](bundle-mode.md).
-
-### Q: What should I do if clicks are offset in Flutter Web on Firefox?
-
-A: This is a **known click hit-test coordinate offset issue with Flutter Web (the CanvasKit rendering engine) on Firefox-family browsers** (see [flutter/flutter#182764](https://github.com/flutter/flutter/issues/182764), [flutter/flutter#117531](https://github.com/flutter/flutter/issues/117531)). It is rendering-engine/browser-layer behavior, not a Songloft resolution-adaptation problem. Typical symptoms: large settings items can be toggled but small controls can't be hit; JS plugin pages (native HTML) are unaffected.
-
-**Fix and workarounds:**
-- Prefer a **Chromium-based browser** (Chrome / Edge / Chromium) for the Web client to avoid the issue entirely.
-- If you must use Firefox, try adjusting the page zoom level (`Ctrl` + `+` / `-`) until small controls become clickable — the offset varies with zoom, so at some levels the coordinates align.
-
 ### Q: How do I install and use plugins?
 
 A:
@@ -364,10 +348,6 @@ A:
 2. After upload, the plugin automatically parses `plugin.json` and verifies permissions
 3. Click the **Enable** button to activate the plugin (a subroute is registered after the two-layer SHA256 verification passes)
 4. Enabled plugins show an entry on the home page
-
-### Q: What should I do if I get a Token storage error on macOS?
-
-Current Flutter builds store session tokens in `SharedPreferences`. If you're running an older build that reports a Keychain error, update the Flutter client and sign in again.
 
 ### Q: How do I add network songs or internet radio?
 
@@ -384,7 +364,6 @@ A: For TV, we recommend the dedicated [songloft-tv](https://github.com/songloft-
 A:
 - **Binary deployment**: Download the latest version, replace the old file, and restart the service
 - **Docker deployment**: You can check for and perform upgrades online via **Upgrade Management** on the settings page
-- **Flutter client**: The settings page notifies you of new frontend versions, with a link to download from GitHub Releases
 
 The database migrates automatically at startup. Back up the data directory before upgrading. If an upgrade fails, keep the database and inspect migration or permission logs; restore a backup compatible with the selected version when needed. Deleting the database is not a routine upgrade or repair step.
 
@@ -441,7 +420,6 @@ A: **No, it's not required.** Songloft uses a pure Go library (`hanxi/tag`) to e
 A:
 - **Backend development**: Go 1.26+
 - **Lynx Web**: Node.js 22 and pnpm 11.15.1 for the default embedded web UI
-- **Flutter client**: Flutter 3.41+ / Dart 3.7+
 - **Android builds**: You must first accept the SDK licenses with `sdkmanager --licenses`
 
 ---
@@ -461,4 +439,3 @@ A:
 
 - **GitHub Issues**: [https://github.com/songloft-org/songloft/issues](https://github.com/songloft-org/songloft/issues)
 - **Project homepage**: [https://github.com/songloft-org/songloft](https://github.com/songloft-org/songloft)
-- **Flutter client**: [https://github.com/songloft-org/songloft-player-flutter](https://github.com/songloft-org/songloft-player-flutter)

@@ -1,12 +1,7 @@
 /* Songloft Plugin — Component Library
  * 由主程序自动注入到所有插件 HTML 页面（第二层，在 theme.css 之后）。
  *
- * 组件形制**严格对齐客户端 Flutter 组件**，让插件直接复用即与主程序一致：
- *   · .card / .section-title  ← SectionCard（section_card.dart）
- *   · .btn*                   ← FilledButton / OutlinedButton / TextButton（app_theme.dart）
- *   · .text-field             ← InputDecorationTheme（filled + OutlineInputBorder）
- *   · .tab-bar               ← NavigationBarThemeData（高 64、surfaceContainer 底）
- *   · .snackbar / .dialog     ← SnackBarTheme / M3 Dialog
+ * 包含卡片、按钮、输入框、导航栏、提示条和对话框。
  * 颜色全部走 theme.css 的 `--md-*` 令牌，故自动跟随主题切换。
  *
  * ⚠️ 兼容性约束：禁用 color-mix() / max() / min() /
@@ -37,7 +32,7 @@
     background: rgba(255,255,255,.15);
 }
 
-/* ── Card ── 对齐 SectionCard（section_card.dart）：surfaceContainer 底 +
+/* ── Card ── surfaceContainer 底 +
  * 1px outlineVariant 描边 + 16 圆角 + **无阴影**。组标题用卡外的 .section-title。 */
 .card {
     background: var(--md-surface-container);
@@ -46,7 +41,7 @@
     padding: 20px;
     margin-bottom: 16px;
 }
-/* 卡外上方的分组标题：大写小字（对齐 section_card.dart:31-38 的 labelSmall）。 */
+/* 卡外上方的分组标题：大写小字。 */
 .section-title {
     display: block;
     margin: 0 0 8px;

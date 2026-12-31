@@ -1,32 +1,23 @@
 # 客户端选择
 
-Songloft 提供 Flutter、Lynx、Electron 桌面与 TV 客户端，均连接同一后端；发布包和能力范围分别维护。
+Songloft 提供 Lynx、Electron 桌面与 TV 客户端，均连接同一后端；发布包和能力范围分别维护。
 
-| 项目 | Flutter | Lynx | Songloft Desktop | Songloft TV |
-| --- | --- | --- | --- | --- |
-| 技术 | Flutter / Dart | ReactLynx / TypeScript | Electron | Kotlin / Jetpack Compose for TV |
-| 平台 | Android、iOS、macOS、Windows、Linux、Web | Android、iOS、Windows、macOS、HarmonyOS、Web | Windows、macOS、Linux | Android 5.0+ 电视 / 盒子及横屏大屏设备 |
-| Bundle 本地后端 | 后端 Release 发布 Flutter Bundle | 后端 Release 发布 Lynx Bundle，标准版仍由 Lynx Release 发布 | 未实现，需独立服务器 | 未实现，需独立服务器 |
-| 桌面客户端 | 支持 | Windows x64、macOS arm64 与 x64，提供标准版和 Bundle | 专用桌面客户端 | 无桌面版 |
-| 客户端更新 | 以 Flutter 客户端指南为准 | 移动端按 Release 更新，桌面端支持按架构清单的客户端内更新 | 以 Electron 仓库说明为准 | 设置页检查更新 |
-| 核心功能 | 播放、曲库、歌单、歌词、插件、主题等 | 已有对应实现，仍需原生设备回归 | 曲库、歌单、歌词、插件与桌面集成 | 遥控器导航、音乐 / MV、歌词、K 歌与扫码点歌 |
-| 许可证 | Apache-2.0 | Apache-2.0 | Apache-2.0 | Apache-2.0 |
-
-## Flutter
-
-- [标准版下载](https://github.com/songloft-org/songloft-player-flutter/releases/latest)：连接独立服务器。
-- [Bundle 下载](https://github.com/songloft-org/songloft/releases/latest)：后端 Release 发布 `songloft-bundled-*` 包。
-- Android 标准版 `songloft-android.apk` 与 Bundle 版 `songloft-bundled-android.apk` 各用一个通用 APK，均支持 ARM64、ARMv7 和 x86_64。[Flutter 标准版 dev](https://github.com/songloft-org/songloft-player-flutter/releases/tag/dev) · [后端 Bundle dev](https://github.com/songloft-org/songloft/releases/tag/dev)
-- [架构](player/architecture.md) · [构建](player/build_guide.md) · [源码](https://github.com/songloft-org/songloft-player-flutter)。
-
-后端完整镜像与二进制默认嵌入 Lynx Web。Flutter 原生客户端与独立 Web 保留；旧 Flutter 嵌入版可通过 `make build-frontend-flutter-web-embedded` 显式构建。
+| 项目 | Lynx | Songloft Desktop | Songloft TV |
+| --- | --- | --- | --- |
+| 技术 | ReactLynx / TypeScript | Electron | Kotlin / Jetpack Compose for TV |
+| 平台 | Android、iOS、Windows、macOS、HarmonyOS、Web | Windows、macOS、Linux | Android 5.0+ 电视 / 盒子及横屏大屏设备 |
+| Bundle 本地后端 | 后端 Release 发布 Lynx Bundle，标准版仍由 Lynx Release 发布 | 未实现，需独立服务器 | 未实现，需独立服务器 |
+| 桌面客户端 | Windows x64、macOS arm64 与 x64，提供标准版和 Bundle | 专用桌面客户端 | 无桌面版 |
+| 客户端更新 | 移动端按 Release 更新，桌面端支持按架构清单的客户端内更新 | 以 Electron 仓库说明为准 | 设置页检查更新 |
+| 核心功能 | 已有对应实现，仍需原生设备回归 | 曲库、歌单、歌词、插件与桌面集成 | 遥控器导航、音乐 / MV、歌词、K 歌与扫码点歌 |
+| 许可证 | Apache-2.0 | Apache-2.0 | Apache-2.0 |
 
 ## Lynx 客户端
 
 底层技术：[Lynx 官网](https://lynxjs.org/) · [ReactLynx 官方文档](https://lynxjs.org/react/)。
 
 - [标准版开发/正式版本](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev) · [正式版本](https://github.com/songloft-org/songloft-player-lynx/releases/latest)：标准版、HarmonyOS 与 Web。
-- [Bundle 开发/正式版本](https://github.com/songloft-org/songloft/releases/tag/dev) · [正式版本](https://github.com/songloft-org/songloft/releases/latest)：Lynx Bundle 和 Flutter Bundle。
+- [Bundle 开发/正式版本](https://github.com/songloft-org/songloft/releases/tag/dev) · [正式版本](https://github.com/songloft-org/songloft/releases/latest)：Lynx Bundle。
 - Lynx 桌面标准版仍在 Lynx Release，Bundle 桌面版在后端 Release；桌面文件名不包含 dev 或 stable。
 - [客户端概览](player-lynx/index.md) · [安装](player-lynx/installation.md) · [构建](player-lynx/build-and-run.md) · [测试](player-lynx/testing.md) · [发版](player-lynx/releasing.md) · [贡献](player-lynx/contributing.md)。
 
@@ -70,4 +61,4 @@ Web standalone 显示服务器地址输入；embedded 使用同源服务器并�
 
 Lynx 在自己的仓库使用 `pnpm run release patch --dry-run` 审核发版计划，实际发版同步版本并原子推送 main 与版本 tag。无需为客户端发版同步修改服务端版本。
 
-本站的 Lynx 公共指南从 `clients/player-lynx` 子模块自动同步，中文在 `/player-lynx/`、英文在 `/en/player-lynx/`。编辑源仓库、提交推送后，在主工程更新子模块指针；不要手改生成的文档站页面。后端 Release 固定后端、Flutter 子模块、Lynx 子模块和 `pkg/tag` 的完整 SHA，并发布 Flutter Bundle、Lynx Bundle 及 `bundle-index.json`。Flutter/Lynx 标准版、Lynx HarmonyOS 与 Web 仍由各自客户端 Release 发布。
+本站的 Lynx 公共指南从 `clients/player-lynx` 子模块自动同步，中文在 `/player-lynx/`、英文在 `/en/player-lynx/`。编辑源仓库、提交推送后，在主工程更新子模块指针；不要手改生成的文档站页面。后端 Release 固定后端、Lynx 子模块和 `pkg/tag` 的完整 SHA，并发布 Lynx Bundle 及 `bundle-index.json`。Lynx 标准版、Lynx HarmonyOS 与 Web 仍由各自客户端 Release 发布。

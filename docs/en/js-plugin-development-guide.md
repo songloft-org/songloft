@@ -294,7 +294,7 @@ Native clients have two paths for rendering a plugin UI: the system WebView, and
 - The plugin list API returns the value in the snake_case field `render_engine`
 - The field can change between versions: to stop using Lynx, publish a new version that sets it back to `webview` (or drops it)
 
-An HTML plugin ships its own `static/index.html` and can use `@songloft/client-sdk` to communicate with the host. Flutter Web can open these installed plugins in a same-origin iframe and add them to its navigation bar. The plugin's manifest and entry page determine how it renders. An existing Lynx plugin needs to ship the HTML and JavaScript for any plain web interface it provides.
+An HTML plugin ships its own `static/index.html` and can use `@songloft/client-sdk` to communicate with the host. Lynx Web can open these installed plugins in a same-origin iframe and add them to its navigation bar. The plugin's manifest and entry page determine how it renders. An existing Lynx plugin needs to ship the HTML and JavaScript for any plain web interface it provides.
 
 #### When to declare `lynx`
 
@@ -319,7 +319,7 @@ static/
 
 **Host communication**: Lynx plugins do NOT use `window.SongloftPlugin` / `@songloft/client-sdk` (those are WebView-only). Instead, use `@songloft/lynx-plugin-sdk`'s `invokeHost` / `onPlayerState` / `onThemeChange` APIs, which communicate via the `NativeModules.SongloftPluginBridge` native bridge.
 
-Flutter and similar clients open `index.html` as a fallback. Lynx Web Core loads and renders the `.web.bundle` inside the system WebView or Flutter Web iframe. Web Core detects WebAssembly capabilities to select a decoder, and Songloft releases include the non-SIMD path. Startup also depends on the host WebView's JavaScript, Worker, and iframe support. Songloft currently ships no separate legacy Lynx build and has no automatic switch to plain HTML when Lynx startup fails.
+Web clients open `index.html` as a fallback. Lynx Web Core loads and renders the `.web.bundle` inside the system WebView or Web iframe. Web Core detects WebAssembly capabilities to select a decoder, and Songloft releases include the non-SIMD path. Startup also depends on the host WebView's JavaScript, Worker, and iframe support. Songloft currently ships no separate legacy Lynx build and has no automatic switch to plain HTML when Lynx startup fails.
 
 The server versions the bridge script and module URLs by embedded content. Plugins can declare their own Web bundle URL on the fallback page’s bridge script tag with `data-songloft-lynx-bundle`, for example `static/main.web.bundle?v=<content-hash>`. Relative URLs resolve against the plugin page’s `<base>`. When omitted, the shim uses the original fixed URL.
 
@@ -339,7 +339,7 @@ Use `apiGet<T>('/api/...')` `apiPost<T>(path, body)`, `apiPut<T>(path, body)` an
 Complex plugins implement layered back handling through `plugin.navigationState` / `plugin.navigationResult` and `navigationBack` pushes. Preserve session and request ids; stale replies must not consume a new page's back event. External links use `plugin.openUrl` (HTTP/HTTPS only); song covers use `plugin.resourceUrl` (host song-cover endpoints only). These capabilities need the matching updated host; do not substitute handwritten global APIs for the SDK.
 
 
-Web fallback loads its runtime through `/api/v1/jsplugin-assets/web-core/*`. Full servers automatically reuse `web-core/` from the embedded Lynx Web frontend; no extra copy is needed. Lite builds and older builds embedding Flutter Web still require a disk directory, searched in order: `data/web-core/`, `web-core/` in the working directory, then `web-core/` beside the executable. A disk directory overrides the entire runtime without mixing embedded files. Fixed filenames use `no-cache` so upgrades revalidate them. The generated entry configures the bridge before loading an absolute bundle URL. Lynx HTML fallback omits COEP to support web-core srcdoc initialization in Chromium 121; ordinary WebView plugins retain `credentialless`. Cross-origin embedding of this HTML fallback from an isolated host is outside this change's supported configurations. Lynx hosts load native/Web bundles directly and do not use this HTML entry.
+Web fallback loads its runtime through `/api/v1/jsplugin-assets/web-core/*`. Full servers automatically reuse `web-core/` from the embedded Lynx Web frontend; no extra copy is needed. Lite builds still require a disk directory, searched in order: `data/web-core/`, `web-core/` in the working directory, then `web-core/` beside the executable. A disk directory overrides the entire runtime without mixing embedded files. Fixed filenames use `no-cache` so upgrades revalidate them. The generated entry configures the bridge before loading an absolute bundle URL. Lynx HTML fallback omits COEP to support web-core srcdoc initialization in Chromium 121; ordinary WebView plugins retain `credentialless`. Cross-origin embedding of this HTML fallback from an isolated host is outside this change's supported configurations. Lynx hosts load native/Web bundles directly and do not use this HTML entry.
 
 ---
 
@@ -579,7 +579,7 @@ The host runtime's `fetch` and `songloft.net.httpStream` give priority to Songlo
 
 <a id="plugin-network-restriction"></a>
 
-Manage **plugin outbound restriction** in Settings → Network in Flutter or Settings → Network Proxy in Lynx. The API is `GET/PUT /api/v1/settings/plugin-network-restriction`. By default, plugin TCP and HTTP can reach public and private addresses. When enabled, private, loopback, link-local, carrier shared, and benchmarking addresses must match the existing IP/CIDR allowlist at `/api/v1/settings/proxy-private-allowlist`. The host checks the actual destination when connecting and applies the same rule to HTTP redirects. Restricted mode rejects HTTP requests that require a proxy whose actual destination the host cannot verify. Changes apply to new connections and requests. Established TCP connections and HTTP streams already being read can continue. Plugin credentials cannot update the switch or the shared allowlist.
+Manage **plugin outbound restriction** in Settings → Network Proxy in Lynx. The API is `GET/PUT /api/v1/settings/plugin-network-restriction`. By default, plugin TCP and HTTP can reach public and private addresses. When enabled, private, loopback, link-local, carrier shared, and benchmarking addresses must match the existing IP/CIDR allowlist at `/api/v1/settings/proxy-private-allowlist`. The host checks the actual destination when connecting and applies the same rule to HTTP redirects. Restricted mode rejects HTTP requests that require a proxy whose actual destination the host cannot verify. Changes apply to new connections and requests. Established TCP connections and HTTP streams already being read can continue. Plugin credentials cannot update the switch or the shared allowlist.
 
 ```javascript
 // GET
@@ -831,7 +831,7 @@ Notifications cover membership additions/removals through the playlist service, 
 
 Handlers may use async/await. Dispatch runs asynchronously through bounded queues, so writes do not wait for plugin network requests. Sequential writes are delivered in notification submission order; concurrent writes have no global transaction ordering guarantee. Events are neither persisted nor replayed. Full queues, plugin failures, or server restarts may lose notifications, so sync plugins should retain periodic reconciliation.
 
-Idle eviction preserves subscription identity and the next change wakes the plugin. Restore the handler in `onInit`, using a stored feature flag if needed. Explicit `await songloft.events.offPlaylistSongsChange()` or disabling the plugin cancels the subscription; do not unsubscribe in `onDeinit` if you need idle wakeup. Reloading rechecks current permissions. QuickJS events do not directly push to WebViews. Updated Flutter/Lynx clients wait on authenticated `GET /api/v1/playlists/favorites/changes?cursor=...` requests. Initial connection, reconnection and server restart reconcile current favorites. Committed song/radio favorite changes immediately wake waiting requests and refresh heart icons and built-in playlist caches. The server holds unchanged requests for up to 25 seconds; clients do not periodically scan the complete favorite set. Backgrounding or session changes stop the subscription; resuming reconciles again. Older hosts returning 404 disable the automatic subscription. Plugin pages may keep using `favorite.refresh` for older-client compatibility; QuickJS does not need the client bridge.
+Idle eviction preserves subscription identity and the next change wakes the plugin. Restore the handler in `onInit`, using a stored feature flag if needed. Explicit `await songloft.events.offPlaylistSongsChange()` or disabling the plugin cancels the subscription; do not unsubscribe in `onDeinit` if you need idle wakeup. Reloading rechecks current permissions. QuickJS events do not directly push to WebViews. Updated Lynx clients wait on authenticated `GET /api/v1/playlists/favorites/changes?cursor=...` requests. Initial connection, reconnection and server restart reconcile current favorites. Committed song/radio favorite changes immediately wake waiting requests and refresh heart icons and built-in playlist caches. The server holds unchanged requests for up to 25 seconds; clients do not periodically scan the complete favorite set. Backgrounding or session changes stop the subscription; resuming reconciles again. Older hosts returning 404 disable the automatic subscription. Plugin pages may keep using `favorite.refresh` for older-client compatibility; QuickJS does not need the client bridge.
 
 ### songloft.tags — Tag Operations
 
@@ -1275,7 +1275,7 @@ When returning a plugin's HTML page, the backend automatically injects the follo
 1. **`<base>`** — sets the relative path baseline, so relative paths in the HTML can directly reference `static/...` and the plugin API
 2. **Auth bridge script** — writes the URL `?access_token=` into localStorage, and automatically retries on a fetch 503
 3. **`theme.css`** — MD3 color tokens (including light/dark dual themes), font declarations, CSS reset, `body` base styles, safe-area defaults
-4. **`components.css`** — the shared component library aligned with the client's Flutter widgets (`.card`/`.btn*`/`.switch`/`.tab-bar`, etc.)
+4. **`components.css`** — the shared component library (`.card`/`.btn*`/`.switch`/`.tab-bar`, etc.)
 5. **`common.js`** — embed detection, theme bridging, the `window.SongloftPlugin` global API
 
 Therefore a plugin's HTML **does not need**:
@@ -1370,7 +1370,7 @@ Check `host.getInfo().capabilities` for `plugin.openUrl` or `player.openVideo`. 
 
 #### Save a file to a phone
 
-HTML and native Lynx plugins can call `host.saveFile(url, filename)` in response to a tap. Check the host capabilities for `plugin.saveFile` first. Flutter on Android and iOS supports HTML plugins. Lynx on Android, iOS, and HarmonyOS supports both plugin types. Old clients and browsers can keep displaying a normal download link.
+HTML and native Lynx plugins can call `host.saveFile(url, filename)` in response to a tap. Check the host capabilities for `plugin.saveFile` first. Lynx on Android, iOS, and HarmonyOS supports both plugin types. Old clients and browsers can keep displaying a normal download link.
 
 ```ts
 import { host } from '@songloft/client-sdk';
@@ -1416,7 +1416,7 @@ async function connectMedia(host, player) {
 
 #### Pasting clipboard text
 
-HTML plugins running in Flutter and Lynx on Android or iOS can fill an input with `host.readClipboard()`. Check for the `plugin.readClipboard` capability when the page loads, then call the method directly from the tap handler. The host asks the user to paste into the current plugin, and the operating system may also request permission. An empty clipboard, unavailable text, cancellation, or denied permission resolves to `null`. Older clients can use the input field's long-press paste menu, and browsers can use their own clipboard API.
+HTML plugins running in Lynx on Android or iOS can fill an input with `host.readClipboard()`. Check for the `plugin.readClipboard` capability when the page loads, then call the method directly from the tap handler. The host asks the user to paste into the current plugin, and the operating system may also request permission. An empty clipboard, unavailable text, cancellation, or denied permission resolves to `null`. Older clients can use the input field's long-press paste menu, and browsers can use their own clipboard API.
 
 ```ts
 import { host } from '@songloft/client-sdk';
@@ -1437,7 +1437,7 @@ For native Lynx plugins, import `host` and `invokeHost` from `@songloft/lynx-plu
 
 ### Reuse the host player bar, fullscreen player, and queue
 
-Lynx and Flutter hosts report `player.playerBar`, `player.openPlayer`, and `player.openQueue` through `host.getInfo`. Add `static/songloft-ui.json` to the plugin package with `{"ui":{"playerBar":"host"}}` to reserve space for the host mini player when a song is loaded. The bar is hidden by default.
+Lynx hosts report `player.playerBar`, `player.openPlayer`, and `player.openQueue` through `host.getInfo`. Add `static/songloft-ui.json` to the plugin package with `{"ui":{"playerBar":"host"}}` to reserve space for the host mini player when a song is loaded. The bar is hidden by default.
 
 Use the capability list to decide which controls to show. WebView plugins use `player` from `@songloft/client-sdk`, and native Lynx plugins use `player` from `@songloft/lynx-plugin-sdk`. Both npm packages provide `player.openPlayer()` and `player.openQueue()` as parameterless `Promise<void>` methods starting in `2.26.0`. Fullscreen playback needs a current song. Queue access is available independently of the bar declaration.
 
@@ -1451,7 +1451,7 @@ Check `host.getInfo().capabilities` for `player.audioEffects`. Compatible hosts 
 
 ### Favorite State Sync — Notify the Host After Changing Favorites
 
-When a plugin changes favorites itself (e.g. POSTing `/playlists/1/songs` directly), the server data is correct, but the heart icons in the Flutter library read `FavoriteNotifier`'s **in-memory cache** and will not follow along. Call `favorite.refresh` once afterwards:
+When a plugin changes favorites itself (e.g. POSTing `/playlists/1/songs` directly), the server data is correct, but the client’s cached favorites may be stale. Call `favorite.refresh` once afterwards:
 
 ```js
 const res = await SongloftPlugin.apiPost('/playlists/1/songs', { song_id: id });
@@ -1549,13 +1549,13 @@ Plugin JS can listen for theme changes via `SongloftPlugin.onThemeChange(callbac
 
 The optional host fields `appearance.reduceTransparency` / `appearance.increaseContrast` accept booleans only. `common.js` maps them to the `<html>` attributes `data-reduce-transparency` / `data-increase-contrast` (`"true"` or `"false"`) and dispatches `songloft-theme-appearance-change`. Missing or invalid fields remove the attributes, meaning the host provided no information. These preferences are neither stored in localStorage nor restored from a previous host session. Plugins should OR host preferences with the browser's `prefers-reduced-transparency` / `prefers-contrast`, and provide an opaque background for reduced transparency, increased contrast, or unavailable blur.
 
-The Lynx client sends the effective material and both flags, resending the full theme message when the material variant, theme pack, or accessibility preferences change. Flutter also sends effective preferences: reduced transparency is saved on the device, while increased contrast combines the local switch with Flutter's system high-contrast signal using OR. Native WebViews and Web iframes resend messages as the theme rebuilds. Older Flutter messages remain compatible with the missing-field rules above. `--sl-theme-glass-fill` is a host material color; it does not guarantee plugin text contrast over arbitrary backgrounds. Floating players should protect their own fill and text contrast, placing blur on a separate decorative layer so it does not change the containing block of fixed popups.
+The Lynx client sends the effective material and both flags, resending the full theme message when the material variant, theme pack, or accessibility preferences change. `--sl-theme-glass-fill` is a host material color; it does not guarantee plugin text contrast over arbitrary backgrounds. Floating players should protect their own fill and text contrast, placing blur on a separate decorative layer so it does not change the containing block of fixed popups.
 
 Public bridge regression test: `node --test scripts/tests/plugin-theme-appearance.test.mjs`.
 
 #### Variable Reference
 
-The `--md-*` variables map **one-to-one** onto Flutter's `ColorScheme` fields (camelCase → kebab-case), so the two sides can be audited against each other:
+The `--md-*` variables map **one-to-one** onto `ColorScheme` fields (camelCase → kebab-case), so the two sides can be audited against each other:
 
 | Group | Variables |
 |---|---|
@@ -1568,7 +1568,7 @@ The `--md-*` variables map **one-to-one** onto Flutter's `ColorScheme` fields (c
 | Outline / inverse | `--md-outline` `--md-outline-variant` `--md-inverse-surface` `--md-on-inverse-surface` `--md-inverse-primary` |
 | Songloft-specific (no M3 role, **not pushed down**) | `--md-success` `--md-success-container` `--md-warning` `--md-warning-container` |
 | Derived alias (used by components: switch track / progress background) | `--md-surface-variant`→`surfaceContainerHighest` |
-| Corner radii (aligned with Flutter's `AppRadius`) | `--md-radius-sm` 8 · `-md` 12 · `-lg` 16 · `-xl` 24 · `-xxl` 28 · `-full` 50px |
+| Corner radii | `--md-radius-sm` 8 · `-md` 12 · `-lg` 16 · `-xl` 24 · `-xxl` 28 · `-full` 50px |
 | Shadows | `--md-shadow-1` `--md-shadow-2` `--md-shadow-3` |
 
 > The old `--md-surface-1` / `--md-surface-2` aliases have been removed — use `--md-surface-container` / `--md-surface-container-high` directly.
@@ -1713,7 +1713,7 @@ See the [Navidrome release script](https://github.com/songloft-org/songloft-plug
 
 ### Joining GitHub Community Plugin Discovery
 
-**After publishing your plugin, add the `songloft-plugin` topic to its GitHub repository.** On the repository home page, open **About → settings gear → Topics**, enter the topic and save. This is a repository topic, not a Release tag. Flutter and Lynx clients can automatically discover these repositories under **Plugin Store → source menu → GitHub discovery**, without waiting for manual listing.
+**After publishing your plugin, add the `songloft-plugin` topic to its GitHub repository.** On the repository home page, open **About → settings gear → Topics**, enter the topic and save. This is a repository topic, not a Release tag. Lynx clients can automatically discover these repositories under **Plugin Store → source menu → GitHub discovery**, without waiting for manual listing.
 
 Adding the topic alone does not guarantee visibility. Also check the following when publishing:
 
