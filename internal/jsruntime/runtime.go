@@ -2316,13 +2316,16 @@ func doHTTPRequest(network *PluginNetwork, url, method, headersJSON, bodyHex str
 		"headers":     respHeaders,
 		"headersList": respHeadersList,
 	}
-	// 文本（有效 UTF-8）响应：仅回 body 字符串。JS 侧 text()/json() 直接用 body，
-	// arrayBuffer() 通过 __go_buffer_from(body,'utf8') 回退无损还原字节，无需 bodyHex。
-	// 二进制响应：body 经 JSON 会损坏且无意义，仅通过 bodyHex 传递，避免冗余双份编码。
-	if utf8.Valid(bodyBytes) {
+	// 普通文本可从 body 恢复字节。音频头等二进制片段也可能刚好是合法 UTF-8，
+	// 但含 NUL 时 __go_buffer_from 的字符串桥会截断。保留 text() 的文本语义，
+	// 并让 arrayBuffer() 直接使用完整字节。无效 UTF-8 仍只传十六进制。
+	isUTF8 := utf8.Valid(bodyBytes)
+	if isUTF8 {
 		result["body"] = string(bodyBytes)
 	} else {
 		result["body"] = ""
+	}
+	if !isUTF8 || bytes.IndexByte(bodyBytes, 0) >= 0 {
 		result["bodyHex"] = hex.EncodeToString(bodyBytes)
 	}
 

@@ -255,6 +255,15 @@ func TestProcessTimers_ReturnsFalse_WhenTimerNotYetExpired(t *testing.T) {
 }
 
 func TestFetch_Uint8ArrayBody(t *testing.T) {
+	t.Run("binary", func(t *testing.T) {
+		testFetchBytes(t, "0x00, 0x01, 0x02, 0xff", "000102ff")
+	})
+	t.Run("audio header containing NUL and valid UTF-8", func(t *testing.T) {
+		testFetchBytes(t, "0x49, 0x44, 0x33, 0x04, 0x00, 0x00, 0x01", "49443304000001")
+	})
+}
+
+func testFetchBytes(t *testing.T, input, want string) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -280,7 +289,7 @@ func TestFetch_Uint8ArrayBody(t *testing.T) {
 		var fetchEcho = '';
 		fetch(%q, {
 			method: 'POST',
-			body: new Uint8Array([0x00, 0x01, 0x02, 0xff])
+			body: new Uint8Array([%s])
 		}).then(function(resp) {
 			return resp.arrayBuffer();
 		}).then(function(buf) {
@@ -289,21 +298,21 @@ func TestFetch_Uint8ArrayBody(t *testing.T) {
 				fetchEcho += ('0' + bytes[i].toString(16)).slice(-2);
 			}
 		});
-	`, server.URL)
+	`, server.URL, input)
 	if _, err := manager.ExecuteJS(context.Background(), envID, code, 5000); err != nil {
 		t.Fatalf("ExecuteJS: %v", err)
 	}
 
 	for i := 0; i < 20; i++ {
 		res, _ := manager.ExecuteJS(context.Background(), envID, "fetchEcho", 1000)
-		if res != nil && res.Result == "000102ff" {
+		if res != nil && res.Result == want {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	res, _ := manager.ExecuteJS(context.Background(), envID, "fetchEcho", 1000)
-	if res == nil || res.Result != "000102ff" {
-		t.Fatalf("expected echoed hex 000102ff, got %#v", res)
+	if res == nil || res.Result != want {
+		t.Fatalf("expected echoed hex %s, got %#v", want, res)
 	}
 }
 
