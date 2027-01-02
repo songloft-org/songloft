@@ -22,6 +22,109 @@ type concurrentOutput struct {
 	refresh chan struct{}
 }
 
+type blockingControl struct {
+	pluginFixture
+	calls   atomic.Int32
+	started chan struct{}
+	resume  chan struct{}
+}
+
+type interruptedControl struct {
+	pluginFixture
+	calls int
+}
+
+func (p *interruptedControl) ControlMediaPlayer(context.Context, string, string, mediaplayer.Action) error {
+	p.calls++
+	switch p.calls {
+	case 1:
+		panic("provider failed")
+	case 2:
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func TestMediaPlayerInterruptedControlReleasesDevice(t *testing.T) {
+	p := &interruptedControl{}
+	s := mediaplayer.New(p, testutil.OpenMemoryDB(t))
+	defer s.Close()
+	call := func(key string) error {
+		return s.Control(t.Context(), mediaplayer.ID("plugin:miot", "speaker:01"), mediaplayer.Action{Action: "play", RequestID: key})
+	}
+	func() {
+		defer func() {
+			if recover() != "provider failed" {
+				t.Fatal("provider panic did not reach recovery")
+			}
+		}()
+		_ = call("one")
+	}()
+	if err := call("one"); !errors.Is(err, mediaplayer.ErrUnavailable) {
+		t.Fatalf("replayed uncertain action: %v", err)
+	}
+	for range 2 {
+		if err := call("two"); !errors.Is(err, mediaplayer.ErrTimeout) {
+			t.Fatalf("timeout receipt: %v", err)
+		}
+	}
+	if err := call("three"); err != nil || p.calls != 3 {
+		t.Fatalf("device still busy or dispatched twice: %d, %v", p.calls, err)
+	}
+}
+
+func (p *blockingControl) ControlMediaPlayer(ctx context.Context, _, _ string, a mediaplayer.Action) error {
+	if a.RequestID != "" {
+		return errors.New("host request ID leaked to provider")
+	}
+	if p.calls.Add(1) == 1 {
+		close(p.started)
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.resume:
+		return ctx.Err()
+	}
+}
+
+func TestMediaPlayerActionReceiptSurvivesDisconnect(t *testing.T) {
+	p := &blockingControl{started: make(chan struct{}), resume: make(chan struct{})}
+	s := mediaplayer.New(p, testutil.OpenMemoryDB(t))
+	defer s.Close()
+	id := mediaplayer.ID("plugin:miot", "speaker:01")
+	action := mediaplayer.Action{Action: "play", RequestID: "tap-1"}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	first := make(chan error, 1)
+	go func() { first <- s.Control(ctx, id, action) }()
+	select {
+	case <-p.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("provider did not start")
+	}
+	other := mediaplayer.Action{Action: "play", RequestID: "tap-2"}
+	if err := s.Control(t.Context(), id, other); !errors.Is(err, mediaplayer.ErrConflict) {
+		t.Fatalf("different action overlapped dispatch: %v", err)
+	}
+	cancel()
+	if err := s.Control(ctx, id, action); !errors.Is(err, context.Canceled) {
+		t.Fatalf("waiter lost its own cancellation: %v", err)
+	}
+	retry := make(chan error, 1)
+	go func() { retry <- s.Control(t.Context(), id, action) }()
+	close(p.resume)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-retry; err != nil || p.calls.Load() != 1 {
+		t.Fatalf("retry dispatched twice: %d, %v", p.calls.Load(), err)
+	}
+	if err := s.Control(t.Context(), id, other); err != nil || p.calls.Load() != 2 {
+		t.Fatalf("lost a second intentional tap: %d, %v", p.calls.Load(), err)
+	}
+}
+
 func (p *concurrentOutput) MediaPlayerProviders(context.Context) []string { return []string{"output"} }
 func (p *concurrentOutput) ListMediaPlayers(ctx context.Context, _ string) ([]mediaplayer.Device, error) {
 	sample := p.samples.Add(1)

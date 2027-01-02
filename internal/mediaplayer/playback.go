@@ -81,6 +81,7 @@ func validMode(mode string) bool {
 	return false
 }
 
+func validRequestID(id string) bool      { return len(id) <= 128 && strings.TrimSpace(id) != "" }
 func validID(id int64) bool              { return id > 0 && id <= 1<<53-1 }
 func validPosition(seconds float64) bool { return seconds >= 0 && seconds <= math.MaxInt32 }
 
@@ -89,7 +90,7 @@ func (q QueueSummary) valid() bool {
 }
 
 func (r PlayRequest) Validate() error {
-	if strings.TrimSpace(r.RequestID) == "" || len(r.RequestID) > 128 || (r.ExpectedSessionID != nil && len(*r.ExpectedSessionID) > 128) ||
+	if !validRequestID(r.RequestID) || (r.ExpectedSessionID != nil && len(*r.ExpectedSessionID) > 128) ||
 		(r.PlayMode != "" && !validMode(r.PlayMode)) || (r.Position != nil && !validPosition(*r.Position)) {
 		return ErrInvalid
 	}
@@ -194,55 +195,81 @@ func (s *Service) Play(ctx context.Context, id string, req PlayRequest) (PlayRes
 	if !ok {
 		return PlayResult{}, ErrConflict
 	}
-	data, err := json.Marshal(req)
-	if err != nil {
-		return PlayResult{}, ErrInvalid
+	return s.mutate(ctx, id, "play", req.RequestID, req, func() (PlayResult, error) {
+		return s.dispatchPlay(ctx, provider, id, req)
+	})
+}
+
+// Both endpoints serialize mutations per device. Check for a matching receipt
+// before reading device state: the first request may already have changed it.
+// Legacy actions without a request ID still run once per HTTP request.
+func (s *Service) mutate(ctx context.Context, id, operation, requestID string, payload any, dispatch func() (PlayResult, error)) (result PlayResult, err error) {
+	var key, fingerprint string
+	if requestID != "" {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return PlayResult{}, ErrInvalid
+		}
+		key = ID(operation+":"+id, requestID)
+		fingerprint = ID(operation, string(data))
 	}
-	fingerprint := ID("play", string(data))
-	key := ID(id, req.RequestID)
 	s.mu.Lock()
-	now := time.Now()
-	for k, old := range s.receipts {
-		if !old.expires.IsZero() && now.After(old.expires) {
-			delete(s.receipts, k)
+	if key != "" {
+		now := time.Now()
+		for k, old := range s.receipts {
+			if !old.expires.IsZero() && now.After(old.expires) {
+				delete(s.receipts, k)
+			}
 		}
-	}
-	if previous := s.receipts[key]; previous != nil {
-		s.mu.Unlock()
-		if previous.fingerprint != fingerprint {
-			return PlayResult{}, ErrConflict
-		}
-		select {
-		case <-ctx.Done():
-			return PlayResult{}, ctx.Err()
-		case <-previous.done:
-			return previous.result, previous.err
+		if previous := s.receipts[key]; previous != nil {
+			s.mu.Unlock()
+			if previous.fingerprint != fingerprint {
+				return PlayResult{}, ErrConflict
+			}
+			select {
+			case <-ctx.Done():
+				return PlayResult{}, ctx.Err()
+			case <-previous.done:
+				return previous.result, previous.err
+			}
 		}
 	}
 	if s.busy[id] {
 		s.mu.Unlock()
 		return PlayResult{}, ErrConflict
 	}
-	if len(s.receipts) >= 512 {
-		s.mu.Unlock()
-		return PlayResult{}, ErrUnavailable
+	var entry *receipt
+	if key != "" {
+		// Keep room for frequent volume and transport changes as well as plays.
+		if len(s.receipts) >= 4096 {
+			s.mu.Unlock()
+			return PlayResult{}, ErrUnavailable
+		}
+		entry = &receipt{fingerprint: fingerprint, done: make(chan struct{})}
+		s.receipts[key] = entry
 	}
-	entry := &receipt{fingerprint: fingerprint, done: make(chan struct{})}
-	s.receipts[key] = entry
 	s.busy[id] = true
 	s.mu.Unlock()
 
-	entry.result, entry.err = s.dispatchPlay(ctx, provider, id, req)
-	s.mu.Lock()
-	delete(s.busy, id)
-	if entry.err != nil && !errors.Is(entry.err, ErrTimeout) && !errors.Is(entry.err, ErrUnavailable) {
-		delete(s.receipts, key)
-	} else {
-		entry.expires = time.Now().Add(2 * time.Minute)
-	}
-	close(entry.done)
-	s.mu.Unlock()
-	return entry.result, entry.err
+	// A provider panic still reaches the HTTP recovery middleware. Release
+	// the device and give waiters an uncertain receipt in that case.
+	err = ErrUnavailable
+	defer func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.busy, id)
+		if entry == nil {
+			return
+		}
+		entry.result, entry.err = result, err
+		if err != nil && !errors.Is(err, ErrTimeout) && !errors.Is(err, ErrUnavailable) {
+			delete(s.receipts, key)
+		} else {
+			entry.expires = time.Now().Add(2 * time.Minute)
+		}
+		close(entry.done)
+	}()
+	return dispatch()
 }
 
 func (s *Service) dispatchPlay(ctx context.Context, provider PlaybackProvider, id string, req PlayRequest) (PlayResult, error) {

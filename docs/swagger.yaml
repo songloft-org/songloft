@@ -4231,13 +4231,18 @@ paths:
     post:
       consumes:
       - application/json
-      description: 设备受理后返回 204。play 恢复现有播放，set_volume 使用 0 至 1 的值。seek 使用秒，set_play_mode
-        设置播放模式，play_at 需要 session_id、queue_revision 和从 0 开始的 index。通过设备状态确认实际结果。
+      description: 设备受理后返回 204。传 request_id 时按设备缓存回执 2 分钟，重传同一动作沿用原 ID，参数不一致返回 409。play
+        恢复现有播放，set_volume 使用 0 至 1 的值。seek 使用秒，set_play_mode 设置播放模式，play_at 需要 session_id、queue_revision
+        和从 0 开始的 index。通过设备状态确认实际结果。
       parameters:
       - description: 媒体设备 ID
         in: path
         name: id
         required: true
+        type: string
+      - description: 每次操作分配的唯一 ID，1 至 128 字节，旧客户端可省略
+        in: query
+        name: request_id
         type: string
       - description: 播放动作
         in: body

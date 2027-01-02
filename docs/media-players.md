@@ -90,6 +90,7 @@ curl -fsS -X POST -H "Authorization: Bearer $SONGLOFT_TOKEN" \
 - `expected_session_id` 传空字符串要求设备空闲，替换时传上次快照中的会话 ID，省略将跳过这项检查。受理后返回 `200` 和 `{"session_id":"s1","playback_state":"playing"}`，也可能处于 `buffering`。用快照确认最终状态。断线重试应沿用相同参数和 `request_id`（1–128 字节）。同一服务进程按设备缓存点播回执 2 分钟。
 - 对声明 `queue_mode: "provider"` 和 `get_queue` 的设备，用 `GET /api/v1/media-players/{id}/queue?session_id=s1&queue_revision=1&offset=0&limit=100` 读取队列。会话取快照的 `session_id`，版本取 `queue.revision`。返回 `session_id`、`revision`、`total`、`current_index`、可选的 `playlist_id` 和带绝对索引的 `items`。每页默认及上限均为 100 项。
 - `POST /api/v1/media-players/{id}/actions` 的 `action` 支持 `play`（恢复）、`pause`、`stop`、`next`、`previous`、`set_volume`（`volume` 为 0–1）、`seek`（`position` 为秒）和 `set_play_mode`（`play_mode` 为 `order`、`loop`、`single`、`random` 或 `singlePlay`）。建议携带当前 `session_id`。按位置选曲必须带会话、版本和索引，例如 `{"action":"play_at","session_id":"s1","queue_revision":1,"index":2}`。受理返回 `204`。
+- 为避免响应丢失时重复切歌，建议每次控制都使用独立的查询参数，例如 `POST /api/v1/media-players/{id}/actions?request_id=tap-42`。重传同一次操作时保留请求 ID、会话和动作参数。ID 长度为 1–128 字节。同一服务进程按设备保留 2 分钟的控制回执，与点播回执分开。同一 ID 的动作参数不同会返回 `409`。未提供 ID 或使用旧版服务端时，请先确认设备状态再操作。
 
 参数无效返回 `400`，凭证无效或权限不足返回 `401` 或 `403`，设备或资源不存在返回 `404`，设备忙、能力不匹配、会话或队列版本已变化返回 `409`，请求或队列过大返回 `413`，设备不可用返回 `503`，插件响应超时返回 `504`。发生冲突或超时后，先刷新快照，避免重复切歌。浏览器可能要求用户先在页面交互。
 

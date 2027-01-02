@@ -29,6 +29,9 @@ const (
 )
 
 type Action struct {
+	// RequestID is a host-only query parameter. Keep the wire format of
+	// existing plugin and remote client commands unchanged.
+	RequestID     string   `json:"-"`
 	Action        string   `json:"action" enums:"play,pause,stop,next,previous,set_volume,seek,set_play_mode,play_at"`
 	Volume        *float64 `json:"volume,omitempty"`
 	Position      *float64 `json:"position,omitempty"`
@@ -39,7 +42,7 @@ type Action struct {
 }
 
 func (a Action) Validate() error {
-	if len(a.SessionID) > 128 ||
+	if (a.RequestID != "" && !validRequestID(a.RequestID)) || len(a.SessionID) > 128 ||
 		(a.Action != "set_volume" && a.Volume != nil) ||
 		(a.Action != "seek" && a.Position != nil) ||
 		(a.Action != "set_play_mode" && a.PlayMode != "") ||

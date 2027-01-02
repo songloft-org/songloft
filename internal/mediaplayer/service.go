@@ -327,6 +327,15 @@ func (s *Service) Control(ctx context.Context, id string, action Action) error {
 	if err := action.Validate(); err != nil {
 		return err
 	}
+	requestID := action.RequestID
+	action.RequestID = ""
+	_, err := s.mutate(ctx, id, "action", requestID, action, func() (PlayResult, error) {
+		return PlayResult{}, s.dispatchControl(ctx, id, action, requestID != "")
+	})
+	return err
+}
+
+func (s *Service) dispatchControl(ctx context.Context, id string, action Action, keyed bool) error {
 	device, err := s.Get(ctx, id)
 	if err != nil {
 		return err
@@ -339,10 +348,6 @@ func (s *Service) Control(ctx context.Context, id string, action Action) error {
 	}
 
 	s.mu.Lock()
-	if s.busy[id] {
-		s.mu.Unlock()
-		return ErrConflict
-	}
 	var selected target
 	for _, items := range s.plugins {
 		if item, found := items[id]; found {
@@ -350,23 +355,29 @@ func (s *Service) Control(ctx context.Context, id string, action Action) error {
 			break
 		}
 	}
-	s.busy[id] = true
 	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.busy, id)
-		s.mu.Unlock()
-	}()
 	if selected.provider == "" {
 		return ErrNotFound
 	}
 	if err := selected.device.checkAction(action); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if keyed {
+		// Once a plugin has received a command, disconnection cannot undo it.
+		// Complete the bounded call so a retransmission gets its actual result.
+		ctx = context.WithoutCancel(ctx)
+	}
 	actionCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	defer s.Invalidate()
-	return s.providers.ControlMediaPlayer(actionCtx, selected.provider, selected.localID, action)
+	err = s.providers.ControlMediaPlayer(actionCtx, selected.provider, selected.localID, action)
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return ErrTimeout
+	}
+	return err
 }
 
 func validKey(key string) bool {

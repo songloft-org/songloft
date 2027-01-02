@@ -10,6 +10,12 @@
 
 ## 条目
 
+### 给媒体控制动作去重
+
+- [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16)，基线 `bd58320`。代理在接收「下一首」回执后关闭连接，浏览器重发同一个 POST，播放索引从 0 直接到 2。JS 层没有主动重试也会发生。
+- 给每次操作分配请求 ID，在读取设备状态前检查回执。相同请求等待或复用结果，不同参数返回 409。旧版宿主严格解析 JSON，控制 ID 放查询参数中。见 `TestMediaPlayerActionReceiptSurvivesDisconnect` 和 `TestMediaPlayerOutputAPI`。
+- Seen 1× (2027-01-03)。用相同代理复测时，同一次点击的两个请求只前进一首，再点一次才进入第三首。
+
 ### 分开处理设备点播和快照采样
 
 - [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16)，基线 `de68ecb`。初版验证中控制端在点播发出后断线会丢失回执，慢插件还将健康设备的快照拖慢了 7 秒。

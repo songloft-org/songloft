@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -179,11 +180,12 @@ func (h *MediaPlayersHandler) Queue(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary 控制媒体设备
-// @Description 设备受理后返回 204。play 恢复现有播放，set_volume 使用 0 至 1 的值。seek 使用秒，set_play_mode 设置播放模式，play_at 需要 session_id、queue_revision 和从 0 开始的 index。通过设备状态确认实际结果。
+// @Description 设备受理后返回 204。传 request_id 时按设备缓存回执 2 分钟，重传同一动作沿用原 ID，参数不一致返回 409。play 恢复现有播放，set_volume 使用 0 至 1 的值。seek 使用秒，set_play_mode 设置播放模式，play_at 需要 session_id、queue_revision 和从 0 开始的 index。通过设备状态确认实际结果。
 // @Tags 系统管理
 // @Accept json
 // @Produce json
 // @Param id path string true "媒体设备 ID"
+// @Param request_id query string false "每次操作分配的唯一 ID，1 至 128 字节，旧客户端可省略"
 // @Param request body mediaplayer.Action true "播放动作"
 // @Success 204 "设备已受理"
 // @Failure 400 {object} map[string]string "参数无效"
@@ -201,6 +203,13 @@ func (h *MediaPlayersHandler) Control(w http.ResponseWriter, r *http.Request) {
 	if !playerRequest(w, r, &input) {
 		return
 	}
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	ids, present := query["request_id"]
+	if err != nil || (present && (len(ids) != 1 || ids[0] == "")) {
+		playerError(w, mediaplayer.ErrInvalid)
+		return
+	}
+	input.RequestID = query.Get("request_id")
 	if err := h.players.Control(r.Context(), chi.URLParam(r, "id"), input); err != nil {
 		playerError(w, err)
 		return

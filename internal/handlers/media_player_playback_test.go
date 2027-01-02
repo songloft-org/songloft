@@ -29,7 +29,7 @@ func (p *outputFixture) ListMediaPlayers(context.Context, string) ([]mediaplayer
 	if p.session != "" {
 		d.SessionID = p.session
 		d.PlaybackState = "playing"
-		d.Capabilities = []string{"play_at", "get_queue", "seek", "set_play_mode", "stop", "set_volume"}
+		d.Capabilities = []string{"play_at", "get_queue", "seek", "set_play_mode", "stop", "set_volume", "next", "previous"}
 		d.Queue = &mediaplayer.QueueSummary{Revision: 1, Total: 3, CurrentIndex: 2}
 	}
 	return []mediaplayer.Device{d}, nil
@@ -134,7 +134,25 @@ func TestMediaPlayerOutputAPI(t *testing.T) {
 	if len(p.actions) != 4 {
 		t.Fatalf("invalid actions reached provider: %+v", p.actions)
 	}
+	const next = `{"action":"next","session_id":"s1"}`
+	// A transport may replay a POST even when the application never retries it.
+	// The earlier play used the same ID in a separate operation namespace.
+	call("/actions?request_id=r", next, 204)
+	call("/actions?request_id=r", next, 204)
+	call("/actions?request_id=r", `{"action":"previous","session_id":"s1"}`, 409)
+	call("/actions?request_id=r", `{"action":"next","session_id":"s2"}`, 409)
+	call("/actions?request_id=tap2", next, 204)
+	for _, value := range []string{"", "%20", "%xx", "x&request_id=y", strings.Repeat("x", 129)} {
+		call("/actions?request_id="+value, next, 400)
+	}
+	if len(p.actions) != 6 {
+		t.Fatalf("two distinct taps must dispatch twice, got %+v", p.actions[4:])
+	}
 	call("/play", `{"request_id":"radio","source":{"type":"radio","song_id":3}}`, 200)
+	call("/actions?request_id=r", next, 204)
+	if len(p.actions) != 6 {
+		t.Fatal("replayed control reached a replacement session")
+	}
 	call("/play", `{"request_id":"station","source":{"type":"playlist","playlist_id":2,"song_id":3}}`, 200)
 	call("/play", `{"request_id":"album","source":{"type":"playlist","playlist_id":1,"song_id":1}}`, 200)
 	call("/play", `{"request_id":"song","source":{"type":"song","song_id":1}}`, 200)

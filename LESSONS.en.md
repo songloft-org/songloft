@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Deduplicate media control actions
+
+- [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16), baseline `bd58320`. A proxy dropped the connection after receiving the reply to Next. The browser replayed the POST and the index jumped from 0 to 2, even without a JavaScript retry.
+- Assign an ID to each action. Check receipts before reading device state. Identical requests wait for or reuse the result. Different parameters return 409. Keep the control ID in the query because older hosts strictly decode the JSON body. See `TestMediaPlayerActionReceiptSurvivesDisconnect` and `TestMediaPlayerOutputAPI`.
+- Seen 1× (2027-01-03). With the same proxy, two requests for the same tap advanced one track. A second tap advanced to the third track.
+
 ### Separate device dispatch from snapshot sampling
 
 - [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16), work based on `de68ecb`. Early tests lost the receipt when the controller disconnected after dispatch. A slow plugin also delayed healthy snapshots for seven seconds.
