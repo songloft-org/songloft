@@ -1897,6 +1897,8 @@ The `jsruntime` layer has no concept of permissions, and `fetch` itself does not
 
 Async chains detached from `ExecuteJS` (background loops started in `onInit`, work deferred with `setTimeout(fn, 0)`) advance only through `JSService.runTimerProcessor`: it wakes immediately on `asyncSignal` and sleeps until `GetNextTimerDeadline`, with 500ms only as a fallback. Restoring a fixed ticker makes every await continuation wait up to half a tick, silently costing seconds on chains with a dozen hops. `executeInEnv` must call `signalAsync` on return, or timers registered during that call stay invisible to an already-sleeping pump goroutine. When investigating plugin latency, align host-side `doHTTPRequest` timestamps with JS-side observations: a difference that lands on a fixed grid is the pump period.
 
+A batch can end just after a timer resolves a Promise. The continuation may still need to create the next timer. `GetNextTimerDeadline` checks the QuickJS job queue before reporting an idle VM. Pending jobs resume at the next opportunity, subject to the 10 ms minimum wake interval.
+
 ### Public asset versioning
 
 `jsplugin-assets/*` uses `Cache-Control: immutable` long caching, so injected URLs must carry a content hash (`?v=<hash>`). New public assets must be registered in `assetVersions` in `internal/jsplugin/routes.go`; otherwise no later change will ever reach existing users. See [Frontend Gotchas · cache layer](frontend_gotchas.md).

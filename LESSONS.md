@@ -585,7 +585,8 @@
 - 规则与修复：pump 协程由 `asyncSignal` 即时唤醒，否则睡到 `GetNextTimerDeadline`，两者都没有才退回 500ms 兜底；下限 `minWakeInterval = 10ms`，避免已到期定时器在 VM 锁被长请求占用期间空转。`executeInEnv` 返回时 `signalAsync` 一次——插件在本次调用里新注册的定时器（`onInit` 起后台轮询、`onHTTPRequest` 用 `setTimeout(fn, 0)` 把任务甩到后台）对已经睡下的 pump 协程不可见。排查插件延迟时先把宿主侧网络时间戳与 JS 侧观测时刻对齐，差值落在固定网格上就是 pump 周期，不是上游慢。
 - Done right：Linux amd64 / Go 1.26.0 / Node 26.5.0，基线 `7c9f9f341865514d8e606bdb90e01ac92e148208` + 本次未提交工作树。`make check`（含 gofmt、`go vet`、全量 Go 测试）通过；新回归普通模式 `-count=20`、`-race -count=5` 均通过；用 `go test -overlay` 装回固定 ticker 的旧实现时按预期失败（2 秒 4/10 跳）。日志 `/tmp/songloft-119-20261020/go-{before,after,race}.log`。写回归时不能在等待期间调用插件：`InvokeHTTP` 走的 `ExecuteJS` 自带事件循环，会替 pump 协程把链推完，从而掩盖回归；耗时上限也不要绑死在 VM 实际速度上，按旧轮询网格的几分之一取值才在 `-race` 下稳定。
 - Not run：真实音箱与长期运行；端到端延迟收益来自日志推断，未在设备上复测。插件侧的配套改动见子仓库 MIOT-011。
-- Seen 1× (2026-10-20)。状态：经验；真机复验与发布另行核对。
+- 2027-01-03 验证 [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16) 时，`e84f2a0` 的 `TestTimerProcessor_BackgroundChainIsNotPumpBound` 在 `-race` 下耗时 1021 毫秒。19 步异步链在第 7、15 步后被误判为空闲。批次末尾的定时器兑现了 Promise，后续微任务还没注册下一个定时器。计算唤醒时间时检查 `JS_IsJobPending`，保留 10 毫秒下限。`TestProcessTimersKeepsPromiseChainRunnableAcrossBatches` 在修复前第 7 步失败，修复后只在 19 步全部完成时报告空闲。原测试保持时限，`-race -count=5` 通过。
+- Seen 2× (2026-10-20, 2027-01-03)。状态：经验；真机复验与发布另行核对。
 
 ### DOCKER-001：在线升级必须按运行架构选包，并在替换前拒绝执行失败
 

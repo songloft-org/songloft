@@ -66,6 +66,43 @@ func TestDestroyEnvWaitsWithoutBlockingOtherEnvironments(t *testing.T) {
 	}
 }
 
+func TestProcessTimersKeepsPromiseChainRunnableAcrossBatches(t *testing.T) {
+	m := NewJSEnvManager()
+	t.Cleanup(func() { _ = m.Close() })
+	const id = "timer-batches"
+	// Each timer resolves a Promise. Its continuation schedules the next
+	// timer, so the timer table can be empty at the end of a bounded batch.
+	const code = `
+		var hops = 0;
+		(async function () {
+			for (var i = 0; i < 19; i++) {
+				await new Promise(function (resolve) { setTimeout(resolve, 0); });
+				hops++;
+			}
+		})();
+	`
+	if err := m.CreateEnv(id, polyfillJS+code, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Follow only the scheduler's deadlines. Calling ExecuteJS between
+	// batches would drain pending jobs and hide a missing wake-up.
+	for range 20 {
+		m.ProcessTimers(id)
+		if m.GetNextTimerDeadline(id).IsZero() {
+			result, err := m.ExecuteJS(context.Background(), id, "hops", 1000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Result != "19" {
+				t.Fatalf("scheduler reported idle after %s of 19 continuations", result.Result)
+			}
+			return
+		}
+	}
+	t.Fatal("scheduler did not become idle after completing the chain")
+}
+
 func TestProcessTimers_ReturnsTrue_WhenTimerFires(t *testing.T) {
 	manager := NewJSEnvManager()
 	defer manager.SignalShutdown()

@@ -1471,8 +1471,8 @@ func (m *JSEnvManager) ProcessTimers(envID string) bool {
 	return didAnyWork
 }
 
-// GetNextTimerDeadline 返回下一个定时器的执行时间。
-// 无活跃定时器返回零值 time.Time（IsZero() == true）。
+// GetNextTimerDeadline 返回后台调度的下一次唤醒时间。
+// 仍有 Promise 微任务时应尽快继续，微任务和定时器均为空才返回零值。
 // 使用 TryLock，VM 忙时返回当前时间——
 // 保守地认为"立即有事做"，让空闲检测跳过本轮休眠决策。
 func (m *JSEnvManager) GetNextTimerDeadline(envID string) time.Time {
@@ -1487,6 +1487,12 @@ func (m *JSEnvManager) GetNextTimerDeadline(envID string) time.Time {
 	defer env.mu.Unlock()
 	if env.vm == nil {
 		return time.Time{}
+	}
+
+	// ProcessTimers 的最后一轮可能刚触发定时器。它唤醒的 Promise
+	// 要到下一轮才会注册后续定时器。沿用宿主的最小唤醒间隔，避免空转。
+	if hasPendingJobs(env.vm) {
+		return time.Now()
 	}
 
 	val, err := env.vm.EvalValue(

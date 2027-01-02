@@ -525,8 +525,8 @@ const (
 
 // runTimerProcessor 独立 goroutine，推进常驻插件的异步链与定时器。
 //
-// 由异步结果到达（asyncSignal）即时唤醒，否则睡到下一个定时器到期为止；两者都
-// 没有时退回 idleWakeInterval 兜底。此前固定 500ms 轮询会让每个 await 的续作最多
+// 异步结果到达时由 asyncSignal 即时唤醒，否则根据待执行的微任务和定时器安排
+// 下次唤醒，空闲时用 idleWakeInterval 兜底。此前固定 500ms 轮询会让每个 await 的续作最多
 // 多等 500ms，AI 问答这种十几跳的链路会因此平白累积数秒延迟。
 // 使用 TryLock（在 ProcessTimers 内）确保不阻塞 HTTP 请求处理。
 func (s *JSService) runTimerProcessor(timerStop <-chan struct{}) {
@@ -555,7 +555,7 @@ func (s *JSService) runTimerProcessor(timerStop <-chan struct{}) {
 	}
 }
 
-// nextWakeDelay 返回下次兜底唤醒的间隔：有待执行定时器时睡到它到期，否则睡满空闲间隔。
+// nextWakeDelay 返回下次唤醒的间隔。有待执行的微任务时只等 minWakeInterval。
 func (s *JSService) nextWakeDelay() time.Duration {
 	deadline := s.jsManager.GetNextTimerDeadline(s.envID)
 	if deadline.IsZero() {

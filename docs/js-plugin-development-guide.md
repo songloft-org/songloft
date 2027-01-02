@@ -1896,6 +1896,8 @@ async function useTranslation(text) {
 
 脱离 `ExecuteJS` 的异步链（`onInit` 起的后台循环、`setTimeout(fn, 0)` 甩到后台的任务）全靠 `JSService.runTimerProcessor` 推进：由 `asyncSignal` 即时唤醒、按 `GetNextTimerDeadline` 休眠，500ms 只是兜底。改回固定 ticker 会让每个 await 续作多等半拍，十几跳的链路平白累积数秒。`executeInEnv` 返回时必须 `signalAsync` 一次，否则本次调用新注册的定时器对正在休眠的 pump 协程不可见。排查插件延迟时先对齐宿主侧 `doHTTPRequest` 时间戳与 JS 侧观测时刻，差值落在固定网格上就是 pump 周期。
 
+一批定时器执行完时，最后一个定时器可能刚刚兑现 Promise，后续微任务还没来得及创建下一个定时器。`GetNextTimerDeadline` 会检查 QuickJS 的任务队列。只要还有微任务就尽快继续执行，仍遵守 10 毫秒的最小唤醒间隔。
+
 ### 公共资源版本化
 
 `jsplugin-assets/*` 使用 `Cache-Control: immutable` 长缓存，注入 URL 必须带内容哈希（`?v=<hash>`）；新增公共资源必须登记进 `internal/jsplugin/routes.go` 的 `assetVersions`，否则任何后续修改对老用户都不可达。详见[前端踩坑 · 缓存层](frontend_gotchas.md)。
