@@ -10,6 +10,12 @@
 
 ## 条目
 
+### 对照普通测试和启用竞态检测的插件测试
+
+- [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16) 验证时，`TestCommandStreamAppliesBackpressureDuringConcurrentReadWrite` 在基线 `de68ecb` 和本次代码上都触发了测试客户端的 10 秒超时。普通测试约 2 秒，`-race` 还会检测 Go 实现的 QuickJS，单独放宽客户端超时后又触发了宿主的默认调用超时。
+- 仅在启用 `-race` 的测试构建中通过 `X-Plugin-Timeout-Ms` 使用现有长调用上限，外层请求额外预留 10 秒。保留普通测试时限、24 次写入和 384 KiB 回读量断言。单项检测耗时约 72 秒，整包检测中该用例约 93 秒。
+- Seen 1× (2027-01-03)。
+
 ### 并行打开数据库时隔离迁移配置
 
 - [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16) 发布验证，基线 `7c68ca0`。执行 `go test -race` 时，两个并行的歌单封面子测试在 `database.Open` 内同时写入 goose 的全局文件系统和方言。单个内存库的连接数限制无法隔离多个库。

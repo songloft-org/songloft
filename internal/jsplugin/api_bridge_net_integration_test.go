@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -327,8 +329,19 @@ func TestCommandStreamAppliesBackpressureDuringConcurrentReadWrite(t *testing.T)
 	_, router := loadNetIntegrationTestPluginWithPermissions(t, "command-stream-backpressure", commandStreamConcurrentJSCode, []string{PermCommand}, "cat")
 	server := httptest.NewServer(router)
 	defer server.Close()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/api/v1/jsplugin/command-stream-backpressure/api/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	client := &http.Client{Timeout: 10 * time.Second}
-	response, err := client.Get(server.URL + "/api/v1/jsplugin/command-stream-backpressure/api/stream")
+	// -race also instruments the Go implementation of QuickJS. The same 384 KiB
+	// round trip can then take over a minute. Keep the ordinary deadline and
+	// use the host's bounded long-call path only for instrumented builds.
+	if info, ok := debug.ReadBuildInfo(); ok && slices.Contains(info.Settings, debug.BuildSetting{Key: "-race", Value: "true"}) {
+		req.Header.Set("X-Plugin-Timeout-Ms", strconv.FormatInt(maxCallTimeout.Milliseconds(), 10))
+		client.Timeout = maxCallTimeout + 10*time.Second
+	}
+	response, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("invoke command stream plugin: %v", err)
 	}

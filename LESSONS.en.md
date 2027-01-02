@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Compare regular and race-instrumented plugin tests
+
+- During verification of [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16), `TestCommandStreamAppliesBackpressureDuringConcurrentReadWrite` hit the test client's 10-second deadline on both `de68ecb` and the new code. Regular runs took about two seconds. Race detection also instruments the Go implementation of QuickJS. Extending only the client deadline then exposed the host's default timeout.
+- Only in race-instrumented tests, request the existing long-call limit via `X-Plugin-Timeout-Ms` and give the client ten additional seconds. Keep the regular deadline, all 24 writes and the 384 KiB readback assertion. The case took about 72 seconds on its own and 93 seconds during a package run.
+- Seen 1× (2027-01-03).
+
 ### Isolate migration settings across concurrent database opens
 
 - During release verification for [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16) at `7c68ca0`, `go test -race` caught two parallel playlist cover tests writing the global goose filesystem and dialect in `database.Open`. Limiting connections per in-memory database leaves that shared state exposed.
