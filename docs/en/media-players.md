@@ -8,6 +8,8 @@ Use Songloft server and Lynx 2.14.0 or later to start playback through a plugin.
 
 DLNA devices discovered locally appear only on that client. The server API exposes plugin devices and registered Lynx players to controllers such as Lynx and Home Assistant. **You can choose an output with remote control turned off.** The switch lets other controllers operate this Lynx installation.
 
+The picker shows local network devices as they respond. The player’s volume slider controls the selected output. Returning to local playback preserves the local volume. Android reads the current system media volume.
+
 ## Enable devices
 
 - An enabled smart speaker plugin exposes standalone managed speakers. A playback group appears as one entity when all members are managed, and commands apply to the whole group. Unmanaging any group member removes the group from the snapshot. Disabling or uninstalling the plugin removes its devices.
