@@ -10,6 +10,12 @@
 
 ## 条目
 
+### 并行打开数据库时隔离迁移配置
+
+- [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16) 发布验证，基线 `7c68ca0`。执行 `go test -race` 时，两个并行的歌单封面子测试在 `database.Open` 内同时写入 goose 的全局文件系统和方言。单个内存库的连接数限制无法隔离多个库。
+- 在 `runMigrations` 为每个库创建 Provider，使用内嵌 SQL 目录和 SQLite 方言，保留默认版本表。新增的并行迁移测试在修复前同样报告竞争。修复后两个用例连续三轮通过，2.13.17 生成的库升级和重启后保留了歌单顺序与插件配置。
+- Seen 1× (2027-01-03)。[songloft-org/songloft#584](https://github.com/songloft-org/songloft/issues/584) 的验证也曾记录该竞争。启动流程见[数据库操作指南](docs/database_migrations.md)。
+
 ### 给媒体控制动作去重
 
 - [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16)，基线 `bd58320`。代理在接收「下一首」回执后关闭连接，浏览器重发同一个 POST，播放索引从 0 直接到 2。JS 层没有主动重试也会发生。

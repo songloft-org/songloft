@@ -10,7 +10,7 @@
 | **sqlc** | 固定 SQL → 类型安全 Go 代码(`queries/*.sql` → `sqlc/*.sql.go`) |
 | **squirrel** | 动态 SQL(变长 WHERE/SET/ORDER/分页),在 Repository 内现拼现执 |
 
-入口在 `internal/database/sqlite.go` 的 `Open()`:启动时自动 `goose.Up` 到最新版本,无须手工触发。
+入口在 `internal/database/sqlite.go` 的 `Open()`。每个数据库使用独立的 goose Provider，绑定 SQLite 方言和内嵌的 SQL 迁移文件，启动时自动执行 `Provider.Up`。并行打开多个库时无需改写进程共享的配置。
 
 Android x86_64 Bundle 通过 cgo 使用在 Android NDK 下构建的 SQLite 驱动。该架构的 Android 应用沙盒不接受纯 Go 驱动使用的旧版 Linux `lstat` 系统调用。两种驱动共用数据库文件、迁移、连接级 PRAGMA 和排序函数，可用相同的 Repository 验证数据。其余构建继续使用 modernc.org/sqlite。
 
@@ -47,7 +47,7 @@ ALTER TABLE songs DROP COLUMN lyric_offset;
 
 ### 3. 落库
 
-什么都不用做。下次 `make run` / `make test` 启动时 goose 自动 Up,`schema_migrations` 表记录版本。
+下次 `make run` 或 `make test` 启动时，goose 会自动应用待执行的迁移，版本记录在 `goose_db_version` 表中。
 
 ### 4. 同步 sqlc 模型
 
@@ -215,7 +215,7 @@ func TestSongService_Create(t *testing.T) {
 
 ## 本地回滚(调试用)
 
-启动时只有 `goose.Up`,**没有**自动 Down。本地想回滚一版:
+启动时只执行 `Provider.Up`，**没有**自动 Down。以下命令在本地调试库回滚一个版本。
 
 ```bash
 # 装 goose CLI(一次)

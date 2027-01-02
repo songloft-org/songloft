@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Isolate migration settings across concurrent database opens
+
+- During release verification for [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16) at `7c68ca0`, `go test -race` caught two parallel playlist cover tests writing the global goose filesystem and dialect in `database.Open`. Limiting connections per in-memory database leaves that shared state exposed.
+- Create a provider in `runMigrations` for each database with the embedded SQL directory, SQLite dialect and default version table. The new parallel migration test reproduced the race. Both tests passed three consecutive runs after the fix. A database created by 2.13.17 retained playlist order and plugin settings after upgrade and restart.
+- Seen 1× (2027-01-03). Verification for [songloft-org/songloft#584](https://github.com/songloft-org/songloft/issues/584) previously reported the same race. See the [database guide](docs/en/database_migrations.md) for startup migrations.
+
 ### Deduplicate media control actions
 
 - [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16), baseline `bd58320`. A proxy dropped the connection after receiving the reply to Next. The browser replayed the POST and the index jumped from 0 to 2, even without a JavaScript retry.

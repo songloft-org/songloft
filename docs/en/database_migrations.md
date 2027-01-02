@@ -10,7 +10,7 @@ Covers three things: **adding schema changes**, **adding/modifying SQL queries**
 | **sqlc** | Fixed SQL → type-safe Go code (`queries/*.sql` → `sqlc/*.sql.go`) |
 | **squirrel** | Dynamic SQL (variable-length WHERE/SET/ORDER/pagination), assembled and executed on the fly inside the Repository |
 
-The entry point is `Open()` in `internal/database/sqlite.go`: on startup it automatically runs `goose.Up` to the latest version, no manual trigger needed.
+`Open()` in `internal/database/sqlite.go` creates a goose provider for each database. Each provider uses the SQLite dialect and the embedded SQL migrations and calls `Provider.Up` at startup. Concurrent opens can run without changing process-wide settings.
 
 Android x86_64 Bundle uses a cgo SQLite driver built with the Android NDK. The app sandbox on that architecture rejects the legacy Linux `lstat` syscall used by the pure-Go driver. Both drivers use the same database files, migrations, per-connection PRAGMAs, sort functions and repositories. Other builds continue to use modernc.org/sqlite.
 
@@ -47,7 +47,7 @@ Refer to `0001_init.sql` to see how triggers and compound CREATE TABLE statement
 
 ### 3. Persist it
 
-Nothing to do. The next time you start with `make run` / `make test`, goose auto-runs Up and the `schema_migrations` table records the version.
+The next `make run` or `make test` applies pending migrations automatically. Goose stores the migration history in `goose_db_version`.
 
 ### 4. Sync the sqlc models
 
@@ -215,7 +215,7 @@ Note: migrations preset the two built-in playlists with id=1/2 and several defau
 
 ## Local Rollback (for debugging)
 
-On startup there's only `goose.Up`, and **no** automatic Down. To roll back one version locally:
+Startup runs only `Provider.Up`. It **never** runs Down automatically. Use the following commands to roll back one version in a local development database.
 
 ```bash
 # Install the goose CLI (once)

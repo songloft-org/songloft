@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"io/fs"
 	"strings"
 	"time"
 
@@ -85,13 +86,17 @@ func isMemoryDSN(dataSourceName string) bool {
 		strings.Contains(dataSourceName, "mode=memory")
 }
 
-// runMigrations 使用 goose 执行 embed 的 SQL 迁移。
+// 每个数据库单独绑定方言和嵌入的 SQL 迁移。并行 Open 时不能改写 goose 的全局配置。
 func runMigrations(db *sql.DB) error {
-	goose.SetBaseFS(migrationsFS)
-	if err := goose.SetDialect("sqlite3"); err != nil {
-		return fmt.Errorf("goose set dialect: %w", err)
+	migrations, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		return fmt.Errorf("open embedded migrations: %w", err)
 	}
-	if err := goose.Up(db, "migrations"); err != nil {
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db, migrations, goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		return fmt.Errorf("create goose provider: %w", err)
+	}
+	if _, err := provider.Up(context.Background()); err != nil {
 		return fmt.Errorf("goose up: %w", err)
 	}
 	return nil

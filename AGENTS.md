@@ -72,7 +72,7 @@ make build-frontend-web-embedded   # Lynx Web，嵌入 Go 二进制（隐藏 API
 
 访问栈：**goose 迁移 + sqlc 固定 SQL + squirrel 动态 SQL + Repository + UnitOfWork**。完整步骤见 [数据库操作指南](docs/database_migrations.md)。
 
-- **改 schema** → `internal/database/migrations/000N_xxx.sql`，启动时 `goose.Up` 自动执行；**禁止**手动 `ALTER data/songloft.db`
+- **改 schema** → `internal/database/migrations/000N_xxx.sql`，启动时由各数据库的 goose Provider 自动执行 Up。**禁止**手动 `ALTER data/songloft.db`
 - **加固定 SQL** → `internal/database/queries/{table}.sql` + `make sqlc`；生成产物 `internal/database/sqlc/` 必须入库
 - **动态 SQL（变长 WHERE/SET）** → 在 `*_repository.go` 内用 squirrel，禁止拼字符串
 - **跨表写** → `db.RunInTx(ctx, func(ctx, uow))` 拿同一 `*sql.Tx` 下的 `uow.Songs/Playlists/...`；**禁止** service 层手 `BeginTx`，否则会 SQLITE_BUSY

@@ -72,7 +72,7 @@ After every code change, you **must** format the code before committing:
 
 Access stack: **goose migrations + sqlc fixed SQL + squirrel dynamic SQL + Repository + UnitOfWork**. For the complete procedure see the [database operations guide](docs/en/database_migrations.md).
 
-- **Changing the schema** → `internal/database/migrations/000N_xxx.sql`, executed automatically by `goose.Up` at startup; **do not** manually `ALTER data/songloft.db`
+- **Changing the schema** → `internal/database/migrations/000N_xxx.sql`. Each database's goose provider runs Up automatically at startup. **Do not** manually `ALTER data/songloft.db`.
 - **Adding fixed SQL** → `internal/database/queries/{table}.sql` + `make sqlc`; the generated output `internal/database/sqlc/` must be committed
 - **Dynamic SQL (variable-length WHERE/SET)** → use squirrel inside `*_repository.go`; do not concatenate strings
 - **Cross-table writes** → `db.RunInTx(ctx, func(ctx, uow))` to obtain `uow.Songs/Playlists/...` under the same `*sql.Tx`; **do not** call `BeginTx` manually in the service layer, or you'll hit SQLITE_BUSY
