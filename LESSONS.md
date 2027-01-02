@@ -10,6 +10,12 @@
 
 ## 条目
 
+### 分开处理设备点播和快照采样
+
+- [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16)，基线 `de68ecb`。初版验证中控制端在点播发出后断线会丢失回执，慢插件还将健康设备的快照拖慢了 7 秒。
+- 派发前沿用调用方上下文检查，派发后限时完成调用并缓存回执。并发采样各提供者，5 秒后将超时设备标为不可用。见 `TestMediaPlayerLostConnectionCanReplayReceipt` 和 `TestMediaPlayerSlowProviderDoesNotHoldHealthySnapshots`。
+- Seen 1× (2027-01-02)。同次联调的 QuickJS fetch 回归还覆盖含 NUL 的合法 UTF-8 音频头。字符串桥只返回前 4 字节，改用完整十六进制数据后 `arrayBuffer()` 能取回全部字节。
+
 ### COVER-003：远程封面回退前保留响应写入权
 
 - 范围：songloft-org/songloft#658，基线 `3c4e67b`。旧实现遇到连接拒绝或 404 时没有调用提供者，还会把 200 HTML 页面当成图片返回。

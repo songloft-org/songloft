@@ -74,7 +74,8 @@ func (a *App) setupRouter() {
 
 func (a *App) setupAPIV1Router() {
 	authHandler := handlers.NewAuthHandler(a.authService)
-	a.mediaPlayers = mediaplayer.New(a.jsPluginManager, a.db.MediaPlayerClientRepository())
+	a.mediaPlayers = mediaplayer.New(a.jsPluginManager, a.db)
+	a.jsPluginManager.SetMediaPlayerChangeHandler(a.mediaPlayers.Invalidate)
 	players := handlers.NewMediaPlayersHandler(a.mediaPlayers, a.authService)
 	hlsHandler := handlers.NewHLSHandler(a.songService, a.configService)
 	videoHLSHandler := handlers.NewVideoHLSHandler(a.songService, a.cacheService)
@@ -188,6 +189,8 @@ func (a *App) setupAPIV1Router() {
 				r.Get("/media-players/events", players.Events)
 				r.Get("/media-players/{id}", players.Get)
 				r.Post("/media-players/{id}/actions", players.Control)
+				r.Post("/media-players/{id}/play", players.Play)
+				r.Get("/media-players/{id}/queue", players.Queue)
 				r.With(app_middleware.RequireLoginSession).Post("/media-player-client/keys", players.ClientKeys)
 				r.With(app_middleware.RequireLoginSession).Put("/media-player-client/registration", players.Register)
 				r.With(app_middleware.RequireLoginSession).Delete("/media-player-client/registration", players.Unregister)

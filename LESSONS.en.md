@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Separate device dispatch from snapshot sampling
+
+- [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16), work based on `de68ecb`. Early tests lost the receipt when the controller disconnected after dispatch. A slow plugin also delayed healthy snapshots for seven seconds.
+- Validate while the caller is connected. Once sent, finish the bounded call and cache its receipt. Sample providers concurrently with a five-second budget, marking stale devices unavailable. See `TestMediaPlayerLostConnectionCanReplayReceipt` and `TestMediaPlayerSlowProviderDoesNotHoldHealthySnapshots`.
+- Seen 1× (2027-01-02). The QuickJS fetch regression also checks an audio header containing NUL that is valid UTF-8. The string bridge returned only four bytes until `arrayBuffer()` used the complete hex data.
+
 ### COVER-003 — Validate remote covers before committing the response
 
 - Scope covers songloft-org/songloft#658 at `3c4e67b`. Connection refusal and 404 responses skipped the provider, and HTTP 200 HTML reached clients as artwork.

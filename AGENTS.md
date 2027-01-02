@@ -160,6 +160,7 @@ make build-frontend-web-embedded   # Lynx Web，嵌入 Go 二进制（隐藏 API
 - UDP 8 个、TCP 连接 8 个（出站 + 入站）、TCP listener 独立 4 个且不占连接名额；入站 listener / HTTP 服务需 `net:listen`。入站 TCP 队列满时停读 socket 做反压，30s 投递不进才放弃并计数。活跃 socket / listener / HTTP 服务 / 转码流 / 流式响应均阻止空闲驱逐；TCP 数据为 base64。插件 TCP、`fetch`、`httpStream` 共用默认关闭的出站限制及私网代理白名单。启用时直连使用已检验的地址，HTTP 重定向沿用同一策略
 - 长连接响应用 `req.createStream()`（复用宿主端口，**handler 必须立即返回句柄**，否则占住 worker 并被调用超时掐断；响应头写出后只能靠写失败感知客户端断开）；宿主转码用 `songloft.transcode`（参数走白名单，插件不自己 spawn FFmpeg）；必须独立端口才用 `net.httpServe`
 - 歌词/封面提供者（`songloft.lyrics` / `songloft.covers`）无需权限，first-match-wins，注册在空闲驱逐后不丢失
+- 播放设备用 `registerMediaPlayerProvider` 注册，复用 `plugin` 桥。点播来源和当前可执行动作分开声明，保留 v1 控制兼容，执行前复核会话与队列版本。详见[媒体设备 API](docs/media-players.md)。
 - 完整 API、模板与宿主实现约束见[插件开发指南](docs/js-plugin-development-guide.md)；私有源认证见[插件源制作](docs/plugin_registry.md#私有源认证)
 
 ---

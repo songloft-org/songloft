@@ -43,7 +43,7 @@ Manager（管理器）
 
 ---
 
-插件可以把可控设备提供给 Songloft 的统一媒体设备 API。注册和控制约定见[媒体设备 API](media-players.md#插件提供者协议)。
+`@songloft/plugin-sdk` 2.35.0 起可用 `registerMediaPlayerProvider` 接入音箱、分组或渲染器。分开声明可点播的来源和当前可用动作，Lynx 才能在设备空闲时先选设备再点播。参见[提供者协议](media-players.md#插件提供者协议)和 [SDK 示例](https://songloft.hanxi.cc/plugin-toolchain/media-players)。
 
 ## 2. 快速开始
 

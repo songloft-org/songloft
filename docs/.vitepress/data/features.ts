@@ -40,6 +40,7 @@ export const FEATURES: FeatureRow[] = [
       { zh: '封面动态取色 · 视频画面同源播放', en: 'Live color · in-app video' },
       { zh: '后台播放 · 锁屏 / 通知栏媒体控制', en: 'Background · lock-screen controls' },
       { zh: '桌面歌词 · DLNA 投屏 · 均衡器', en: 'Desktop lyrics · DLNA · equalizer' },
+      { zh: '切换到音箱或分组，带上当前队列和进度', en: 'Move your queue and position to a speaker or group' },
     ],
     image: '/screenshots/player-mobile.webp',
     frame: 'phone',

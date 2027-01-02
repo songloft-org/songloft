@@ -23,6 +23,7 @@ player-lynx/
 en/player-lynx/
 addon/
 plugin-toolchain/
+speaker-plugin/
 
 # 由 swagger-to-md.mjs 从 swagger.json 自动生成
 swagger-api/

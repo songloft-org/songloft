@@ -2818,7 +2818,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "设备受理后返回 204。play 恢复现有播放，set_volume 使用 0 至 1 的值。通过设备状态确认实际结果。",
+                "description": "设备受理后返回 204。play 恢复现有播放，set_volume 使用 0 至 1 的值。seek 使用秒，set_play_mode 设置播放模式，play_at 需要 session_id、queue_revision 和从 0 开始的 index。通过设备状态确认实际结果。",
                 "consumes": [
                     "application/json"
                 ],
@@ -2860,6 +2860,24 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "401": {
+                        "description": "凭证无效或已过期",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "凭证不允许控制设备",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "404": {
                         "description": "设备不存在",
                         "schema": {
@@ -2878,8 +2896,270 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "413": {
+                        "description": "请求过大",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "503": {
                         "description": "设备暂时不可用",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "504": {
+                        "description": "设备响应超时",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/media-players/{id}/play": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "替换播放任务，支持 song、radio、playlist 或最多 2000 个 ID 的 queue。start_index 从 0 开始，position 单位为秒。重试沿用 request_id，同设备 2 分钟内重复请求返回原结果。expected_session_id 为空字符串要求设备空闲。受理后通过快照确认播放。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "指定媒体设备播放曲库内容",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "媒体设备 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "播放来源与请求标识",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.PlayRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "已受理的会话",
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.PlayResult"
+                        }
+                    },
+                    "400": {
+                        "description": "无效播放来源或参数",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "凭证无效或已过期",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "凭证不允许控制设备",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "设备或资源不存在",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "会话变化、请求冲突或不支持播放来源",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "队列或请求过大",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "设备不可用",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "504": {
+                        "description": "设备响应超时",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/media-players/{id}/queue": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "只读设备提供者的当前队列。offset 默认为 0，limit 默认为 100。翻页携带会话和版本可避免拼接不同队列。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "系统管理"
+                ],
+                "summary": "分页读取设备播放队列",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "媒体设备 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "起始索引",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 100,
+                        "description": "每页数量",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "预期会话",
+                        "name": "session_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "预期队列版本",
+                        "name": "queue_revision",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "当前队列页",
+                        "schema": {
+                            "$ref": "#/definitions/mediaplayer.Queue"
+                        }
+                    },
+                    "400": {
+                        "description": "无效分页参数",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "凭证无效或已过期",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "凭证不允许控制设备",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "设备不存在",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "队列已变化或设备不支持",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "设备不可用",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "504": {
+                        "description": "设备响应超时",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -14028,8 +14308,33 @@ const docTemplate = `{
                         "stop",
                         "next",
                         "previous",
-                        "set_volume"
+                        "set_volume",
+                        "seek",
+                        "set_play_mode",
+                        "play_at"
                     ]
+                },
+                "index": {
+                    "type": "integer"
+                },
+                "play_mode": {
+                    "type": "string",
+                    "enum": [
+                        "order",
+                        "loop",
+                        "single",
+                        "random",
+                        "singlePlay"
+                    ]
+                },
+                "position": {
+                    "type": "number"
+                },
+                "queue_revision": {
+                    "type": "integer"
+                },
+                "session_id": {
+                    "type": "string"
                 },
                 "volume": {
                     "type": "number"
@@ -14058,10 +14363,35 @@ const docTemplate = `{
                         "stop",
                         "next",
                         "previous",
-                        "set_volume"
+                        "set_volume",
+                        "seek",
+                        "set_play_mode",
+                        "play_at"
                     ]
                 },
                 "id": {
+                    "type": "string"
+                },
+                "index": {
+                    "type": "integer"
+                },
+                "play_mode": {
+                    "type": "string",
+                    "enum": [
+                        "order",
+                        "loop",
+                        "single",
+                        "random",
+                        "singlePlay"
+                    ]
+                },
+                "position": {
+                    "type": "number"
+                },
+                "queue_revision": {
+                    "type": "integer"
+                },
+                "session_id": {
                     "type": "string"
                 },
                 "volume": {
@@ -14135,6 +14465,16 @@ const docTemplate = `{
                 "platform": {
                     "type": "string"
                 },
+                "play_mode": {
+                    "type": "string",
+                    "enum": [
+                        "order",
+                        "loop",
+                        "single",
+                        "random",
+                        "singlePlay"
+                    ]
+                },
                 "playback_rate": {
                     "type": "number"
                 },
@@ -14153,12 +14493,31 @@ const docTemplate = `{
                 "position_updated_at": {
                     "type": "string"
                 },
+                "queue": {
+                    "$ref": "#/definitions/mediaplayer.QueueSummary"
+                },
+                "queue_mode": {
+                    "type": "string",
+                    "enum": [
+                        "provider"
+                    ]
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "supported_sources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "type": {
                     "type": "string",
                     "enum": [
                         "speaker",
                         "group",
-                        "client"
+                        "client",
+                        "renderer"
                     ]
                 },
                 "volume": {
@@ -14206,8 +14565,128 @@ const docTemplate = `{
                 "cover_url": {
                     "type": "string"
                 },
+                "is_live": {
+                    "type": "boolean"
+                },
+                "song_id": {
+                    "type": "integer"
+                },
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "mediaplayer.PlayRequest": {
+            "type": "object",
+            "properties": {
+                "expected_session_id": {
+                    "type": "string"
+                },
+                "play_mode": {
+                    "type": "string",
+                    "enum": [
+                        "order",
+                        "loop",
+                        "single",
+                        "random",
+                        "singlePlay"
+                    ]
+                },
+                "position": {
+                    "type": "number"
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "source": {
+                    "$ref": "#/definitions/mediaplayer.Source"
+                }
+            }
+        },
+        "mediaplayer.PlayResult": {
+            "type": "object",
+            "properties": {
+                "playback_state": {
+                    "type": "string",
+                    "enum": [
+                        "playing",
+                        "buffering"
+                    ]
+                },
+                "session_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "mediaplayer.Queue": {
+            "type": "object",
+            "properties": {
+                "current_index": {
+                    "type": "integer"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/mediaplayer.QueueItem"
+                    }
+                },
+                "playlist_id": {
+                    "type": "integer"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "mediaplayer.QueueItem": {
+            "type": "object",
+            "properties": {
+                "album": {
+                    "type": "string"
+                },
+                "artist": {
+                    "type": "string"
+                },
+                "cover_url": {
+                    "type": "string"
+                },
+                "duration": {
+                    "type": "number"
+                },
+                "index": {
+                    "type": "integer"
+                },
+                "is_live": {
+                    "type": "boolean"
+                },
+                "song_id": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "mediaplayer.QueueSummary": {
+            "type": "object",
+            "properties": {
+                "current_index": {
+                    "type": "integer"
+                },
+                "playlist_id": {
+                    "type": "integer"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -14264,6 +14743,35 @@ const docTemplate = `{
                 }
             }
         },
+        "mediaplayer.Source": {
+            "type": "object",
+            "properties": {
+                "playlist_id": {
+                    "type": "integer"
+                },
+                "song_id": {
+                    "type": "integer"
+                },
+                "song_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "start_index": {
+                    "type": "integer"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "song",
+                        "radio",
+                        "playlist",
+                        "queue"
+                    ]
+                }
+            }
+        },
         "mediaplayer.State": {
             "type": "object",
             "properties": {
@@ -14282,6 +14790,16 @@ const docTemplate = `{
                 "media": {
                     "$ref": "#/definitions/mediaplayer.Media"
                 },
+                "play_mode": {
+                    "type": "string",
+                    "enum": [
+                        "order",
+                        "loop",
+                        "single",
+                        "random",
+                        "singlePlay"
+                    ]
+                },
                 "playback_rate": {
                     "type": "number"
                 },
@@ -14299,6 +14817,24 @@ const docTemplate = `{
                 },
                 "position_updated_at": {
                     "type": "string"
+                },
+                "queue": {
+                    "$ref": "#/definitions/mediaplayer.QueueSummary"
+                },
+                "queue_mode": {
+                    "type": "string",
+                    "enum": [
+                        "provider"
+                    ]
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "supported_sources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "volume": {
                     "type": "number"

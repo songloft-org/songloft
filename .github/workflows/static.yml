@@ -14,6 +14,7 @@ on:
       - 'integrations/home-assistant'
       - 'clients/player-lynx'
       - 'plugins/toolchain'
+      - 'plugins/src/songloft-plugin-miot'
       - 'README.md'
       - 'README.en.md'
       - 'CHANGELOG.md'
@@ -67,7 +68,7 @@ jobs:
           submodules: false
 
       - name: Checkout doc submodules
-        run: git submodule update --init --depth 1 clients/player-lynx plugins/toolchain integrations/home-assistant
+        run: git submodule update --init --depth 1 clients/player-lynx plugins/toolchain plugins/src/songloft-plugin-miot integrations/home-assistant
 
       - name: Set up Node.js
         uses: actions/setup-node@v6

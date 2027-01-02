@@ -87,6 +87,8 @@ type Manager struct {
 	// 仅在插件 JS 主动 unregisterProvider 或被禁用(DisablePlugin)时才删除。
 	coverProviders       sync.Map
 	mediaPlayerProviders sync.Map
+	mediaPlayerMu        sync.RWMutex
+	onMediaPlayerChange  func()
 }
 
 // NewManager 创建 JS 插件管理器
@@ -388,7 +390,19 @@ func (m *Manager) LoadPlugin(ctx context.Context, plugin *JSPlugin) error {
 	bridgeHandler.onLyricProviderUnregister = m.UnregisterLyricProvider
 	bridgeHandler.onCoverProviderRegister = m.RegisterCoverProvider
 	bridgeHandler.onCoverProviderUnregister = m.UnregisterCoverProvider
-	bridgeHandler.onMediaPlayerProviderRegister = func(entry string) { m.mediaPlayerProviders.Store(entry, true) }
+	// A lazy reload must re-register, but a provider returning with the same
+	// protocol must not invalidate the snapshot that woke it.
+	knownVersion, _ := m.mediaPlayerProviders.Load(plugin.EntryPath)
+	bridgeHandler.onMediaPlayerProviderRegister = func(entry string, version int) {
+		if previous, loaded := m.mediaPlayerProviders.Swap(entry, version); (loaded && previous != version) || (!loaded && knownVersion != version) {
+			m.mediaPlayerChanged()
+		}
+	}
+	bridgeHandler.onMediaPlayerChange = func(entry string) {
+		if _, registered := m.mediaPlayerProviders.Load(entry); registered {
+			m.mediaPlayerChanged()
+		}
+	}
 	// transcode.* 复用宿主 FFmpeg 路径与转码预算（seekStreamSem）。
 	bridgeHandler.SetCacheService(m.cacheService)
 	service.bridgeHandler = bridgeHandler
@@ -444,6 +458,9 @@ func (m *Manager) LoadPlugin(ctx context.Context, plugin *JSPlugin) error {
 		// Init 失败不算致命错误，插件仍可响应请求
 	}
 
+	if _, registered := m.mediaPlayerProviders.Load(plugin.EntryPath); knownVersion != nil && !registered {
+		m.mediaPlayerChanged()
+	}
 	// 7. 存入 services map
 	m.services.Store(plugin.EntryPath, service)
 
@@ -562,7 +579,9 @@ func (m *Manager) DisablePlugin(ctx context.Context, id int64) error {
 	// 对已被空闲驱逐的插件 UnloadPlugin 提前返回，这里的显式 Delete 是唯一清理机会。
 	m.lyricProviders.Delete(plugin.EntryPath)
 	m.coverProviders.Delete(plugin.EntryPath)
-	m.mediaPlayerProviders.Delete(plugin.EntryPath)
+	if _, ok := m.mediaPlayerProviders.LoadAndDelete(plugin.EntryPath); ok {
+		m.mediaPlayerChanged()
+	}
 	m.playEventSubscribers.Delete(plugin.EntryPath)
 	m.playlistSongsSubscribers.Delete(plugin.EntryPath)
 

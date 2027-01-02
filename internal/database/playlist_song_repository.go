@@ -195,6 +195,18 @@ func (r *PlaylistSongRepository) CountSongsFiltered(ctx context.Context, playlis
 	return count, nil
 }
 
+// ContainsSong checks membership in either a normal or a radio playlist.
+func (r *PlaylistSongRepository) ContainsSong(ctx context.Context, playlistID, songID int64) (bool, error) {
+	_, err := r.queries.FindSongPositionInPlaylist(ctx, sqlc.FindSongPositionInPlaylistParams{PlaylistID: playlistID, SongID: songID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check playlist membership: %w", err)
+	}
+	return true, nil
+}
+
 // ListPlaylistsContainingSong 返回包含给定歌曲的所有 normal 歌单 ID。
 // 用于自动转换：网络歌曲缓存完成后，找到引用它的所有歌单触发本地化。
 func (r *PlaylistSongRepository) ListPlaylistsContainingSong(ctx context.Context, songID int64) ([]int64, error) {

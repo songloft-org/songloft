@@ -611,8 +611,11 @@ songloft.covers = {
 };
 
 songloft.mediaPlayers = {
-    registerProvider: function() {
-        return __callBridge('plugin.registerMediaPlayerProvider', '');
+    registerProvider: function(options) {
+        return __callBridge('plugin.registerMediaPlayerProvider', JSON.stringify(options || {}));
+    },
+    notifyChanged: function(deviceId) {
+        return __callBridge('plugin.mediaPlayerChanged', deviceId || '');
     }
 };
 
@@ -1350,7 +1353,8 @@ type BridgeHandler struct {
 	onLyricProviderRegister         func(entryPath string) // 歌词提供者注册回调
 	onLyricProviderUnregister       func(entryPath string) // 歌词提供者取消注册回调
 	onCoverProviderRegister         func(entryPath string) // 封面提供者注册回调
-	onMediaPlayerProviderRegister   func(entryPath string)
+	onMediaPlayerProviderRegister   func(entryPath string, version int)
+	onMediaPlayerChange             func(entryPath string)
 	onCoverProviderUnregister       func(entryPath string) // 封面提供者取消注册回调
 }
 
@@ -2583,8 +2587,20 @@ func (h *BridgeHandler) handlePlugin(action, data string) (string, error) {
 		return "", nil
 
 	case "plugin.registerMediaPlayerProvider":
+		options := struct {
+			Version int `json:"protocol_version"`
+		}{Version: 1}
+		if (data != "" && json.Unmarshal([]byte(data), &options) != nil) || (options.Version != 1 && options.Version != 2) {
+			return "", errors.New("unsupported media player protocol")
+		}
 		if h.onMediaPlayerProviderRegister != nil {
-			h.onMediaPlayerProviderRegister(h.service.plugin.EntryPath)
+			h.onMediaPlayerProviderRegister(h.service.plugin.EntryPath, options.Version)
+		}
+		return "", nil
+
+	case "plugin.mediaPlayerChanged":
+		if h.onMediaPlayerChange != nil {
+			h.onMediaPlayerChange(h.service.plugin.EntryPath)
 		}
 		return "", nil
 

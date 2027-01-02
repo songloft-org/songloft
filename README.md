@@ -45,6 +45,7 @@
 
 ## ✨ 核心功能
 
+- 🔊 **[播放设备](docs/media-players.md)** — 从 Lynx 首页或播放器选择本机、DLNA 设备或插件提供的音箱和分组。可先选设备再点播，也可带着歌单和进度切换设备。通过插件接入的音箱无需支持 DLNA。
 - 🎵 **本地音乐管理** — 扫描本地目录，自动提取 MP3/FLAC/WAV/APE/OGG/Opus/M4A/M4B/WMA/AIF/AIFF/MKA/DSF（DSD）/AAC（ADTS）/DFF/WavPack 等格式的封面和元数据
 - 🎬 **视频支持** — 扫描 MP4/MOV/M4V/MKV/WebM/AVI/TS/MPG/MPEG/FLV/WMV/RM/RMVB/3GP 等视频容器并探测真实视频轨，客户端内渲染画面
 - 🧩 **JS 插件体系** — 基于 QuickJS 沙箱运行，支持权限模型、健康检查、热更新，可自由扩展音源 / 元数据 / 设备控制等能力

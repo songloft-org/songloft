@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"songloft/internal/database/sqlc"
+	"songloft/internal/database"
 
 	"golang.org/x/sync/singleflight"
 )
@@ -32,12 +32,6 @@ type Providers interface {
 	ControlMediaPlayer(context.Context, string, string, Action) error
 }
 
-type clientRepository interface {
-	List(context.Context) ([]sqlc.ListMediaPlayerClientsRow, error)
-	Upsert(context.Context, string, string, string, int64) (bool, error)
-	Disable(context.Context, string, int64) (bool, error)
-}
-
 type target struct {
 	provider string
 	localID  string
@@ -45,10 +39,15 @@ type target struct {
 }
 
 type Service struct {
-	closed    chan struct{}
-	closeOnce sync.Once
-	providers Providers
-	repo      clientRepository
+	closed      chan struct{}
+	closeOnce   sync.Once
+	providers   Providers
+	db          database.DB
+	repo        *database.MediaPlayerClientRepository
+	busy        map[string]bool
+	receipts    map[string]*receipt
+	generation  uint64
+	invalidated chan struct{}
 
 	mu            sync.Mutex
 	leases        map[string]*lease
@@ -61,9 +60,10 @@ type Service struct {
 	sampleCancel  context.CancelFunc
 }
 
-func New(providers Providers, repo clientRepository) *Service {
+func New(providers Providers, db database.DB) *Service {
 	return &Service{
-		providers: providers, repo: repo, leases: make(map[string]*lease), closed: make(chan struct{}),
+		providers: providers, db: db, repo: db.MediaPlayerClientRepository(), leases: make(map[string]*lease), closed: make(chan struct{}),
+		busy: make(map[string]bool), receipts: make(map[string]*receipt), invalidated: make(chan struct{}, 1),
 		plugins: make(map[string]map[string]target), changed: make(chan struct{}),
 	}
 }
@@ -81,12 +81,28 @@ func (s *Service) Close() {
 	})
 }
 
-func (s *Service) samplePlugins(ctx context.Context, force bool) {
+// Invalidate never calls a plugin synchronously. A notification can originate
+// on the same worker that must serve the next snapshot.
+func (s *Service) Invalidate() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pluginSample = time.Time{}
+	s.generation++
+	if s.subscriptions > 0 {
+		select {
+		case s.invalidated <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (s *Service) samplePlugins(ctx context.Context) bool {
 	result := s.refresh.DoChan("plugins", func() (any, error) {
 		s.mu.Lock()
+		generation := s.generation
 		fresh := time.Since(s.pluginSample) < sampleInterval
 		s.mu.Unlock()
-		if fresh && !force {
+		if fresh {
 			return nil, nil
 		}
 
@@ -106,21 +122,22 @@ func (s *Service) samplePlugins(ctx context.Context, force bool) {
 			}()
 		}
 		updated := make(map[string]map[string]target, len(names))
+	collect:
 		for range names {
-			result := <-results
-			items := make(map[string]target)
+			var result outcome
+			select {
+			case result = <-results:
+			case <-ctx.Done():
+				break collect
+			}
 			if result.err != nil {
 				slog.Debug("media player provider unavailable", "provider", result.name, "error", result.err)
-				s.mu.Lock()
-				for id, old := range s.plugins[result.name] {
-					old.device.Available = false
-					items[id] = old
-				}
-				s.mu.Unlock()
+				continue
 			}
+			items := make(map[string]target, len(result.items))
 			for _, item := range result.items {
 				key := item.ID
-				if key == "" || len(key) > 512 || strings.TrimSpace(item.Name) == "" || (item.Type != "speaker" && item.Type != "group") {
+				if key == "" || len(key) > 512 || strings.TrimSpace(item.Name) == "" || (item.Type != "speaker" && item.Type != "group" && item.Type != "renderer") {
 					continue
 				}
 				item.ID = ID("plugin:"+result.name, key)
@@ -131,6 +148,23 @@ func (s *Service) samplePlugins(ctx context.Context, force bool) {
 		}
 
 		s.mu.Lock()
+		if s.generation != generation {
+			s.mu.Unlock()
+			return nil, ErrConflict
+		}
+		// Keep last-known devices for failed or timed-out providers. A successful
+		// empty list, or a provider that was removed, must clear its devices.
+		for _, name := range names {
+			if _, ok := updated[name]; ok {
+				continue
+			}
+			stale := make(map[string]target, len(s.plugins[name]))
+			for id, previous := range s.plugins[name] {
+				previous.device.Available = false
+				stale[id] = previous
+			}
+			updated[name] = stale
+		}
 		s.plugins = updated
 		s.pluginSample = time.Now()
 		s.mu.Unlock()
@@ -138,7 +172,9 @@ func (s *Service) samplePlugins(ctx context.Context, force bool) {
 	})
 	select {
 	case <-ctx.Done():
-	case <-result:
+		return false
+	case outcome := <-result:
+		return outcome.Err == nil
 	}
 }
 
@@ -195,7 +231,12 @@ func snapshotChanged(before, after Snapshot, now time.Time) bool {
 }
 
 func (s *Service) List(ctx context.Context) (Snapshot, error) {
-	s.samplePlugins(ctx, false)
+	if !s.samplePlugins(ctx) && !s.samplePlugins(ctx) {
+		if ctx.Err() != nil {
+			return Snapshot{}, ctx.Err()
+		}
+		return Snapshot{}, ErrUnavailable
+	}
 	return s.refreshSnapshot(ctx)
 }
 
@@ -238,6 +279,15 @@ func (s *Service) Subscribe() func() {
 					return
 				case <-ticker.C:
 					_, _ = s.List(ctx)
+				case <-s.invalidated:
+					select {
+					case <-ctx.Done():
+						return
+					case <-s.closed:
+						return
+					case <-time.After(100 * time.Millisecond):
+						_, _ = s.List(ctx)
+					}
 				}
 			}
 		}()
@@ -250,6 +300,27 @@ func (s *Service) Subscribe() func() {
 			s.sampleCancel()
 		}
 	}
+}
+
+func (s *Service) pluginTarget(ctx context.Context, id string) (target, error) {
+	device, err := s.Get(ctx, id)
+	if err != nil {
+		return target{}, err
+	}
+	if device.Type == "client" {
+		return target{}, ErrConflict
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, items := range s.plugins {
+		if t, ok := items[id]; ok {
+			if !t.device.Available {
+				return target{}, ErrUnavailable
+			}
+			return t, nil
+		}
+	}
+	return target{}, ErrNotFound
 }
 
 func (s *Service) Control(ctx context.Context, id string, action Action) error {
@@ -268,6 +339,10 @@ func (s *Service) Control(ctx context.Context, id string, action Action) error {
 	}
 
 	s.mu.Lock()
+	if s.busy[id] {
+		s.mu.Unlock()
+		return ErrConflict
+	}
 	var selected target
 	for _, items := range s.plugins {
 		if item, found := items[id]; found {
@@ -275,22 +350,23 @@ func (s *Service) Control(ctx context.Context, id string, action Action) error {
 			break
 		}
 	}
+	s.busy[id] = true
 	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.busy, id)
+		s.mu.Unlock()
+	}()
 	if selected.provider == "" {
 		return ErrNotFound
 	}
-	actionCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := s.providers.ControlMediaPlayer(actionCtx, selected.provider, selected.localID, action); err != nil {
+	if err := selected.device.checkAction(action); err != nil {
 		return err
 	}
-	go func() {
-		refreshCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-		defer cancel()
-		s.samplePlugins(refreshCtx, true)
-		_, _ = s.refreshSnapshot(refreshCtx)
-	}()
-	return nil
+	actionCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	defer s.Invalidate()
+	return s.providers.ControlMediaPlayer(actionCtx, selected.provider, selected.localID, action)
 }
 
 func validKey(key string) bool {
@@ -477,7 +553,14 @@ func (s *Service) Exchange(ctx context.Context, input Exchange) (ExchangeResult,
 	active.expires = time.Now().Add(leaseDuration)
 	active.sequence = input.Sequence
 	active.wake()
-	active.state = input.State.normalized()
+	// The lease protocol currently supports transport controls only.
+	state := input.State.normalized()
+	state.SupportedSources = nil
+	state.Queue, state.QueueMode, state.PlayMode, state.SessionID = nil, "", "", ""
+	state.Capabilities = slices.DeleteFunc(state.Capabilities, func(a string) bool {
+		return a != "set_volume" && (Action{Action: a}).Validate() != nil
+	})
+	active.state = state
 	if input.Ack != nil && active.pending != nil && active.pending.claimed && active.pending.valid(time.Now()) && active.pending.command.ID == input.Ack.ID {
 		active.pending.result <- commandError(input.Ack.Result)
 		active.pending = nil

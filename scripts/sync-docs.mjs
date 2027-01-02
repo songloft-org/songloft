@@ -25,6 +25,7 @@ const SUBMODULE_BLOB_BASES = [
   { prefix: 'integrations/home-assistant/', base: 'https://github.com/songloft-org/home-assistant-addon/blob/main' },
   { prefix: 'clients/player-lynx/', base: 'https://github.com/songloft-org/songloft-player-lynx/blob/main' },
   { prefix: 'plugins/toolchain/', base: 'https://github.com/songloft-org/plugin-toolchain/blob/main' },
+  { prefix: 'plugins/src/songloft-plugin-miot/', base: 'https://github.com/songloft-org/songloft-plugin-miot/blob/main' },
 ];
 
 // repoPath 为「主仓库根视角」的路径，返回它在 GitHub 上真正可访问的 blob URL。
@@ -64,7 +65,7 @@ const syncItems = [
     return [
       { from: `${src}/README${lang === 'en' ? '.en' : ''}.md`, to: `${target}/index.md`, subdir: src },
       { from: `${src}/CONTRIBUTING${lang === 'en' ? '.en' : ''}.md`, to: `${target}/contributing.md`, subdir: src },
-      ...['installation', 'build-and-run', 'testing', 'releasing', 'web-deployment'].map((name) => ({
+      ...['installation', 'build-and-run', 'testing', 'releasing', 'web-deployment', 'playback-devices'].map((name) => ({
         from: `${guides}/${name}.md`, to: `${target}/${name}.md`, subdir: guides,
       })),
     ];
@@ -79,6 +80,16 @@ const syncItems = [
   // ── 插件工具链文档 → docs/plugin-toolchain/ ──
   { from: 'plugins/toolchain/README.md',                    to: 'docs/plugin-toolchain/index.md',       subdir: 'plugins/toolchain' },
   { from: 'plugins/toolchain/packages/client-sdk/README.md', to: 'docs/plugin-toolchain/client-sdk.md', subdir: 'plugins/toolchain/packages/client-sdk' },
+  ...['', 'en/'].flatMap((lang) =>
+    [
+      ['plugins/toolchain', 'plugin-toolchain'],
+      ['plugins/src/songloft-plugin-miot', 'speaker-plugin'],
+    ].map(([src, target]) => ({
+      from: `${src}/docs/${lang}media-players.md`,
+      to: `docs/${lang}${target}/media-players.md`,
+      subdir: `${src}/docs`,
+    })),
+  ),
 ];
 
 // markdown 链接重写：把 (...) 中的链接（不含 http/https/锚点）按规则改写。

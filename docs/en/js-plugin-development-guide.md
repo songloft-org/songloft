@@ -43,7 +43,7 @@ Manager
 
 ---
 
-Plugins can expose controllable devices through the common Songloft API. See the [media player provider protocol](media-players.md#plugin-provider-protocol) for registration and control.
+Use `registerMediaPlayerProvider` from `@songloft/plugin-sdk` 2.35.0 or newer to expose a speaker, group or renderer. Declare accepted sources separately from current actions so Lynx can select an idle device before starting playback. See the [host protocol](media-players.md#plugin-provider-protocol) and [SDK example](https://songloft.hanxi.cc/en/plugin-toolchain/media-players).
 
 ## 2. Quick Start
 

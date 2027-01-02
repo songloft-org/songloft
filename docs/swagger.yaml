@@ -829,6 +829,25 @@ definitions:
         - next
         - previous
         - set_volume
+        - seek
+        - set_play_mode
+        - play_at
+        type: string
+      index:
+        type: integer
+      play_mode:
+        enum:
+        - order
+        - loop
+        - single
+        - random
+        - singlePlay
+        type: string
+      position:
+        type: number
+      queue_revision:
+        type: integer
+      session_id:
         type: string
       volume:
         type: number
@@ -850,8 +869,27 @@ definitions:
         - next
         - previous
         - set_volume
+        - seek
+        - set_play_mode
+        - play_at
         type: string
       id:
+        type: string
+      index:
+        type: integer
+      play_mode:
+        enum:
+        - order
+        - loop
+        - single
+        - random
+        - singlePlay
+        type: string
+      position:
+        type: number
+      queue_revision:
+        type: integer
+      session_id:
         type: string
       volume:
         type: number
@@ -900,6 +938,14 @@ definitions:
         type: string
       platform:
         type: string
+      play_mode:
+        enum:
+        - order
+        - loop
+        - single
+        - random
+        - singlePlay
+        type: string
       playback_rate:
         type: number
       playback_state:
@@ -913,11 +959,24 @@ definitions:
         type: number
       position_updated_at:
         type: string
+      queue:
+        $ref: '#/definitions/mediaplayer.QueueSummary'
+      queue_mode:
+        enum:
+        - provider
+        type: string
+      session_id:
+        type: string
+      supported_sources:
+        items:
+          type: string
+        type: array
       type:
         enum:
         - speaker
         - group
         - client
+        - renderer
         type: string
       volume:
         type: number
@@ -948,8 +1007,88 @@ definitions:
         type: string
       cover_url:
         type: string
+      is_live:
+        type: boolean
+      song_id:
+        type: integer
       title:
         type: string
+    type: object
+  mediaplayer.PlayRequest:
+    properties:
+      expected_session_id:
+        type: string
+      play_mode:
+        enum:
+        - order
+        - loop
+        - single
+        - random
+        - singlePlay
+        type: string
+      position:
+        type: number
+      request_id:
+        type: string
+      source:
+        $ref: '#/definitions/mediaplayer.Source'
+    type: object
+  mediaplayer.PlayResult:
+    properties:
+      playback_state:
+        enum:
+        - playing
+        - buffering
+        type: string
+      session_id:
+        type: string
+    type: object
+  mediaplayer.Queue:
+    properties:
+      current_index:
+        type: integer
+      items:
+        items:
+          $ref: '#/definitions/mediaplayer.QueueItem'
+        type: array
+      playlist_id:
+        type: integer
+      revision:
+        type: integer
+      session_id:
+        type: string
+      total:
+        type: integer
+    type: object
+  mediaplayer.QueueItem:
+    properties:
+      album:
+        type: string
+      artist:
+        type: string
+      cover_url:
+        type: string
+      duration:
+        type: number
+      index:
+        type: integer
+      is_live:
+        type: boolean
+      song_id:
+        type: integer
+      title:
+        type: string
+    type: object
+  mediaplayer.QueueSummary:
+    properties:
+      current_index:
+        type: integer
+      playlist_id:
+        type: integer
+      revision:
+        type: integer
+      total:
+        type: integer
     type: object
   mediaplayer.Registration:
     properties:
@@ -987,6 +1126,26 @@ definitions:
           $ref: '#/definitions/mediaplayer.Device'
         type: array
     type: object
+  mediaplayer.Source:
+    properties:
+      playlist_id:
+        type: integer
+      song_id:
+        type: integer
+      song_ids:
+        items:
+          type: integer
+        type: array
+      start_index:
+        type: integer
+      type:
+        enum:
+        - song
+        - radio
+        - playlist
+        - queue
+        type: string
+    type: object
   mediaplayer.State:
     properties:
       available:
@@ -999,6 +1158,14 @@ definitions:
         type: number
       media:
         $ref: '#/definitions/mediaplayer.Media'
+      play_mode:
+        enum:
+        - order
+        - loop
+        - single
+        - random
+        - singlePlay
+        type: string
       playback_rate:
         type: number
       playback_state:
@@ -1012,6 +1179,18 @@ definitions:
         type: number
       position_updated_at:
         type: string
+      queue:
+        $ref: '#/definitions/mediaplayer.QueueSummary'
+      queue_mode:
+        enum:
+        - provider
+        type: string
+      session_id:
+        type: string
+      supported_sources:
+        items:
+          type: string
+        type: array
       volume:
         type: number
     type: object
@@ -4052,7 +4231,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: 设备受理后返回 204。play 恢复现有播放，set_volume 使用 0 至 1 的值。通过设备状态确认实际结果。
+      description: 设备受理后返回 204。play 恢复现有播放，set_volume 使用 0 至 1 的值。seek 使用秒，set_play_mode
+        设置播放模式，play_at 需要 session_id、queue_revision 和从 0 开始的 index。通过设备状态确认实际结果。
       parameters:
       - description: 媒体设备 ID
         in: path
@@ -4076,6 +4256,18 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "401":
+          description: 凭证无效或已过期
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: 凭证不允许控制设备
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "404":
           description: 设备不存在
           schema:
@@ -4088,8 +4280,20 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "413":
+          description: 请求过大
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "503":
           description: 设备暂时不可用
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: 设备响应超时
           schema:
             additionalProperties:
               type: string
@@ -4097,6 +4301,169 @@ paths:
       security:
       - BearerAuth: []
       summary: 控制媒体设备
+      tags:
+      - 系统管理
+  /media-players/{id}/play:
+    post:
+      consumes:
+      - application/json
+      description: 替换播放任务，支持 song、radio、playlist 或最多 2000 个 ID 的 queue。start_index
+        从 0 开始，position 单位为秒。重试沿用 request_id，同设备 2 分钟内重复请求返回原结果。expected_session_id
+        为空字符串要求设备空闲。受理后通过快照确认播放。
+      parameters:
+      - description: 媒体设备 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 播放来源与请求标识
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/mediaplayer.PlayRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 已受理的会话
+          schema:
+            $ref: '#/definitions/mediaplayer.PlayResult'
+        "400":
+          description: 无效播放来源或参数
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: 凭证无效或已过期
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: 凭证不允许控制设备
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: 设备或资源不存在
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: 会话变化、请求冲突或不支持播放来源
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: 队列或请求过大
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: 设备不可用
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: 设备响应超时
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 指定媒体设备播放曲库内容
+      tags:
+      - 系统管理
+  /media-players/{id}/queue:
+    get:
+      description: 只读设备提供者的当前队列。offset 默认为 0，limit 默认为 100。翻页携带会话和版本可避免拼接不同队列。
+      parameters:
+      - description: 媒体设备 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - default: 0
+        description: 起始索引
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - default: 100
+        description: 每页数量
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: 预期会话
+        in: query
+        name: session_id
+        type: string
+      - description: 预期队列版本
+        in: query
+        name: queue_revision
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 当前队列页
+          schema:
+            $ref: '#/definitions/mediaplayer.Queue'
+        "400":
+          description: 无效分页参数
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: 凭证无效或已过期
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: 凭证不允许控制设备
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: 设备不存在
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: 队列已变化或设备不支持
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: 设备不可用
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "504":
+          description: 设备响应超时
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 分页读取设备播放队列
       tags:
       - 系统管理
   /media-players/events:

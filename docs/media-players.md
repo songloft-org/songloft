@@ -1,10 +1,12 @@
 # 媒体设备 API
 
-Songloft 使用同一套接口公开 智能音箱、投放分组和 Lynx 本地播放器。Home Assistant 可以连接已部署的 Songloft 服务，包括 NAS 上的 Docker 实例。
+Lynx 首页、迷你播放器和完整播放器中的「播放设备」可以选择本机、DLNA 设备或插件提供的音箱与分组。可以先选设备再点播，也可以转移正在播放的内容。插件接入的设备无需支持 DLNA。操作步骤见[切换播放设备](https://songloft.hanxi.cc/player-lynx/playback-devices)。
 
 ## 版本与部署
 
-使用包含本功能的 Songloft 后端。智能音箱需通过提供设备列表的插件版本接入，Lynx 需使用带远程控制开关的客户端版本。功能首次发布前，可用登录或永久 Token 请求 `GET /api/v1/media-players` 确认后端是否支持，后端路由未提供时返回 `404`。更新智能音箱插件后需启用它，Lynx 更新后仍需在每台设备上单独打开开关。此 API 面向社区集成作者，也适用于以容器运行的 Home Assistant。
+要通过插件点播，请使用 Songloft 服务端和 Lynx 2.14.0 或更高版本。智能音箱插件从 2027.1.2.1 起支持此协议，详见[音箱配置](https://songloft.hanxi.cc/speaker-plugin/media-players)。用登录凭证或永久 Token 请求 `GET /api/v1/media-players` 检查支持情况。老版本仅可遥控已有播放，也可能因缺少路由而返回 `404`。
+
+客户端自行发现的 DLNA 设备只在该客户端显示。服务端 API 提供插件设备和主动注册的 Lynx 播放器，供 Lynx、Home Assistant 等控制端使用。**选择输出设备无需打开远程控制开关**。开关决定其他控制端能否遥控这台 Lynx。
 
 ## 启用设备
 
@@ -63,20 +65,46 @@ curl -fsSN -H "Authorization: Bearer $SONGLOFT_TOKEN" \
 }
 ```
 
-
-- 设备类型为 `speaker`、`group` 或 `client`。用 HA 集成实例和设备 `id` 组成实体唯一 ID。将 `capabilities` 映射为支持的动作，将 `available=false` 映射为不可用。根据全量快照处理已移除或注销的设备。
+- 设备类型为 `speaker`、`group`、`renderer` 或 `client`。用 HA 集成实例和设备 `id` 组成实体唯一 ID。将 `capabilities` 映射为支持的动作，将 `available=false` 映射为不可用。根据全量快照处理已移除或注销的设备。
 - `playback_state` 为 `idle`、`playing`、`paused` 或 `buffering`。位置和时长单位为秒，位置时间戳为 RFC 3339，音量为 0–1。未知值为 `null`，仅在播放时按 `playback_rate` 外推。
 - 曲库封面路径拼接到配置的 Songloft 地址之后，保留部署子路径，由集成后端带 Token 读取。外部 HTTP(S) 封面直接读取，Songloft Token 只发往配置的 Songloft 实例。
 - SSE 首帧和后续 `snapshot` 事件均携带全量 JSON。重连从新快照重新同步，无需保存游标。约每 15 秒发送心跳并检查凭证。撤销 Token 后已有连接会在下一次检查时关闭，新请求会收到 `401`。
 - Lynx 的租约在最后一次续租后 45 秒过期，届时保留设备 ID 并标记不可用。显式关闭开关会在注销成功后从快照移除设备。断网时本地立即停止执行命令，并在恢复连接后发送注销。
-- 动作为 `play`、`pause`、`stop`、`next`、`previous` 和 `set_volume`。`play` 恢复当前播放。仅调音量时传 `volume`。动作受理返回 `204`。无效参数为 `400`，设备已移除为 `404`，动作与能力或当前状态冲突为 `409`，设备不可用或确认超时为 `503`。浏览器限制可能要求用户先在页面交互，控制响应后通过状态确认是否已起播。超时或断线后先读快照确认结果，尤其是切歌动作。
+
+## 点播与控制
+
+先读取设备。按 `supported_sources` 判断能否发起点播，按 `capabilities` 显示当前可用动作。空闲设备可能支持点播却没有恢复播放的 `play` 动作。只有遥控能力的设备没有 `supported_sources`。
+
+以下示例向空闲设备点播临时队列。请换成自己的曲库 ID，每次新点播使用不同的 `request_id`。
+
+```sh
+curl -fsS -X POST -H "Authorization: Bearer $SONGLOFT_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"request_id":"example-1","expected_session_id":"","source":{"type":"queue","song_ids":[42,73,42],"start_index":2},"position":12.5,"play_mode":"loop"}' \
+  "$SONGLOFT_URL/api/v1/media-players/$DEVICE_ID/play"
+```
+
+- `POST /api/v1/media-players/{id}/play` 接收曲库引用。单曲和电台用 `song` 或 `radio` 加 `song_id`，歌单用 `playlist` 加 `playlist_id`，可用 `song_id` 指定起始曲目。临时队列用 `queue` 加最多 2000 个 `song_ids` 和从 0 开始的 `start_index`，保留顺序和重复项。直播不支持跳转。请求体上限 64 KiB。
+- `expected_session_id` 传空字符串要求设备空闲，替换时传上次快照中的会话 ID，省略将跳过这项检查。受理后返回 `200` 和 `{"session_id":"s1","playback_state":"playing"}`，也可能处于 `buffering`。用快照确认最终状态。断线重试应沿用相同参数和 `request_id`（1–128 字节）。同一服务进程按设备缓存点播回执 2 分钟。
+- 对声明 `queue_mode: "provider"` 和 `get_queue` 的设备，用 `GET /api/v1/media-players/{id}/queue?session_id=s1&queue_revision=1&offset=0&limit=100` 读取队列。会话取快照的 `session_id`，版本取 `queue.revision`。返回 `session_id`、`revision`、`total`、`current_index`、可选的 `playlist_id` 和带绝对索引的 `items`。每页默认及上限均为 100 项。
+- `POST /api/v1/media-players/{id}/actions` 的 `action` 支持 `play`（恢复）、`pause`、`stop`、`next`、`previous`、`set_volume`（`volume` 为 0–1）、`seek`（`position` 为秒）和 `set_play_mode`（`play_mode` 为 `order`、`loop`、`single`、`random` 或 `singlePlay`）。建议携带当前 `session_id`。按位置选曲必须带会话、版本和索引，例如 `{"action":"play_at","session_id":"s1","queue_revision":1,"index":2}`。受理返回 `204`。
+
+参数无效返回 `400`，凭证无效或权限不足返回 `401` 或 `403`，设备或资源不存在返回 `404`，设备忙、能力不匹配、会话或队列版本已变化返回 `409`，请求或队列过大返回 `413`，设备不可用返回 `503`，插件响应超时返回 `504`。发生冲突或超时后，先刷新快照，避免重复切歌。浏览器可能要求用户先在页面交互。
 
 ## 插件提供者协议
 
-插件在 `onInit` 中调用 `await songloft.mediaPlayers?.registerProvider()`。宿主使用两个保留路由，外部 HTTP 无法访问。
+使用 `@songloft/plugin-sdk` 2.35.0 以上版本（推荐 2.35.1）。在 `onInit` 调用 `await registerMediaPlayerProvider(router, provider)`，具体实现见 [SDK 示例](https://songloft.hanxi.cc/plugin-toolchain/media-players)。无需新增注册权限，曲库和网络访问仍需声明相应权限。
 
-- `GET /_host/media-players/list` 返回同样的快照结构。插件提供类型 `speaker` 或 `group` 及稳定的插件内设备 ID，宿主生成第三方使用的 ID。
-- `POST /_host/media-players/action` 传入插件内 `id`、`action` 和可选的 `volume`。插件重新验证管理状态和目标，返回 204、404、409 或 503。
+SDK 通过 `songloft.mediaPlayers?.registerProvider({ protocol_version: 2 })` 协商协议。以下保留路由只允许宿主内部调用。所有请求都由插件重新检查设备归属、可用性和会话，快照和错误消息不得包含登录凭证或播放密钥。
+
+| 插件回调 | 保留路由 | 职责 |
+| --- | --- | --- |
+| `listDevices` | `GET /_host/media-players/list` | 提供稳定的插件内 ID、设备名称、状态和能力。宿主生成公开 ID |
+| `control` | `POST /_host/media-players/action` | 接收插件内 `id` 和动作参数，执行前复核会话与版本 |
+| `play` | `POST /_host/media-players/play` | 根据曲库 ID 加载内容，替换前复核目标，接管队列后返回新会话 |
+| `getQueue` | `POST /_host/media-players/queue` | 按会话、队列版本和页码范围返回一致的队列片段 |
+
+播放、队列或设备状态变化后调用 `songloft.mediaPlayers?.notifyChanged?.()` 提醒宿主刷新快照。旧插件调用无参数的 `registerProvider()` 仍可提供列表和基础控制。
 
 ## Lynx 注册协议
 

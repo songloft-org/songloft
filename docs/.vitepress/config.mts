@@ -37,6 +37,7 @@ export default async () => {
               items: [
                 { text: 'Plugin List', link: 'https://github.com/songloft-org/songloft/issues/4' },
                 { text: 'Plugin Dev Guide', link: '/en/js-plugin-development-guide' },
+                { text: 'Playback providers', link: '/en/plugin-toolchain/media-players' },
                 { text: 'Plugin Registry Guide', link: '/en/plugin_registry' },
                 { text: 'Theme Pack Guide', link: '/en/theme-pack-guide' },
               ],
@@ -49,6 +50,7 @@ export default async () => {
               items: [
                 { text: 'API Docs', link: '/swagger-api/' },
                 { text: 'Lynx Client', link: '/en/player-lynx/' },
+                { text: 'Playback devices', link: '/en/player-lynx/playback-devices' },
                 { text: 'Bundle Mode', link: '/en/bundle-mode' },
                 { text: 'Package Names', link: '/en/release-packages' },
                 { text: 'Docker Hub', link: 'https://hub.docker.com/r/songloft/songloft' },
@@ -80,6 +82,7 @@ export default async () => {
           items: [
             { text: '插件列表', link: pluginList },
             { text: '插件开发指南', link: '/js-plugin-development-guide' },
+            { text: '接入播放设备', link: '/plugin-toolchain/media-players' },
             { text: '插件源制作指南', link: '/plugin_registry' },
             { text: '插件工具链', link: '/plugin-toolchain/' },
             { text: '主题包制作指南', link: '/theme-pack-guide' },
@@ -93,6 +96,7 @@ export default async () => {
           items: [
             { text: 'API 文档', link: '/swagger-api/' },
             { text: 'Lynx 客户端', link: '/player-lynx/' },
+            { text: '切换播放设备', link: '/player-lynx/playback-devices' },
             { text: 'Bundle 本地模式', link: '/bundle-mode' },
             { text: '发布包名', link: '/release-packages' },
             { text: 'HA 加载项', link: '/addon/' },

@@ -40,7 +40,7 @@ func (p *pluginFixture) ControlMediaPlayer(_ context.Context, entry, id string, 
 }
 
 func TestSharedMediaPlayerSnapshotAndControl(t *testing.T) {
-	repo := testutil.OpenMemoryDB(t).MediaPlayerClientRepository()
+	repo := testutil.OpenMemoryDB(t)
 	plugins := &pluginFixture{}
 	s := mediaplayer.New(plugins, repo)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -124,7 +124,7 @@ func TestSharedMediaPlayerSnapshotAndControl(t *testing.T) {
 }
 
 func TestMediaPlayerRegistrationRevision(t *testing.T) {
-	repo := testutil.OpenMemoryDB(t).MediaPlayerClientRepository()
+	repo := testutil.OpenMemoryDB(t)
 	providers := &pluginFixture{}
 	ctx := context.Background()
 	s := mediaplayer.New(providers, repo)
@@ -163,7 +163,7 @@ func TestMediaPlayerRejectsExpiredAndReplacedCommands(t *testing.T) {
 	for _, reason := range []string{"deadline", "takeover"} {
 		t.Run(reason, func(t *testing.T) {
 			ctx := context.Background()
-			s := mediaplayer.New(&pluginFixture{}, testutil.OpenMemoryDB(t).MediaPlayerClientRepository())
+			s := mediaplayer.New(&pluginFixture{}, testutil.OpenMemoryDB(t))
 			keys := mediaplayer.NewClientKeys()
 			reg := mediaplayer.Registration{Key: keys.Key, Owner: keys.Owner, Name: "Web", Platform: "web", Revision: 1}
 			first, err := s.Register(ctx, reg)
