@@ -10,6 +10,12 @@
 
 ## 条目
 
+### 在 Bundle 内核对后端版本
+
+- 验证 [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16) 的升级路径时，Android 正式版 `v2.13.17` 的本地服务器在 `GET /api/v1/version` 返回正确提交 `eb41119`，但版本为 `dev`、构建时间为 `unknown`、类型为 `full`。工作流仅传入了后端 SHA，包名和客户端签名清单无法反映这个问题。
+- Android 和 iOS 共用后端版本、提交、构建时间及 `lite` 链接参数。`scripts/tests/bundle-version.test.mjs` 在原工作流失败，修复后通过。使用修正后的参数编译 Android x86_64 绑定，核对了产物中的版本、完整提交和构建时间。验收正式包时还要回读应用内服务器的版本接口。
+- Seen 1× (2027-01-03)。
+
 ### 对照普通测试和启用竞态检测的插件测试
 
 - [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16) 验证时，`TestCommandStreamAppliesBackpressureDuringConcurrentReadWrite` 在基线 `de68ecb` 和本次代码上都触发了测试客户端的 10 秒超时。普通测试约 2 秒，`-race` 还会检测 Go 实现的 QuickJS，单独放宽客户端超时后又触发了宿主的默认调用超时。

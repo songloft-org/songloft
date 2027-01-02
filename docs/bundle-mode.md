@@ -26,6 +26,8 @@ Lynx Android Bundle 与标准版使用同一签名身份，才能覆盖安装。
 
 后端 Release 同时发布 `bundle-index.json`、`bundle-lynx-version.json` 和 `desktop-bundled-<target>.json`。配置了 Lynx 移动热更新的签名密钥对时，还发布 `bundle-lynx-version.json.sig` 和 `songloft-lynx-main.lynx.bundle`。`bundle-index.json` 的每条记录包含 `client`、`edition`、平台、资产名、完整客户端 SHA、完整后端 SHA、版本、构建时间和 SHA-256。服务端自己的 `version.json` 保留独立名称。
 
+从 2.14.0 起，在 Android、iOS 或桌面 Bundle 的本地模式下，可向应用当前的本地服务器请求 `GET /api/v1/version` 核对内置后端。正式版的 `version` 是后端版本号（如 `2.14.0`），开发版为 `dev`。`git_commit` 应与 `bundle-index.json` 中的后端 SHA 一致。`build_type` 为 `lite`，表示后端使用客户端界面，无需内嵌 Web 资源。
+
 Bundle 构建开始时从 `hanxi/ffmpeg-builder` 的 `dev` 或正式通道解析一个具体 Release，并把 `ffmpeg_release_tag`、`ffmpeg_source_commit` 与 `ffmpeg_manifest_sha256` 写入 Bundle 清单。所有平台复用同一解析记录，下载后再次校验平台、ABI、大小和 SHA-256。
 
 Lynx Android、iOS 和桌面 Bundle 的业务代码由后端工作流构建一次，各目标复用同一份 JS bundle 和宿主元数据。

@@ -948,6 +948,13 @@ jobs:
         shell: bash
     env:
       SONGLOFT_BACKEND_COMMIT: ${{ needs.prepare.outputs.backend_sha }}
+      # Match the desktop Bundle and the lite build tag in both mobile bindings.
+      MOBILE_BACKEND_LDFLAGS: >-
+        -s -w
+        -X songloft/internal/version.Version=${{ needs.prepare.outputs.version_tag }}
+        -X songloft/internal/version.GitCommit=${{ needs.prepare.outputs.backend_sha }}
+        -X songloft/internal/version.BuildTime=${{ needs.prepare.outputs.build_time }}
+        -X songloft/internal/version.BuildType=lite
       SONGLOFT_BACKEND_SOURCE: ${{ github.workspace }}/backend-source
       SONGLOFT_DESKTOP_VARIANT: bundled
       SONGLOFT_DESKTOP_CHANNEL: ${{ needs.prepare.outputs.version == 'dev' && 'dev' || 'stable' }}
@@ -1039,7 +1046,7 @@ jobs:
           go install golang.org/x/mobile/cmd/gomobile@latest golang.org/x/mobile/cmd/gobind@latest
           mkdir -p clients/player-lynx/android/app/libs
           (cd backend-source && gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 23 -tags lite \
-            -ldflags="-s -w -X songloft/internal/version.GitCommit=$SONGLOFT_BACKEND_COMMIT" \
+            -ldflags="$MOBILE_BACKEND_LDFLAGS" \
             -o "$GITHUB_WORKSPACE/clients/player-lynx/android/app/libs/songloft.aar" ./mobile)
           cd clients/player-lynx
           pnpm install --frozen-lockfile
@@ -1071,7 +1078,7 @@ jobs:
           bash backend-source/scripts/build-bundle-ios-backend.sh "$RUNNER_TEMP/ffmpeg-ios" \
             "$GITHUB_WORKSPACE/clients/player-lynx/ios/Songloft.xcframework" \
             "$GITHUB_WORKSPACE/clients/player-lynx/ios/SongloftBackend.xcconfig" \
-            "-s -w -X songloft/internal/version.GitCommit=$SONGLOFT_BACKEND_COMMIT"
+            "$MOBILE_BACKEND_LDFLAGS"
       - uses: ruby/setup-ruby@v1
         if: matrix.target == 'ios'
         with:

@@ -26,6 +26,8 @@ Lynx Android Bundle shares its signing identity with Standard to support in-plac
 
 The backend Release also publishes `bundle-index.json`, `bundle-lynx-version.json`, and `desktop-bundled-<target>.json`. With the Lynx mobile hot-update signing key pair configured, it also publishes `bundle-lynx-version.json.sig` and `songloft-lynx-main.lynx.bundle`. Each `bundle-index.json` record includes `client`, `edition`, platform, asset name, full client SHA, full backend SHA, version, build time, and SHA-256. The server's own `version.json` remains separate.
 
+Starting with 2.14.0, use `GET /api/v1/version` on the current local server to check the backend in an Android, iOS, or desktop Bundle. The `version` field contains the backend release number (for example, `2.14.0`) or `dev` for a development build. The `git_commit` field should match the backend SHA in `bundle-index.json`. The `lite` build type means the backend uses the client interface and omits embedded Web assets.
+
 At the start of a Bundle build, the workflow resolves one concrete Release from the `dev` or stable channel of `hanxi/ffmpeg-builder` and writes `ffmpeg_release_tag`, `ffmpeg_source_commit`, and `ffmpeg_manifest_sha256` into the Bundle manifests. Every platform reuses that resolution and verifies the platform, ABI, size, and SHA-256 again after download.
 
 The backend workflow builds the Lynx business bundle once. Android, iOS, and desktop Bundles reuse the same JS bundle and host metadata.

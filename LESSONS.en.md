@@ -10,6 +10,12 @@ Evidence-backed lessons for the parent and public host contracts; see the [AI wo
 
 ## Entries
 
+### Check the backend version inside a Bundle
+
+- During upgrade testing for [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16), the local server in the official Android `v2.13.17` Bundle returned the correct commit `eb41119` from `GET /api/v1/version` but reported version `dev`, build time `unknown`, and type `full`. The workflow supplied only the backend SHA. Package names and signed client manifests could not reveal this mismatch.
+- Android and iOS now share linker flags for backend version, commit, build time, and the `lite` build type. `scripts/tests/bundle-version.test.mjs` failed on the old workflow and passed after the fix. An Android x86_64 binding built with the corrected flags contained the expected version, full SHA, and build time. Also query the local server in the published app during release verification.
+- Seen 1× (2027-01-03).
+
 ### Compare regular and race-instrumented plugin tests
 
 - During verification of [songloft-org/songloft#16](https://github.com/songloft-org/songloft/issues/16), `TestCommandStreamAppliesBackpressureDuringConcurrentReadWrite` hit the test client's 10-second deadline on both `de68ecb` and the new code. Regular runs took about two seconds. Race detection also instruments the Go implementation of QuickJS. Extending only the client deadline then exposed the host's default timeout.
